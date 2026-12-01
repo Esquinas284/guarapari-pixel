@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>enviando vídeo…</title>
+<p id="s">carregando o vídeo…</p>
+<script>
+// Página temporária: entrega o vídeo do episódio para a aba que abriu esta janela (upload no Instagram). Será removida.
+fetch('ep02.mp4').then(r => r.blob()).then(b => {
+  document.getElementById('s').textContent = 'vídeo pronto (' + b.size + ' bytes), enviando…';
+  if (window.opener) window.opener.postMessage({ gpVideo: b }, 'https://www.instagram.com');
+  document.getElementById('s').textContent = 'enviado';
+});
+</script>
