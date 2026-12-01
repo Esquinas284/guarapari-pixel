@@ -1,0 +1,345 @@
+// Pintura da camada estática (terreno, landmarks, casas) em pixel art
+import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE } from './config.js';
+import { T, rodoviaX, isRocky } from './world.js';
+import { hash2, hashStr, rng, pick, pixelText, pixelTextWidth, fmt } from './util.js';
+
+const P = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+
+const BASE = {
+  [T.DEEP]: ['#0B4F6C', '#0D5876'], [T.WATER]: ['#1A8FA0', '#1F9AAA'], [T.SHALLOW]: ['#2EC4B6', '#5DD6C9'],
+  [T.SAND]: ['#F4E3B5', '#EBD39C'], [T.BLACK]: ['#3B3A40', '#4A4850'], [T.GRASS]: ['#5AA832', '#64B53A'],
+  [T.ROCK]: ['#6E6A74', '#8F8A96'], [T.FOREST]: ['#2F6B1F', '#3E8424'], [T.RESTINGA]: ['#8DB25A', '#A7C957'],
+  [T.LAGOON]: ['#4A2E1C', '#5C3A24'], [T.RIVER]: ['#1A8FA0', '#2AA3B0'], [T.ROAD]: ['#3A3A44', '#41414B'],
+  [T.STREET]: ['#B7AE9F', '#A89F90'], [T.ORLA]: ['#EADCCB', '#D8C2A8'], [T.PLAZA]: ['#E3D3C3', '#D2BFAA'],
+  [T.HILL]: ['#24561A', '#2F6B1F'],
+};
+const WATERISH = new Set([T.DEEP, T.WATER, T.SHALLOW]);
+
+function tree(ctx, x, y, big) {
+  P(ctx, x + 3, y + 5, 2, 3, '#6B4423');
+  P(ctx, x + 1, y + 1, 6, 5, '#2F6B1F');
+  P(ctx, x + 2, y, 4, 1, '#2F6B1F');
+  P(ctx, x + 2, y + 1, 3, 2, '#4C9A2A');
+  P(ctx, x + 2, y + 1, 1, 1, '#7CC04A');
+  if (big) P(ctx, x, y + 3, 1, 2, '#2F6B1F');
+  P(ctx, x + 1, y + 7, 6, 1, 'rgba(0,0,0,.18)');
+}
+
+function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
+  const px = x * TS, py = y * TS;
+  const own = world.owner[y * MAP_W + x];
+  const inLoteamento = t === T.STREET && own && unfounded.has(own - 1);
+  // rua só existe onde já tem casa no quarteirão: a cidade se pavimenta conforme cresce
+  const hiddenStreet = t === T.STREET && own && (inLoteamento || !occBlocks.has(world.streetBlock[y * MAP_W + x]));
+  if (hiddenStreet) t = T.GRASS;
+  const [a, b] = BASE[t];
+  P(ctx, px, py, TS, TS, a);
+  for (let i = 0; i < 5; i++) {
+    const r = hash2(x * 8 + i, y * 8 + i * 3, t);
+    if (r < 0.45) P(ctx, px + Math.floor(r * 16) % 8, py + Math.floor(r * 97) % 8, 1, 1, b);
+  }
+  // transição suave entre águas (dither)
+  if (WATERISH.has(t)) {
+    const left = world.get(x - 1, y);
+    if (WATERISH.has(left) && left !== t) {
+      const c = BASE[left][0];
+      for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 3; xx++) if ((xx + yy) % 2 === 0 && xx < 3 - (yy % 2)) P(ctx, px + xx, py + yy, 1, 1, c);
+    }
+    if (t === T.SHALLOW && hash2(x, y, 90) < 0.12) P(ctx, px + 2, py + 5, 3, 1, '#B8F2EA');
+    if (t === T.DEEP && hash2(x, y, 91) < 0.06) P(ctx, px + 3, py + 3, 2, 1, '#1A6E8A');
+  }
+  if (t === T.SAND || t === T.BLACK) {
+    const wet = WATERISH.has(world.get(x + 1, y));
+    if (wet) P(ctx, px + 5, py, 3, TS, t === T.SAND ? '#E0C68F' : '#2E2D33');
+  }
+  if (t === T.GRASS) {
+    if (hash2(x, y, 51) < 0.1) { P(ctx, px + 3, py + 4, 1, 2, '#8CCB52'); P(ctx, px + 4, py + 3, 1, 2, '#8CCB52'); }
+    if (hash2(x, y, 52) < 0.04) { P(ctx, px + 5, py + 2, 1, 1, '#FFD166'); P(ctx, px + 1, py + 6, 1, 1, '#F7B2AD'); }
+  }
+  if (t === T.FOREST || t === T.HILL) {
+    const n = t === T.HILL ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const ox = Math.floor(hash2(x, y, 60 + i) * 5), oy = Math.floor(hash2(x, y, 70 + i) * 5);
+      P(ctx, px + ox, py + oy + 2, 4, 2, '#1F4D14');
+      P(ctx, px + ox, py + oy, 4, 3, t === T.HILL ? '#3E8424' : '#4C9A2A');
+      P(ctx, px + ox + 1, py + oy, 2, 1, '#7CC04A');
+    }
+  }
+  if (t === T.RESTINGA && hash2(x, y, 80) < 0.4) { P(ctx, px + 2, py + 3, 3, 2, '#5E8A30'); if (hash2(x, y, 81) < 0.3) P(ctx, px + 3, py + 2, 1, 1, '#FFD166'); }
+  if (t === T.ROAD) {
+    const rx = rodoviaX(y);
+    if (x === rx && y % 2 === 0) P(ctx, px + 7, py + 1, 1, 4, '#FFD166');
+    if (x === rx) P(ctx, px, py, 1, TS, '#8F8A96');
+    if (x === rx + 1) P(ctx, px + 7, py, 1, TS, '#8F8A96');
+  }
+  if (t === T.STREET) { P(ctx, px, py, TS, 1, 'rgba(0,0,0,.06)'); if ((x + y) % 2) P(ctx, px + 3, py + 3, 2, 2, '#A0978A'); }
+  if (t === T.ORLA) for (let yy = 0; yy < 8; yy++) P(ctx, px + ((yy + y * 8) % 8 < 4 ? 2 : 4), py + yy, 2, 1, '#C9A98C');
+  if (t === T.ROCK) { P(ctx, px + 1, py + 1, 5, 4, '#7E7A86'); P(ctx, px + 2, py + 1, 3, 1, '#A8A3B0'); P(ctx, px + 1, py + 5, 5, 1, '#55525C'); }
+  if (t === T.RIVER && hash2(x, y, 92) < 0.2) P(ctx, px + 1, py + 3, 3, 1, '#7FD3DC');
+  if (inLoteamento && hash2(x, y, 93) < 0.12) { P(ctx, px + 3, py + 3, 1, 3, '#8A6A3E'); P(ctx, px + 3, py + 3, 1, 1, '#FF8C42'); }
+}
+
+// ---------- Casas ----------
+const WALLS = ['#FFFFFF', '#FFE8D6', '#F7B2AD', '#9ED8EE', '#FFD98A', '#B8E0D2', '#F6B67A', '#E5D4ED', '#C9F2C7'];
+const ROOFS = ['#C8553D', '#B5651D', '#8E3B46', '#2E86C1', '#D9822B', '#5C5470'];
+
+function win(ctx, x, y, windows) {
+  P(ctx, x, y, 2, 2, '#24324A'); P(ctx, x, y, 1, 1, '#6FA9C4'); windows.push([x, y]);
+}
+
+export function drawHouse(ctx, px, py, floors, seed, windows) {
+  const r = rng(seed);
+  const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3);
+  const bx = px + 2, bw = 12, bottom = py + 15;
+  P(ctx, bx + 1, bottom, bw, 1, 'rgba(0,0,0,.22)');
+  if (floors <= 2) {
+    const h = floors === 1 ? 7 : 12;
+    P(ctx, bx, bottom - h, bw, h, wall);
+    P(ctx, bx + bw - 1, bottom - h, 1, h, 'rgba(0,0,0,.14)');
+    if (type === 1) { // laje com caixa d'água e planta
+      P(ctx, bx - 1, bottom - h - 1, bw + 2, 2, '#E6E1DA'); P(ctx, bx - 1, bottom - h, bw + 2, 1, '#B8B0A6');
+      P(ctx, bx + 8, bottom - h - 4, 3, 3, '#2E86C1'); P(ctx, bx + 8, bottom - h - 4, 3, 1, '#5DADE2');
+      P(ctx, bx + 1, bottom - h - 3, 2, 2, '#3E8424');
+    } else {
+      const rh = floors === 1 ? 4 : 3;
+      for (let i = 0; i < rh; i++) P(ctx, bx - 1 + i, bottom - h - 1 - i, bw + 2 - i * 2, 1, roof);
+      P(ctx, bx - 1, bottom - h - 1, bw + 2, 1, 'rgba(0,0,0,.2)');
+    }
+    P(ctx, bx + 5, bottom - 4, 2, 4, '#6B4423'); P(ctx, bx + 6, bottom - 2, 1, 1, '#FFD166');
+    win(ctx, bx + 1, bottom - 5, windows); win(ctx, bx + 9, bottom - 5, windows);
+    if (floors === 2) for (const wx of [1, 5, 9]) win(ctx, bx + wx, bottom - 10, windows);
+    if (type === 2) { P(ctx, bx - 1, bottom - 6, bw + 2, 1, roof); P(ctx, bx, bottom - 5, 1, 5, '#FFFFFF'); P(ctx, bx + bw - 1, bottom - 5, 1, 5, '#FFFFFF'); }
+    if (r() < 0.5) { P(ctx, px, bottom - 2, 2, 2, '#3E8424'); P(ctx, px, bottom - 2, 1, 1, '#FF8C42'); }
+  } else {
+    const f = Math.min(floors, 14), h = 4 * f + 3, top = bottom - h;
+    P(ctx, bx, top, bw, h, wall);
+    P(ctx, bx + bw - 2, top, 2, h, 'rgba(0,0,0,.16)');
+    P(ctx, bx - 1, top - 1, bw + 2, 2, '#D9D4CC');
+    P(ctx, bx + 2, top - 4, 3, 3, '#2E86C1');
+    for (let k = 0; k < f - 1; k++) {
+      const wy = top + 2 + k * 4;
+      if (type === 0) P(ctx, bx, wy + 3, bw, 1, 'rgba(0,0,0,.1)');
+      for (const wx of [1, 4, 7]) win(ctx, bx + wx, wy, windows);
+      if (type === 2) P(ctx, bx + 9, wy + 2, 2, 1, roof);
+    }
+    P(ctx, bx, bottom - 4, bw, 4, '#3B3A40'); P(ctx, bx + 1, bottom - 3, 4, 3, '#8ECAE6'); P(ctx, bx + 7, bottom - 3, 3, 3, '#8ECAE6');
+    P(ctx, bx - 1, bottom - 5, bw + 2, 1, roof);
+  }
+}
+
+// ---------- Avatar procedural (16x24 lógicos) ----------
+const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E', '#5A3520'];
+const HAIR = ['#1B1B1B', '#3B2A1E', '#6B4423', '#B5651D', '#E8C35A', '#A0A0A0', '#C0392B', '#2E86C1'];
+const PANTS = ['#2C3E50', '#34495E', '#5D4037', '#1A5276', '#6B4423'];
+
+export function drawAvatar(ctx, x, y, s, morador) {
+  const r = rng(hashStr(morador.u || morador.n || 'x'));
+  const skin = pick(r, SKIN), hair = pick(r, HAIR), pants = pick(r, PANTS);
+  const style = Math.floor(r() * 6);
+  const prof = PROF[morador.p] || PROF['faz-tudo'];
+  const shirt = SETORES[prof.setor].cor;
+  const px = (cx, cy, w, h, c) => P(ctx, x + cx * s, y + cy * s, w * s, h * s, c);
+  px(4, 23, 8, 1, 'rgba(0,0,0,.25)');
+  px(5, 17, 2, 5, pants); px(9, 17, 2, 5, pants);
+  px(5, 22, 2, 1, '#222'); px(9, 22, 2, 1, '#222');
+  px(4, 10, 8, 7, shirt); px(3, 11, 1, 5, shirt); px(12, 11, 1, 5, shirt);
+  px(3, 16, 1, 1, skin); px(12, 16, 1, 1, skin);
+  px(11, 10, 1, 7, 'rgba(0,0,0,.15)');
+  px(5, 3, 6, 7, skin);
+  px(6, 6, 1, 1, '#1B1B1B'); px(9, 6, 1, 1, '#1B1B1B');
+  px(7, 8, 2, 1, '#8E3B46');
+  if (style === 0) px(5, 2, 6, 2, hair);
+  else if (style === 1) { px(4, 2, 8, 2, hair); px(4, 4, 1, 6, hair); px(11, 4, 1, 6, hair); }
+  else if (style === 2) { px(5, 2, 6, 2, hair); px(7, 0, 2, 2, hair); }
+  else if (style === 3) { px(4, 1, 8, 3, hair); px(4, 4, 1, 2, hair); px(11, 4, 1, 2, hair); }
+  else if (style === 4) px(5, 3, 6, 1, skin);
+  else { px(4, 2, 8, 2, '#C0392B'); px(10, 3, 3, 1, '#C0392B'); }
+  const b = morador.b;
+  if (b === 'meaipe' || b === 'muquicaba' || prof.setor === 'mar') { px(3, 2, 10, 1, '#E8C98A'); px(5, 0, 6, 2, '#E8C98A'); }
+  else if (b === 'praia-do-morro') px(5, 5, 6, 1, '#1B1B1B');
+  else if (b === 'setiba') px(10, 2, 2, 2, '#FF3C38');
+  if (prof.setor === 'saude') px(7, 11, 2, 2, '#FF3C38');
+  if (prof.setor === 'ordem') px(6, 11, 4, 1, '#FFD166');
+  if (prof.id === 'salva-vidas') px(4, 10, 8, 2, '#FF3C38');
+}
+
+// ---------- Landmarks ----------
+function drawLandmarks(ctx, info) {
+  const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
+  { const l = L.radium; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 1, y + 32, 48, 1, 'rgba(0,0,0,.25)');
+    P(ctx, x, y + 6, 48, 26, '#F2E2C4'); P(ctx, x, y + 4, 48, 2, '#B5651D'); P(ctx, x + 44, y + 6, 4, 26, '#D8C6A4');
+    P(ctx, x + 18, y, 12, 6, '#F2E2C4'); P(ctx, x + 18, y - 1, 12, 1, '#B5651D');
+    P(ctx, x + 11, y + 7, 27, 7, '#8E3B46'); pixelText(ctx, 'RADIUM', x + 13, y + 8, '#FFD166');
+    info.radiumWindows = [];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 8; c++) {
+      const wx = x + 3 + c * 5 + (c > 3 ? 2 : 0), wy = y + 16 + r * 6;
+      P(ctx, wx, wy, 3, 3, '#2B2B3A'); P(ctx, wx, wy, 3, 1, '#3E3E52'); info.radiumWindows.push([wx, wy]);
+    }
+    P(ctx, x + 22, y + 26, 4, 6, '#3B2A1E');
+    for (let i = 0; i < 12; i++) P(ctx, x + 1 + i * 4, y + 29, 3, 3, i % 2 ? '#7A4A2E' : '#8A5A35');
+  }
+  { const l = L.igreja; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 3, y + 40, 20, 1, 'rgba(0,0,0,.25)');
+    P(ctx, x + 2, y + 16, 20, 24, '#FAFAFA'); P(ctx, x + 20, y + 16, 2, 24, '#DADADA');
+    for (let i = 0; i < 5; i++) P(ctx, x + 2 + i, y + 15 - i, 20 - i * 2, 1, '#C8553D');
+    P(ctx, x + 8, y + 2, 8, 12, '#FAFAFA'); P(ctx, x + 15, y + 2, 1, 12, '#DADADA');
+    P(ctx, x + 11, y + 5, 2, 3, '#FFD166');
+    P(ctx, x + 11, y - 3, 2, 5, '#FFD166'); P(ctx, x + 9, y - 2, 6, 1, '#FFD166');
+    P(ctx, x + 10, y + 32, 4, 8, '#2E86C1'); P(ctx, x + 5, y + 22, 3, 4, '#2E86C1'); P(ctx, x + 16, y + 22, 3, 4, '#2E86C1');
+  }
+  { const l = L.camara; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 2, y + 8, 28, 16, '#FFE8D6'); P(ctx, x, y + 6, 32, 3, '#8E3B46');
+    for (let i = 0; i < 5; i++) P(ctx, x + 4 + i * 6, y + 10, 2, 14, '#FFFFFF');
+    P(ctx, x + 14, y + 17, 4, 7, '#6B4423');
+    P(ctx, x + 15, y - 6, 1, 12, '#555'); info.flag = [x + 16, y - 6];
+  }
+  { const l = L.caixa; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 3, y + 10, 1, 14, '#555'); P(ctx, x + 12, y + 10, 1, 14, '#555'); P(ctx, x + 3, y + 16, 10, 1, '#555');
+    P(ctx, x + 1, y + 2, 14, 9, '#8ECAE6'); P(ctx, x + 1, y + 1, 14, 1, '#6E6A74'); P(ctx, x + 12, y + 2, 3, 9, '#6FA9C4');
+    info.caixa = [x + 1, y + 2, 14, 9];
+  }
+  { const l = L.panela; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 4, y + 10, 24, 12, '#7A4A2E'); P(ctx, x + 2, y + 8, 28, 3, '#5A3520'); P(ctx, x + 6, y + 22, 20, 2, '#5A3520');
+    P(ctx, x, y + 11, 3, 2, '#5A3520'); P(ctx, x + 29, y + 11, 3, 2, '#5A3520');
+    P(ctx, x + 8, y + 12, 6, 2, '#9A6A45');
+    info.panela = [x + 16, y + 6];
+  }
+  { const l = L.fundadores; const x = l.x * TS, y = l.y * TS;
+    // monumento de pedra com 20 vagas (2 colunas x 10)
+    P(ctx, x + 2, y + 70, 84, 2, 'rgba(0,0,0,.25)');
+    P(ctx, x, y + 64, 88, 7, '#6E6A74'); P(ctx, x, y + 64, 88, 1, '#8F8A96');
+    P(ctx, x + 3, y, 82, 65, '#3B3A40'); P(ctx, x + 4, y + 1, 80, 63, '#4A4850');
+    P(ctx, x + 3, y, 82, 1, '#8F8A96'); P(ctx, x + 84, y, 1, 65, '#2B2A30');
+    pixelText(ctx, 'FUNDADORES', x + 44 - Math.floor(pixelTextWidth('FUNDADORES') / 2), y + 3, '#FFD166');
+    P(ctx, x + 8, y + 10, 72, 1, '#FFD166');
+    info.fundadoresSlots = [];
+    for (let i = 0; i < 20; i++) {
+      const cx = x + 7 + (i >= 10 ? 40 : 0), cy = y + 14 + (i % 10) * 5;
+      info.fundadoresSlots.push([cx, cy]);
+      const nome = info.fundadores?.[i];
+      if (nome) pixelText(ctx, nome.slice(0, 9), cx, cy, '#FFFFFF');
+      else P(ctx, cx, cy + 4, 34, 1, '#6E6A74');
+    }
+  }
+  { const l = L.placa; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x + 5, y + 14, 2, 10, '#5A3A22'); P(ctx, x + 33, y + 14, 2, 10, '#5A3A22');
+    P(ctx, x, y, 40, 15, '#1F5C3A'); P(ctx, x + 1, y + 1, 38, 13, '#2E7D4F');
+    pixelText(ctx, 'GUARAPARI', x + 3, y + 2, '#FFFFFF'); pixelText(ctx, 'PIXEL', x + 11, y + 8, '#FFD166');
+    info.placa = [x, y];
+  }
+}
+
+function drawBeach(ctx, world, pop) {
+  // quiosques da Praia do Morro
+  for (let y = 102; y <= 134; y += 6) {
+    const x = world.coast[y] * TS + 1, py = y * TS;
+    P(ctx, x, py + 7, 8, 1, 'rgba(0,0,0,.2)');
+    P(ctx, x + 1, py + 3, 6, 4, '#FFE8D6'); P(ctx, x, py + 1, 8, 2, y % 12 ? '#FF3C38' : '#2E86C1');
+    P(ctx, x + 2, py + 1, 2, 2, '#FFFFFF'); P(ctx, x + 3, py + 5, 2, 2, '#6B4423');
+  }
+  // posto de salva-vidas (Praia do Morro)
+  { const y = 117, x = world.coast[y] * TS + 10, py = y * TS;
+    P(ctx, x + 1, py + 10, 1, 8, '#8A5A35'); P(ctx, x + 8, py + 10, 1, 8, '#8A5A35'); P(ctx, x + 2, py + 14, 6, 1, '#8A5A35');
+    P(ctx, x, py + 4, 10, 6, '#FF3C38'); P(ctx, x, py + 4, 10, 1, '#FFFFFF'); P(ctx, x + 2, py + 6, 6, 2, '#FFE8D6');
+    P(ctx, x - 1, py + 2, 12, 2, '#FFFFFF'); P(ctx, x + 10, py - 4, 1, 6, '#555'); P(ctx, x + 11, py - 4, 4, 3, '#FF3C38');
+    world.posto = { x, y: py };
+  }
+  // guarda-sóis e cangas: a praia enche conforme a cidade cresce
+  const rows = [];
+  for (let y = 0; y < MAP_H; y++) if (world.sandW[y] && !isRocky(y)) rows.push(y);
+  const n = Math.min(rows.length * 2, Math.round(pop / 6));
+  const cols = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#FF8C42', '#FFFFFF'];
+  for (let i = 0; i < n; i++) {
+    const y = rows[Math.floor(hash2(i, 3, 11) * rows.length)];
+    const x = (world.coast[y] + 0.6 + hash2(i, 4, 12) * 1.6) * TS, py = y * TS + Math.floor(hash2(i, 5, 13) * 6);
+    const c = cols[Math.floor(hash2(i, 6, 14) * cols.length)];
+    if (hash2(i, 7, 15) < 0.6) {
+      P(ctx, x - 1, py + 4, 6, 2, 'rgba(0,0,0,.15)');
+      P(ctx, x, py, 5, 2, c); P(ctx, x + 1, py - 1, 3, 1, c); P(ctx, x + 2, py, 1, 2, '#FFFFFF'); P(ctx, x + 2, py + 2, 1, 3, '#6B4423');
+    } else P(ctx, x, py, 2, 4, c);
+  }
+  // cabana na Ilha Rasa
+  P(ctx, 79 * TS, 127 * TS + 2, 8, 5, '#B5651D'); P(ctx, 79 * TS + 1, 127 * TS, 6, 2, '#7A4A2E');
+}
+
+function drawFence(ctx, b, count) {
+  if (b.bx0 == null) return;
+  const x0 = b.bx0 * TS - 2, y0 = b.by0 * TS - 2, x1 = b.bx1 * TS + 2, y1 = b.by1 * TS + 2;
+  ctx.fillStyle = '#8A6A3E';
+  for (let x = x0; x < x1; x += 4) { ctx.fillRect(x, y0, 2, 1); ctx.fillRect(x, y1, 2, 1); }
+  for (let y = y0; y < y1; y += 4) { ctx.fillRect(x0, y, 1, 2); ctx.fillRect(x1, y, 1, 2); }
+  const txt = `${count}/${SITE.fundacaoMinima}`;
+  const w = Math.max(pixelTextWidth(txt), pixelTextWidth('LOTEAMENTO')) + 6;
+  const sx = Math.round(b.lx * TS - w / 2), sy = Math.round(b.ly * TS - 8);
+  P(ctx, sx + Math.floor(w / 2) - 1, sy + 14, 2, 6, '#5A3A22');
+  P(ctx, sx, sy, w, 15, '#F2E2C4'); P(ctx, sx, sy + 14, w, 1, '#B89B82');
+  pixelText(ctx, 'LOTEAMENTO', sx + 3, sy + 2, '#8E3B46');
+  pixelText(ctx, txt, sx + Math.round((w - pixelTextWidth(txt)) / 2), sy + 8, '#5A3520');
+}
+
+// Distribui moradores em lotes de forma ESTÁVEL (por ordem de chegada).
+// Em produção, o pipeline grava lot_id/andar no banco e o site só lê.
+export function assignHomes(world, moradores, fundadosIniciais) {
+  const porBairro = {};
+  for (const m of moradores) {
+    if (m.s === 'ilha_rasa') { m.home = null; continue; }
+    (porBairro[m.b] ||= []).push(m);
+  }
+  const fundados = new Set(fundadosIniciais);
+  const stats = {};
+  for (const b of BAIRROS) {
+    const list = (porBairro[b.id] || []).sort((a, c) => a.o - c.o);
+    const lots = world.bairroLots[b.id];
+    const fundado = fundados.has(b.id) || list.length >= SITE.fundacaoMinima;
+    stats[b.id] = { count: list.length, fundado, lots: lots.length };
+    // Todo morador ganha casa na hora. A fundação do bairro (20 moradores) só tira a cerca do loteamento.
+    list.forEach((m, i) => {
+      if (!lots.length) { m.home = null; return; }
+      const lot = lots[i % lots.length];
+      m.home = lot; m.andar = Math.floor(i / lots.length) + 1; m.fila = false;
+      (lot.moradores ||= []).push(m);
+    });
+  }
+  return stats;
+}
+
+export function paintStatic(world, stats, pop, fundadores = [], opts = { fences: true }) {
+  const cv = document.createElement('canvas');
+  cv.width = MAP_W * TS; cv.height = MAP_H * TS;
+  const ctx = cv.getContext('2d');
+  const unfounded = new Set(BAIRROS.map((b, i) => (!stats[b.id].fundado ? i : -1)).filter(i => i >= 0));
+  const occBlocks = new Set(world.lots.filter(l => l.moradores?.length).map(l => l.block));
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) paintTile(ctx, world.g[y * MAP_W + x], x, y, world, unfounded, occBlocks);
+  // árvores no verde livre e nos lotes vazios
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    if (world.g[y * MAP_W + x] !== T.GRASS || world.owner[y * MAP_W + x]) continue;
+    if (hash2(x, y, 31) < 0.16) tree(ctx, x * TS, y * TS, hash2(x, y, 32) < 0.5);
+  }
+  for (const lot of world.lots) {
+    if (lot.moradores?.length) continue;
+    const bi = BAIRROS.findIndex(b => b.id === lot.b);
+    if (hash2(lot.x, lot.y, 36) < 0.45) tree(ctx, lot.x * TS + Math.floor(hash2(lot.x, lot.y, 34) * 9), lot.y * TS + Math.floor(hash2(lot.x, lot.y, 35) * 9), true);
+    else if (unfounded.has(bi) && opts.fences) { // estacas do loteamento
+      P(ctx, lot.x * TS + 2, lot.y * TS + 3, 1, 3, '#8A6A3E'); P(ctx, lot.x * TS + 2, lot.y * TS + 3, 1, 1, '#FF8C42');
+      P(ctx, lot.x * TS + 13, lot.y * TS + 12, 1, 3, '#8A6A3E'); P(ctx, lot.x * TS + 13, lot.y * TS + 12, 1, 1, '#FF8C42');
+    } else if (hash2(lot.x, lot.y, 33) < 0.7) tree(ctx, lot.x * TS + Math.floor(hash2(lot.x, lot.y, 34) * 9), lot.y * TS + Math.floor(hash2(lot.x, lot.y, 35) * 9), true);
+  }
+  const info = { windows: [], fundadores };
+  drawBeach(ctx, world, pop);
+  const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows);
+  drawLandmarks(ctx, info);
+  if (opts.fences) for (const [i, b] of BAIRROS.entries()) if (unfounded.has(i)) drawFence(ctx, b, stats[b.id].count);
+  popSign(ctx, info, pop);
+  return { canvas: cv, info };
+}
+
+export function popSign(ctx, info, pop) {
+  const [x, y] = info.placa;
+  P(ctx, x - 2, y + 15, 44, 8, '#FFD166');
+  const t = 'POP ' + String(pop);
+  pixelText(ctx, t, x + 20 - Math.floor(pixelTextWidth(t) / 2), y + 17, '#2B2B3A');
+}
+
+export { fmt };

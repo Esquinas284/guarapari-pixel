@@ -1,0 +1,54 @@
+// Respostas no tom da cidade. Nunca repete a mesma frase nas últimas 12 respostas.
+const T = {
+  fundador: [
+    '{n}, {p}: Fundador(a) nº {k} de Guarapari Pixel! 🏛️ Teu nome vai pra placa da entrada.',
+    'Anotado no cartório! {n}, {p}, fundador(a) nº {k} 🏛️ Amanhã você aparece.',
+    'Fundador(a) nº {k}: {n}, {p} 🏝️ Placa da entrada reservada pra você.',
+    '{n} chegou cedo! {p} e fundador(a) nº {k} de Guarapari Pixel 🏛️',
+  ],
+  morador: [
+    'Bem-vindo(a), {n}! {p} oficial de Guarapari Pixel 🏠 Amanhã você aparece no episódio.',
+    'Anotado! {n}, {p}{b}. Tua casa já tá separada 🏠',
+    '{p}? A cidade tava precisando. Bem-vindo(a), {n} 🏝️',
+    'Cartório carimbou: {n}, {p}{b} 📋 Fica de olho no próximo episódio.',
+    '{n} é o(a) novo(a) {p} de Guarapari Pixel 🏠 Chama teus vizinhos!',
+    'Chegou mais um(a)! {n}, {p}{b}. Casa e emprego garantidos 🏝️',
+  ],
+  advogado: [
+    'Mais um(a) advogado(a)… {n}, a cidade já tem {c}! Bem-vindo(a) mesmo assim 😅⚖️',
+    '{n}, advogado(a) nº {c} de Guarapari Pixel ⚖️ Alguém aí é pedreiro?',
+  ],
+  fora: [
+    'Turista confirmado(a)! {n}, {p}, direto de {b0} 🧳 Guarapari Pixel te espera.',
+    '{n} veio de {b0}! {p} de temporada em Guarapari Pixel 🏝️',
+  ],
+  crime: [
+    'Essa profissão não passou no cartório 😅 {n} vai passar 3 dias pescando na Ilha Rasa ⛵',
+    '{n}, o cartório recusou 😂 Rumo à Ilha Rasa: 3 dias de pescaria e volta como pescador(a) ⛵',
+  ],
+  piada: [
+    '{n} quis ser dono da cidade 😂 O cartório registrou como "Síndico geral (não reconhecido)". Bem-vindo(a)!',
+    'Cargo criado: {n}, Síndico geral (não reconhecido) 🏛️😂',
+  ],
+  piadaFundador: [
+    '{n}, fundador(a) nº {k} e "Síndico geral (não reconhecido)" 😂🏛️ Teu nome vai pra placa mesmo assim.',
+  ],
+  convite: [
+    'Bora morar aqui? 🏝️ Comenta teu NOME + PROFISSÃO que você ganha personagem e casa.',
+    'Falta só o principal: teu nome + profissão 😄 Aí você entra na cidade!',
+    'Quer aparecer no próximo episódio? Comenta NOME + PROFISSÃO 📋',
+  ],
+  atualizado: [
+    'Atualizado no cartório: {n}, {p}{b} 📋',
+    'Mudança registrada! Agora você é {p}{b} 🏠',
+  ],
+};
+const recent = [];
+export function pickReply(kind, vars, seed = Math.random()) {
+  const list = T[kind] || T.morador;
+  const avail = list.map((s, i) => i).filter(i => !recent.includes(kind + i));
+  const pool = avail.length ? avail : list.map((s, i) => i);
+  const i = pool[Math.floor(seed * pool.length) % pool.length];
+  recent.push(kind + i); if (recent.length > 12) recent.shift();
+  return list[i].replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '').replace(/\s+/g, ' ').trim();
+}

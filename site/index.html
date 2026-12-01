@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Guarapari Pixel · Guarapari em 8 bits</title>
+<meta name="description" content="Guarapari em pixel art, começando do zero. Cada seguidor é um morador. Ache sua casa no mapa.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Guarapari Pixel · Guarapari em 8 bits">
+<meta property="og:description" content="Seguiu = virou morador. Ache sua casa no mapa.">
+<meta property="og:url" content="https://esquinas284.github.io/guarapari-pixel/">
+<meta property="og:image" content="https://esquinas284.github.io/guarapari-pixel/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0B2545">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%233B3A40'/><rect x='4' y='7' width='8' height='5' fill='%23E63946'/><rect x='2' y='5' width='2' height='2' fill='%23E63946'/><rect x='12' y='5' width='2' height='2' fill='%23E63946'/><rect x='5' y='5' width='1' height='2' fill='%23111'/><rect x='10' y='5' width='1' height='2' fill='%23111'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="map" aria-label="Mapa de Guarapari Pixel"></canvas>
+
+<header id="hud" class="ui">
+  <div class="brand"><span class="crab" aria-hidden="true"></span><h1>GUARAPARI<br><em>PIXEL</em></h1><span id="demo" hidden>PRÉVIA</span></div>
+  <div class="right">
+    <div class="pop" title="Cada seguidor é um morador"><b id="sPop">0</b><small id="sHoje">moradores</small></div>
+    <div id="countdown" title="Quem comentar até 23h59 aparece no próximo vídeo">⏰ lista fecha em <b id="cd">--:--:--</b></div>
+  </div>
+</header>
+
+<div id="zoom" class="ui">
+  <button id="zIn" aria-label="Aproximar">+</button>
+  <button id="zOut" aria-label="Afastar">−</button>
+</div>
+
+<div id="ticker" class="ui" role="status"></div>
+<div id="hint" class="ui" hidden>🦀 Já mora aqui? Toque em <b>Minha casa</b> 👇</div>
+
+<nav id="dock" class="ui">
+  <button data-p="busca"><span>🔎</span>Minha casa</button>
+  <button data-p="bairros"><span>🏆</span>Bairros</button>
+  <button data-p="jornal"><span>📰</span>Hoje</button>
+  <button data-p="entrar" class="cta"><span>🏠</span>Quero morar</button>
+</nav>
+
+<section id="sheet" class="sheet hidden ui" aria-live="polite">
+  <button id="sheetClose" aria-label="Fechar">✕</button>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="toast" class="ui"></div>
+<div id="loading"><div class="crab big"></div><p>Carregando Guarapari Pixel…</p></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

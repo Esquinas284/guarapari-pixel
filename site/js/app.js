@@ -1,0 +1,479 @@
+import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
+import { buildWorld } from './world.js';
+import { paintStatic, assignHomes, drawAvatar } from './paint.js';
+import { Live } from './live.js';
+import { loadCity } from './data.js';
+import { gerarCartao } from './card.js';
+import { esc, fmt, semAcento, brtNow } from './util.js';
+
+const $ = s => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const VIDEO = params.has('video');            // ?video  (sem interface)   ?video=manual (quadro a quadro via GP.render)
+const MANUAL = params.get('video') === 'manual';
+let forcedHour = params.has('hora') ? Number(params.get('hora')) : null;
+if (VIDEO) document.body.classList.add('video');
+
+const WORLD_W = MAP_W * TS, WORLD_H = MAP_H * TS;
+const cv = $('#map'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const cam = { x: 0, y: 0, z: 2 };   // z = px de tela (CSS) por px do mundo
+let fly = null, highlight = null;
+let city, world, staticCv, live, stats, byU = new Map(), info;
+
+// ---------- câmera (zoom em degraus inteiros = pixels sempre nítidos) ----------
+const lvlMin = () => Math.max(1, Math.ceil((W * DPR) / WORLD_W));
+const lvlMax = () => Math.round(8 * DPR);
+const zOf = lvl => lvl / DPR;
+const snapZ = z => zOf(Math.max(lvlMin(), Math.min(lvlMax(), Math.round(z * DPR))));
+function clampCam() {
+  const vw = W / cam.z, vh = H / cam.z;
+  cam.x = vw >= WORLD_W ? (WORLD_W - vw) / 2 : Math.max(0, Math.min(WORLD_W - vw, cam.x));
+  cam.y = vh >= WORLD_H ? (WORLD_H - vh) / 2 : Math.max(0, Math.min(WORLD_H - vh, cam.y));
+}
+function resize() {
+  if (VIDEO) {
+    // resolução fixa de produção, independente da janela (o vídeo sai sempre igual)
+    DPR = 1; W = Number(params.get('w')) || 1080; H = Number(params.get('h')) || 1920;
+    cv.width = W; cv.height = H;
+    const k = Math.min(innerWidth / W, innerHeight / H);
+    Object.assign(cv.style, { width: W * k + 'px', height: H * k + 'px', left: (innerWidth - W * k) / 2 + 'px', top: (innerHeight - H * k) / 2 + 'px' });
+    return;
+  }
+  DPR = Math.min(3, window.devicePixelRatio || 1);
+  W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cam.z = snapZ(cam.z); clampCam();
+}
+function zoomAt(sx, sy, nz, snap = true) {
+  nz = Math.max(zOf(lvlMin()), Math.min(zOf(lvlMax()), nz));
+  if (snap) nz = snapZ(nz);
+  const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+  cam.z = nz; cam.x = wx - sx / nz; cam.y = wy - sy / nz; clampCam();
+}
+const stepZ = (dir) => zOf(Math.max(lvlMin(), Math.min(lvlMax(), Math.round(cam.z * DPR) + dir * Math.max(1, Math.round(DPR)))));
+function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
+function flyTo(wx, wy, z = cam.z, ms = 900) {
+  z = snapZ(z);
+  const mobile = W < 760;
+  const fy = sheetOpen() && mobile ? H * 0.22 : H / 2;
+  const fx = sheetOpen() && !mobile ? (W - 420) / 2 : W / 2;
+  fly = { t0: performance.now(), ms, from: { ...cam }, to: { z, x: wx - fx / z, y: wy - fy / z } };
+}
+function stepFly(now) {
+  if (!fly) return;
+  const k = Math.max(0, Math.min(1, (now - fly.t0) / fly.ms)), e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+  // interpola em escala logarítmica para o zoom parecer natural
+  cam.z = Math.exp(Math.log(fly.from.z) + (Math.log(fly.to.z) - Math.log(fly.from.z)) * e);
+  cam.x = fly.from.x + (fly.to.x - fly.from.x) * e; cam.y = fly.from.y + (fly.to.y - fly.from.y) * e;
+  if (k >= 1) { cam.z = fly.to.z; cam.x = fly.to.x; cam.y = fly.to.y; fly = null; }
+  clampCam();
+}
+
+// ---------- entrada ----------
+const ptrs = new Map();
+let drag = null, pinch = null, tap = null;
+cv.addEventListener('pointerdown', e => {
+  try { cv.setPointerCapture(e.pointerId); } catch {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); fly = null; hideHint();
+  if (ptrs.size === 1) { drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; tap = { x: e.clientX, y: e.clientY, t: performance.now() }; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.z }; tap = null; drag = null; }
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, false);
+    pinch.mx = (a.x + b.x) / 2; pinch.my = (a.y + b.y) / 2;
+  } else if (drag) {
+    cam.x = drag.cx - (e.clientX - drag.x) / cam.z; cam.y = drag.cy - (e.clientY - drag.y) / cam.z; clampCam();
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
+  }
+});
+const up = e => {
+  if (tap && ptrs.size === 1 && performance.now() - tap.t < 450) onTap(e.clientX, e.clientY);
+  if (pinch && ptrs.size === 2) zoomAt(pinch.mx ?? W / 2, pinch.my ?? H / 2, cam.z, true); // encaixa no degrau nítido
+  ptrs.delete(e.pointerId); tap = null;
+  if (ptrs.size < 2) pinch = null;
+  if (ptrs.size === 1) { const [p] = ptrs.values(); drag = { x: p.x, y: p.y, cx: cam.x, cy: cam.y }; } else drag = null;
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+let wheelLock = 0;
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); fly = null;
+  const now = performance.now(); if (now - wheelLock < 90) return; wheelLock = now;
+  zoomAt(e.clientX, e.clientY, stepZ(e.deltaY < 0 ? 1 : -1));
+}, { passive: false });
+cv.addEventListener('dblclick', e => zoomAt(e.clientX, e.clientY, stepZ(2)));
+
+function buildingTop(lot) {
+  const f = lot.moradores?.length || 0, bottom = lot.y * TS + 15;
+  return f <= 1 ? bottom - 12 : f === 2 ? bottom - 16 : bottom - (4 * Math.min(f, 14) + 3) - 4;
+}
+function onTap(sx, sy) {
+  const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+  if (Math.hypot(wx - live.crab.x, wy - live.crab.y) < 12) { toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); return; }
+  const tx = Math.floor(wx / TS);
+  for (let dy = 0; dy <= 8; dy++) {
+    const ty = Math.floor(wy / TS) + dy;
+    if (ty >= MAP_H || tx < 0 || tx >= MAP_W) break;
+    const id = world.lotMap[ty * MAP_W + tx];
+    if (id < 0) continue;
+    const lot = world.lots[id];
+    if (lot.moradores?.length && wy >= buildingTop(lot) - 2) return openLote(lot);
+    if (dy === 0) return openBairro(BAIRRO[lot.b]);
+  }
+  const txx = wx / TS, tyy = wy / TS;
+  const hit = [...LANDMARKS, ...AREAS_INFO].find(l => txx >= l.x && txx < l.x + l.w && tyy >= l.y && tyy < l.y + l.h);
+  if (hit) return openLandmark(hit);
+  const b = BAIRROS.find(b => b.bx0 != null && txx >= b.bx0 - 1 && txx <= b.bx1 + 1 && tyy >= b.by0 - 1 && tyy <= b.by1 + 1);
+  if (b) openBairro(b);
+}
+
+// ---------- luz (hora real de Guarapari) ----------
+function lightAt(h) {
+  let night = 0;
+  if (h >= 19.5 || h < 4.5) night = 1;
+  else if (h >= 18) night = (h - 18) / 1.5;
+  else if (h < 6) night = 1 - (h - 4.5) / 1.5;
+  const golden = Math.max(0, 1 - Math.abs(h - 17.6) / 1.1) + 0.6 * Math.max(0, 1 - Math.abs(h - 5.8) / 0.8);
+  return { night, golden: Math.min(1, golden) };
+}
+function hourNow() { if (forcedHour != null) return forcedHour; const d = brtNow(); return d.getHours() + d.getMinutes() / 60; }
+
+// ---------- renderização ----------
+function drawLabels() {
+  const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
+  const toScreen = (wx, wy) => [(wx * s - ox) / DPR, (wy * s - oy) / DPR];
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const z = cam.z;
+  const label = (txt, x, y, size, color) => {
+    ctx.font = `${size}px "Press Start 2P"`; ctx.lineWidth = Math.max(3, size * 0.45); ctx.strokeStyle = 'rgba(11,37,69,.92)';
+    ctx.strokeText(txt, x, y); ctx.fillStyle = color; ctx.fillText(txt, x, y);
+  };
+  if (z < 3.6) for (const b of BAIRROS) {
+    if (b.id === 'outros') continue;
+    const [sx, sy] = toScreen(b.lx * TS, b.ly * TS);
+    if (sx < -120 || sx > W + 120 || sy < -30 || sy > H + 30) continue;
+    const st = stats[b.id];
+    const size = Math.round(Math.max(8, Math.min(12, 6 + z * 2)));
+    label(b.nome.toUpperCase(), sx, st.fundado ? sy : sy - 26, size, st.fundado ? '#FFFFFF' : '#FFD166');
+  }
+  if (z >= 4) for (const l of [...LANDMARKS, ...AREAS_INFO]) {
+    if (l.id === 'rodovia' || l.id === 'placa' || l.id === 'tres-ilhas') continue;
+    const [sx, sy] = toScreen((l.x + l.w / 2) * TS, (l.y + l.h) * TS);
+    if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 20) continue;
+    label(l.nome, sx, sy + 10, 8, '#FFE8D6');
+  }
+  if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
+    const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
+    if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
+      const txt = '📢 ' + city.anuncios[Math.floor(performance.now() / 6000) % city.anuncios.length];
+      ctx.font = '8px "Press Start 2P"'; const w = ctx.measureText(txt).width + 14;
+      const bx = Math.max(4, Math.min(W - w - 4, sx - w / 2));
+      ctx.fillStyle = '#000'; ctx.fillRect(bx - 2, sy - 13, w + 4, 24);
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(bx, sy - 11, w, 20);
+      ctx.fillStyle = '#0B2545'; ctx.fillText(txt, bx + w / 2, sy);
+    }
+  }
+}
+function render(tMs) {
+  const t = tMs / 1000;
+  const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const vw = W / cam.z, vh = H / cam.z;
+  const sx = Math.max(0, Math.floor(cam.x)), sy = Math.max(0, Math.floor(cam.y));
+  const sw = Math.min(WORLD_W, Math.ceil(cam.x + vw) + 1) - sx, sh = Math.min(WORLD_H, Math.ceil(cam.y + vh) + 1) - sy;
+  ctx.setTransform(s, 0, 0, s, -ox, -oy);
+  ctx.drawImage(staticCv, sx, sy, sw, sh, sx, sy, sw, sh);
+  live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
+  if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
+}
+function loop(now) { stepFly(now); render(now); requestAnimationFrame(loop); }
+
+// ---------- UI ----------
+const sheet = $('#sheet'), body = $('#sheetBody');
+function openSheet(html, cls = '') {
+  hideHint();
+  body.innerHTML = html; sheet.className = 'sheet ' + cls; body.scrollTop = 0;
+  document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === cls));
+}
+function closeSheet() {
+  sheet.classList.add('hidden'); highlight = null;
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on'));
+}
+$('#sheetClose').onclick = closeSheet;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+
+let toastT;
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200); }
+function hideHint() { const h = $('#hint'); if (h && !h.hidden) { h.hidden = true; try { localStorage.setItem('gp_hint', '1'); } catch {} } }
+
+const igUrl = () => `https://www.instagram.com/${SITE.instagram}/`;
+const profOf = m => { const p = PROF[m.p] || PROF['faz-tudo']; return m.pt ? { ...p, nome: m.pt } : p; }; // pt = profissão como a pessoa escreveu
+const linkMorador = m => `${location.origin}${location.pathname}#m/${encodeURIComponent(m.u)}`;
+const avCache = new Map();
+function avatarImg(m, s = 4) {
+  const k = m.u + s; if (avCache.has(k)) return avCache.get(k);
+  const c = document.createElement('canvas'); c.width = 16 * s; c.height = 24 * s;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; drawAvatar(x, 0, 0, s, m);
+  const url = c.toDataURL(); avCache.set(k, url); return url;
+}
+function linhaMorador(m, prefix = '') {
+  const p = profOf(m);
+  return `<button class="row" data-u="${esc(m.u)}">${prefix}<img src="${avatarImg(m, 2)}" alt="" width="32" height="48">
+    <span><b>${esc(m.n)}</b><br><small>${p.emoji} ${esc(p.nome)} · ${esc(BAIRRO[m.b]?.nome || '')}</small></span></button>`;
+}
+function bindRows() { body.querySelectorAll('.row[data-u]').forEach(el => el.onclick = () => openPerfil(byU.get(el.dataset.u))); }
+
+function openBusca(q = '') {
+  openSheet(`<h2>🔎 Ache sua casa</h2>
+    <input id="q" type="search" placeholder="Seu nome ou @" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
+    <div id="res"></div>`, 'busca');
+  const run = () => {
+    const t = semAcento($('#q').value.trim().toLowerCase().replace(/^@/, ''));
+    let list = city.moradores, total;
+    if (t) { list = list.filter(m => semAcento(`${m.n} ${m.u} ${profOf(m).nome} ${BAIRRO[m.b]?.nome}`.toLowerCase()).includes(t)); total = list.length; list = list.slice(0, 50); }
+    else list = list.slice(-20).reverse();
+    $('#res').innerHTML = (t ? `<p class="hint">${fmt(total)} encontrado(s)</p>` : `<p class="hint">Chegaram por último</p>`) +
+      (list.length ? list.map(m => linhaMorador(m)).join('')
+        : `<p class="empty">${city.moradores.length ? 'Ainda não chegou ninguém com esse nome.' : 'A cidade ainda está vazia.'}</p>
+           <button class="btn primary wide" id="bEntrar">🏠 Quero morar aqui</button>`);
+    bindRows(); $('#bEntrar')?.addEventListener('click', openEntrar);
+  };
+  $('#q').oninput = run; run();
+  if (W >= 760) $('#q').focus();
+}
+
+function openPerfil(m) {
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search + '#m/' + encodeURIComponent(m.u));
+  const p = profOf(m), b = BAIRRO[m.b];
+  let casa;
+  if (m.s === 'ilha_rasa') casa = `⛵ Pescando 3 dias na <b>Ilha Rasa</b>. Volta como pescador(a).`;
+  else if (!m.home) casa = `🏠 Mora em ${esc(b?.nome)}`;
+  else casa = m.andar > 1 ? `🏢 ${m.andar}º andar · ${esc(b?.nome)}` : `🏠 Casa em ${esc(b?.nome)}`;
+  openSheet(`<div class="perfil">
+      <img class="av" src="${avatarImg(m, 5)}" width="80" height="120" alt="">
+      <div><h2>${esc(m.n)}</h2><p class="prof">${p.emoji} ${esc(p.nome)}</p>
+      ${m.c ? `<p class="cargo">${esc(m.c)}</p>` : ''}<p class="at">Morador nº ${fmt(m.o + 1)} · chegou no dia ${m.d ?? '?'}</p></div>
+    </div>
+    <p class="casa">${casa}</p>
+    <div class="acts">
+      <button id="bCard" class="primary">📸 Postar nos Stories</button>
+      <button id="bShare">🔗 Mandar link</button>
+    </div>
+    ${b && !stats[m.b].fundado ? `<button class="btn wide" id="bViz">📣 Faltam ${SITE.fundacaoMinima - stats[m.b].count} para fundar ${esc(b.nome)}</button>` : ''}`, 'perfil');
+  $('#bShare').onclick = () => share(`Eu moro em Guarapari Pixel! ${p.emoji} ${m.n}, ${p.nome} em ${b?.nome}.`, linkMorador(m));
+  $('#bViz')?.addEventListener('click', () => convidar(b));
+  $('#bCard').onclick = async () => {
+    const btn = $('#bCard'); btn.textContent = 'Gerando…'; btn.disabled = true;
+    try {
+      const blob = await gerarCartao(m, staticCv);
+      const file = new File([blob], `guarapa-pixel-${m.u}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ files: [file] }); } catch {} }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Imagem salva! Poste nos Stories e marque @' + SITE.instagram); }
+    } finally { btn.textContent = '📸 Postar nos Stories'; btn.disabled = false; }
+  };
+  if (m.home) {
+    const lot = m.home; highlight = { x: lot.x * TS, y: lot.y * TS, top: buildingTop(lot) };
+    flyTo(lot.x * TS + 8, lot.y * TS + 4, Math.max(cam.z, 5));
+  } else if (b) { highlight = null; flyTo(b.lx * TS, b.ly * TS, Math.max(cam.z, 3)); }
+}
+
+function openLote(lot) {
+  const ms = lot.moradores;
+  if (ms.length === 1) return openPerfil(ms[0]);
+  highlight = { x: lot.x * TS, y: lot.y * TS, top: buildingTop(lot) };
+  // ms[0] chegou primeiro = 1º andar. Lista de cima (último andar) para baixo.
+  const rows = ms.map((m, i) => linhaMorador(m, `<span class="andar">${i + 1}º</span>`)).reverse().join('');
+  openSheet(`<h2>🏢 Prédio em ${esc(BAIRRO[lot.b].nome)}</h2><p class="hint">${ms.length} andares</p>${rows}`, 'lote');
+  bindRows();
+}
+
+function convidar(b) {
+  const st = stats[b.id], falta = Math.max(0, SITE.fundacaoMinima - st.count);
+  share(st.fundado ? `${b.nome} já tem ${st.count} moradores em Guarapari Pixel. Vem morar também!`
+    : `Bora fundar ${b.nome} em Guarapari Pixel? Faltam ${falta}! Segue @${SITE.instagram} e comenta NOME + PROFISSÃO + ${b.nome}`,
+    `${location.origin}${location.pathname}#b/${b.id}`);
+}
+
+function openBairro(b) {
+  const st = stats[b.id];
+  history.replaceState(null, '', location.pathname + location.search + '#b/' + b.id);
+  const ms = city.moradores.filter(m => m.b === b.id);
+  const falta = Math.max(0, SITE.fundacaoMinima - st.count);
+  openSheet(`<h2>${st.fundado ? '🏘️' : '🚧'} ${esc(b.nome)}</h2>
+    ${st.fundado ? `<p class="big">${fmt(st.count)} <small>moradores</small></p>`
+      : `<p class="big">${st.count}<small>/${SITE.fundacaoMinima}</small></p><div class="bar"><i style="width:${st.count / SITE.fundacaoMinima * 100}%"></i></div>
+         <p>Faltam <b>${falta}</b> moradores para ${esc(b.nome)} ser fundado oficialmente e sair do loteamento.</p>`}
+    <button id="bConv" class="btn primary wide">📣 Chamar vizinhos</button>
+    ${ms.length ? `<h3>Chegaram por último</h3>${ms.slice(-12).reverse().map(m => linhaMorador(m)).join('')}` : `<p class="empty">Seja o primeiro de ${esc(b.nome)}!</p>`}`, 'bairro');
+  bindRows();
+  $('#bConv').onclick = () => convidar(b);
+  flyTo(b.lx * TS, b.ly * TS, Math.min(Math.max(cam.z, 2.5), 4));
+}
+
+function openBairros() {
+  const list = BAIRROS.filter(b => b.id !== 'outros').map(b => ({ b, ...stats[b.id] }))
+    .sort((a, c) => (a.fundado === c.fundado ? c.count - a.count : a.fundado ? 1 : -1));
+  const corrida = list.filter(r => !r.fundado), fund = list.filter(r => r.fundado);
+  openSheet(`<h2>🏆 Corrida dos Bairros</h2>
+    <p class="hint">Juntou ${SITE.fundacaoMinima} moradores, o bairro é fundado e sai do loteamento.</p>
+    ${corrida.map((r, i) => `<button class="rank" data-b="${r.b.id}"><span class="pos">${i + 1}</span>
+      <span class="nm">${esc(r.b.nome)}</span><span class="ct">${r.count}/${SITE.fundacaoMinima}</span>
+      <span class="bar"><i style="width:${Math.min(100, r.count / SITE.fundacaoMinima * 100)}%"></i></span></button>`).join('')}
+    ${fund.length ? `<h3>✅ Já fundados</h3><div class="fund">${fund.map(r => `<button class="tag" data-b="${r.b.id}">${esc(r.b.nome)} · ${fmt(r.count)}</button>`).join('')}</div>` : ''}`, 'bairros');
+  body.querySelectorAll('[data-b]').forEach(el => el.onclick = () => openBairro(BAIRRO[el.dataset.b]));
+}
+
+function openJornal() {
+  const [ult, ...ant] = city.episodios || [];
+  const mi = city.misterio, v = city.votacao;
+  const pref = city.prefeito && byU.get(city.prefeito);
+  const tot = v ? v.opcoes.reduce((s, o) => s + (o.votos || 0), 0) || 1 : 1;
+  openSheet(`<h2>📰 Hoje em Guarapari Pixel</h2>
+    ${ult ? `<article class="ep"><small>EPISÓDIO ${ult.n}</small><h3>${esc(ult.titulo)}</h3>
+      <ul>${ult.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+      ${ult.url ? `<a class="btn primary wide" href="${esc(ult.url)}" target="_blank" rel="noopener">▶ Assistir</a>` : ''}</article>`
+      : `<p class="empty">O primeiro episódio sai em breve.</p>`}
+    ${v ? `<div class="vote"><h3>🗳️ ${esc(v.pergunta)}</h3>
+      ${v.opcoes.map(o => `<div class="opt"><span><b>${esc(o.id)}</b> ${esc(o.texto)}</span><span class="pct">${Math.round((o.votos || 0) / tot * 100)}%</span>
+        <div class="bar"><i style="width:${(o.votos || 0) / tot * 100}%"></i></div></div>`).join('')}
+      <p class="hint">${esc(v.como)} até ${esc(v.fecha)}.</p></div>` : ''}
+    ${mi ? `<div class="misterio"><h3>🔦 ${esc(mi.titulo)}</h3><p>${esc(mi.texto)}</p>
+      <ol>${mi.pistas.map(p => `<li class="${p.revelada ? '' : 'lock'}">${p.revelada ? esc(p.texto) : '🔒 episódio ' + p.ep}</li>`).join('')}</ol></div>` : ''}
+    ${pref ? `<p class="hint">👑 Prefeitura: <button class="lk" data-u="${esc(pref.u)}">${esc(pref.n)}</button> · ◆ ${fmt(city.tesouro)} no cofre</p>` : ''}
+    ${ant.length ? `<h3>Episódios anteriores</h3>${ant.map(e => `<details><summary>#${e.n} · ${esc(e.titulo)}</summary><ul>${e.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`).join('')}` : ''}`, 'jornal');
+  body.querySelectorAll('.lk').forEach(el => el.onclick = () => openPerfil(byU.get(el.dataset.u)));
+}
+
+function openEntrar() {
+  const falta = (city.profissoes_em_falta || []).map(id => PROF[id]).filter(Boolean);
+  openSheet(`<h2>🏠 Quero morar aqui</h2>
+    <ol class="steps">
+      <li><b>Siga</b> <a href="${igUrl()}" target="_blank" rel="noopener">@${SITE.instagram}</a></li>
+      <li><b>Comente</b> no último vídeo:<br><code>NOME + PROFISSÃO + BAIRRO</code></li>
+      <li>Até <b>23h59</b>: amanhã você aparece no vídeo e ganha casa aqui.</li>
+    </ol>
+    ${falta.length ? `<p class="falta">A cidade precisa de: ${falta.map(p => `${p.emoji} ${esc(p.nome)}`).join(' · ')}</p>` : ''}
+    <a class="btn primary wide" href="${igUrl()}" target="_blank" rel="noopener">Abrir o Instagram</a>
+    <p class="hint small">Cidade e cargos de mentira 😉 · Ao comentar, você topa virar personagem. <a href="privacidade.html">Privacidade</a> · <a href="sair.html">Sair</a></p>`, 'entrar');
+}
+
+function openLandmark(l) {
+  let extra = '';
+  if (l.id === 'caixa') extra = `<p class="big">${city.agua_setiba ?? 100}<small>% de água</small></p>`;
+  if (l.id === 'camara') {
+    const v = city.moradores.filter(m => m.o < 15);
+    extra = v.length ? `<h3>Vereadores fundadores</h3>${v.map(m => linhaMorador(m)).join('')}` : '<p class="empty">15 cadeiras vazias. Os 15 primeiros sentam aqui.</p>';
+  }
+  if (l.id === 'ilha-rasa') {
+    const v = city.moradores.filter(m => m.s === 'ilha_rasa');
+    extra = v.length ? `<h3>Pescando agora</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
+  }
+  if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
+  if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
+  openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
+  bindRows();
+  $('#bMist')?.addEventListener('click', openJornal);
+}
+
+async function share(text, url) {
+  if (navigator.share) { try { await navigator.share({ title: 'Guarapari Pixel', text, url }); } catch {} return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copiado! Cole no WhatsApp.'); }
+  catch { prompt('Copie o link:', url); }
+}
+
+// ---------- HUD ----------
+function hud() {
+  $('#sPop').textContent = fmt(city.populacao);
+  const hoje = city.moradores.filter(m => m.d === city.dia).length;
+  $('#sHoje').textContent = hoje ? `+${fmt(hoje)} hoje` : 'moradores';
+  $('#demo').hidden = !city.demo;
+}
+function tick() {
+  const n = brtNow(), end = new Date(n); end.setHours(23, 59, 59, 0);
+  const s = Math.max(0, Math.floor((end - n) / 1000));
+  $('#cd').textContent = `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function ticker() {
+  const ult = city.moradores.slice(-15).reverse();
+  const el = $('#ticker');
+  if (!ult.length) { el.textContent = '🦀 População: 0. Seja o primeiro!'; el.onclick = openEntrar; return; }
+  let i = 0;
+  const show = () => {
+    const m = ult[i++ % ult.length], p = profOf(m);
+    el.innerHTML = `<img src="${avatarImg(m, 1)}" width="16" height="24" alt=""><span><b>${esc(m.n)}</b> chegou · ${p.emoji} ${esc(BAIRRO[m.b]?.nome || '')}</span>`;
+    el.onclick = () => openPerfil(m);
+    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  };
+  show(); setInterval(show, 4500);
+}
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith('m/')) {
+    const m = byU.get(h.slice(2));
+    if (m) openPerfil(m); else { openBusca(h.slice(2)); toast('Esse @ ainda não chegou. Comentou depois das 23h59? Entra no próximo!'); }
+    return true;
+  }
+  if (h.startsWith('b/') && BAIRRO[h.slice(2)]) { openBairro(BAIRRO[h.slice(2)]); return true; }
+  return false;
+}
+
+// ---------- API para gerar vídeos (Playwright/Remotion chamam isto) ----------
+let readyResolve; const ready = new Promise(r => (readyResolve = r));
+window.GP = {
+  ready,
+  /** posiciona a câmera: centro em tiles e zoom (px de tela por px do mundo) */
+  camera(tx, ty, z = cam.z) { fly = null; cam.z = snapZ(z); cam.x = tx * TS - W / cam.z / 2; cam.y = ty * TS - H / cam.z / 2; clampCam(); },
+  focus(u, z = 6) { const m = byU.get(u); if (m?.home) { highlight = { x: m.home.x * TS, y: m.home.y * TS, top: buildingTop(m.home) }; this.camera(m.home.x + 1, m.home.y + 1, z); } return !!m; },
+  hour(h) { forcedHour = h; },
+  render(tSec) { render(tSec * 1000); },
+  /** câmera contínua (sem encaixe), para movimentos de câmera do diretor */
+  cameraRaw(tx, ty, z) { fly = null; cam.z = z; cam.x = tx * TS - W / z / 2; cam.y = ty * TS - H / z / 2; clampCam(); },
+  view: () => ({ W, H, cam: { ...cam }, s: cam.z * DPR }),
+  /** troca a camada estática (ex.: cidade vazia -> cidade cheia num vídeo) */
+  setStatic(c) { staticCv = c; },
+  state: () => ({ city, stats, staticCanvas: staticCv, world, live, info, ctx, canvas: cv }),
+};
+
+// ---------- boot ----------
+async function boot() {
+  resize(); addEventListener('resize', () => { resize(); });
+  try { await document.fonts.load('10px "Press Start 2P"'); } catch {}
+  city = await loadCity();
+  byU = new Map(city.moradores.map(m => [m.u, m]));
+  world = buildWorld();
+  stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
+  const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO }));
+  live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
+  // câmera inicial: a orla da Praia do Morro ao Centro
+  const zTarget = snapZ(W < 760 ? 2.6 : 3);
+  if (VIDEO) { GP.camera(52, 132, zTarget); }
+  else {
+    hud(); tick(); setInterval(tick, 1000); ticker();
+    document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());
+    $('#zIn').onclick = () => zoomAt(W / 2, H / 2, stepZ(1));
+    $('#zOut').onclick = () => zoomAt(W / 2, H / 2, stepZ(-1));
+    addEventListener('hashchange', route);
+    if (!route()) {
+      // abertura: vista aérea da cidade inteira descendo até a orla
+      cam.z = zOf(lvlMin()); cam.x = 0; cam.y = 118 * TS - H / cam.z / 2; clampCam();
+      fly = { t0: performance.now() + 300, ms: 2200, from: { ...cam }, to: { z: zTarget, x: 52 * TS - W / zTarget / 2, y: 132 * TS - H / zTarget / 2 } };
+      let seen = false; try { seen = !!localStorage.getItem('gp_hint'); } catch {}
+      if (!seen) setTimeout(() => { if (!sheetOpen()) $('#hint').hidden = false; }, 3000);
+    } else { cam.z = zTarget; }
+  }
+  $('#loading').remove();
+  readyResolve();
+  const ep = params.get('ep');
+  if (VIDEO && ep && /^ep\d+$/.test(ep)) { const mod = await import(`../video/${ep}.js`); mod.start(window.GP); return; }
+  if (!MANUAL) requestAnimationFrame(loop);
+  else render(0);
+}
+boot();

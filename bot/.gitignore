@@ -1,0 +1,6 @@
+.env
+.token
+data/
+logs/
+out/
+PAUSE

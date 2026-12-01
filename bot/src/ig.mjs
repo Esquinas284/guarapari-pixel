@@ -1,0 +1,55 @@
+// Cliente da API oficial do Instagram (Instagram API com Login do Instagram).
+// Só endpoints oficiais: nada de scraping, nada de login automatizado.
+const BASE = 'https://graph.instagram.com/v27.0';
+
+export class IG {
+  constructor(token) { this.token = token; }
+
+  async call(method, path, params = {}) {
+    const url = new URL(BASE + path);
+    const body = new URLSearchParams({ ...params, access_token: this.token });
+    let res;
+    if (method === 'GET') { for (const [k, v] of body) url.searchParams.set(k, v); res = await fetch(url); }
+    else res = await fetch(url, { method, body });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.error) {
+      const e = new Error(`IG ${method} ${path}: ${json.error?.message || res.status}`);
+      e.code = json.error?.code; e.status = res.status; throw e;
+    }
+    return json;
+  }
+
+  me() { return this.call('GET', '/me', { fields: 'user_id,username,followers_count,media_count' }); }
+  recentMedia(limit = 8) { return this.call('GET', '/me/media', { fields: 'id,caption,timestamp,media_product_type,permalink', limit }); }
+  async comments(mediaId) {
+    const out = []; let after = null;
+    for (let page = 0; page < 20; page++) {
+      const r = await this.call('GET', `/${mediaId}/comments`, { fields: 'id,text,timestamp,username,from', limit: 50, ...(after ? { after } : {}) });
+      out.push(...(r.data || []));
+      after = r.paging?.cursors?.after; if (!r.paging?.next) break;
+    }
+    return out;
+  }
+  reply(commentId, message) { return this.call('POST', `/${commentId}/replies`, { message }); }
+  hide(commentId) { return this.call('POST', `/${commentId}`, { hide: 'true' }); }
+  /** renova o token de longa duração (válido por 60 dias); chamar a cada ~30 dias */
+  async refresh() {
+    const url = new URL('https://graph.instagram.com/refresh_access_token');
+    url.searchParams.set('grant_type', 'ig_refresh_token'); url.searchParams.set('access_token', this.token);
+    const r = await (await fetch(url)).json();
+    if (r.access_token) this.token = r.access_token;
+    return r;
+  }
+}
+
+/** Simulação local: lê comentários de um arquivo e só imprime as respostas */
+export class MockIG {
+  constructor(file, fs) { this.file = file; this.fs = fs; this.sent = []; }
+  data() { return JSON.parse(this.fs.readFileSync(this.file, 'utf8')); }
+  async me() { return { username: 'guaraparipixel', followers_count: this.data().followers ?? 0 }; }
+  async recentMedia() { return { data: this.data().media.map(m => ({ id: m.id, caption: m.caption, timestamp: m.timestamp })) }; }
+  async comments(id) { return this.data().media.find(m => m.id === id)?.comments || []; }
+  async reply(id, message) { this.sent.push({ id, message }); return { id: 'r' + id }; }
+  async hide(id) { this.sent.push({ id, hide: true }); return { success: true }; }
+  async refresh() { return {}; }
+}

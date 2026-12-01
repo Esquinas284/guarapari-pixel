@@ -1,0 +1,145 @@
+// Robô do cartório de Guarapari Pixel.
+// Lê comentários dos posts recentes (API oficial), cadastra moradores, responde e atualiza o site.
+// Uso: node bot/src/main.mjs            (lê bot/.env)
+//      MOCK_FILE=bot/test/comentarios.json ONCE=1 node bot/src/main.mjs   (simulação local)
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { IG, MockIG } from './ig.mjs';
+import { parseComment } from './parse.mjs';
+import { pickReply } from './replies.mjs';
+import { DB, exportSite } from './db.mjs';
+import { PROF, BAIRRO } from '../../site/js/config.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const botDir = path.resolve(here, '..');
+// .env simples (CHAVE=valor)
+const envFile = path.join(botDir, '.env');
+if (fs.existsSync(envFile)) for (const l of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) { const m = l.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/); if (m && !(m[1] in process.env)) process.env[m[1]] = m[2]; }
+const E = process.env;
+const CFG = {
+  dryRun: E.DRY_RUN !== '0',                       // padrão: NÃO responde de verdade (só mostra no log)
+  pollS: Number(E.POLL_SECONDS || 60),
+  maxPerHour: Number(E.MAX_REPLIES_PER_HOUR || 60),
+  minGapS: Number(E.MIN_GAP_SECONDS || 12),
+  maxAgeDays: Number(E.MAX_POST_AGE_DAYS || 7),
+  launch: E.LANCAMENTO || '2026-12-01',
+  dbFile: path.resolve(botDir, E.DB_FILE || 'data/db.json'),
+  siteData: path.resolve(botDir, E.SITE_DATA || 'out/cidade.json'),
+  tokenFile: path.resolve(botDir, E.TOKEN_FILE || '.token'),
+  once: E.ONCE === '1',
+};
+const logFile = path.join(botDir, 'logs/bot.log');
+fs.mkdirSync(path.dirname(logFile), { recursive: true });
+const log = (...a) => { const s = `[${new Date().toISOString()}] ${a.join(' ')}`; console.log(s); fs.appendFileSync(logFile, s + '\n'); };
+
+const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN);
+if (!E.MOCK_FILE && !ig.token) {
+  // sem token ainda: espera quieto e tenta de novo depois (o serviço reinicia sozinho)
+  log('aguardando token: cole o token da Meta em bot/.token (verifico de novo em 5 min)');
+  await new Promise(r => setTimeout(r, 300e3)); process.exit(0);
+}
+const db = new DB(CFG.dbFile);
+db.d.fila ||= []; db.d.enviadas ||= [];
+let myUser = null;
+
+const diaAtual = () => Math.max(1, Math.floor((Date.now() - new Date(CFG.launch + 'T00:00:00-03:00').getTime()) / 864e5) + 1);
+
+function decide(c) {
+  const p = parseComment(c.text, c.username);
+  const u = c.username || c.from?.username;
+  if (!u) return null;
+  if (p.kind === 'ignorar') return { acao: 'nada' };
+  if (p.kind === 'ofensa') return { acao: 'ocultar' };
+  if (p.kind === 'convite') {
+    if (db.byUser(u) || db.d.convidados[u]) return { acao: 'nada' };
+    db.d.convidados[u] = Date.now();
+    return { acao: 'responder', texto: pickReply('convite', {}) };
+  }
+  if (p.kind === 'crime') {
+    const { m, novo } = db.upsert(u, { n: p.nome, p: 'pescador', pt: 'Pescador(a) (em reabilitação)', b: 'outros', s: 'ilha_rasa' }, diaAtual());
+    return novo ? { acao: 'responder', texto: pickReply('crime', { n: m.n }) } : { acao: 'nada' };
+  }
+  // cidadão
+  const prof = PROF[p.profId] || PROF['faz-tudo'];
+  const pt = p.profTexto || null; // do jeito que a pessoa escreveu (respeita o gênero)
+  const { m, novo, atualizado } = db.upsert(u, { n: p.nome, p: p.profId, pt, b: p.bairroId, bt: p.bairroTexto, s: 'ativo' }, diaAtual());
+  const nomeProf = (m.pt || prof.nome).replace('(a)', '').replace(/\/.*/, '');
+  const bTxt = m.b !== 'outros' ? ` em ${BAIRRO[m.b]?.nome}` : '';
+  const k = db.d.moradores.filter(x => x.s === 'ativo').indexOf(m) + 1; // nº entre os moradores ativos
+  const vars = { n: m.n, p: nomeProf.replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase()), b: bTxt, k, b0: m.bt, c: db.d.moradores.filter(x => x.p === 'advogado').length };
+  if (novo) {
+    const kind = p.piada ? (k <= 20 ? 'piadaFundador' : 'piada') : k <= 20 ? 'fundador' : (m.b === 'outros' && m.bt) ? 'fora' : (m.p === 'advogado' && vars.c >= 3) ? 'advogado' : 'morador';
+    return { acao: 'responder', texto: pickReply(kind, vars) };
+  }
+  if (atualizado) return { acao: 'responder', texto: pickReply('atualizado', vars) };
+  return { acao: 'nada' };
+}
+
+async function coletar() {
+  const me = await ig.me();
+  myUser = me.username; db.d.seguidores = me.followers_count ?? db.d.seguidores;
+  const media = (await ig.recentMedia(8)).data || [];
+  const limite = Date.now() - CFG.maxAgeDays * 864e5;
+  let novos = 0;
+  // 1ª vez: cadastra quem já comentou, mas NÃO responde (você já respondeu esses à mão)
+  const primeira = Object.keys(db.d.processados).length === 0 && E.RESPONDER_ANTIGOS !== '1';
+  for (const md of media) {
+    if (md.timestamp && new Date(md.timestamp).getTime() < limite) continue;
+    const cs = (await ig.comments(md.id)).sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+    for (const c of cs) {
+      if (db.wasProcessed(c.id)) continue;
+      if ((c.username || c.from?.username) === myUser) { db.markProcessed(c.id, 'proprio'); continue; }
+      const d = decide(c);
+      db.markProcessed(c.id, d?.acao || 'nada'); novos++;
+      if (d?.acao === 'responder' && !primeira) db.d.fila.push({ id: c.id, u: c.username, texto: d.texto, em: Date.now() });
+      if (d?.acao === 'ocultar') db.d.fila.push({ id: c.id, u: c.username, ocultar: true, em: Date.now() });
+      log(`comentário @${c.username}: "${String(c.text).slice(0, 80)}" -> ${d?.acao}${d?.texto ? ' | ' + d.texto : ''}`);
+    }
+  }
+  return novos;
+}
+
+async function enviar() {
+  const hora = Date.now() - 3600e3;
+  db.d.enviadas = db.d.enviadas.filter(t => t > hora);
+  while (db.d.fila.length && db.d.enviadas.length < CFG.maxPerHour) {
+    if (fs.existsSync(path.join(botDir, 'PAUSE'))) { log('PAUSADO (apague bot/PAUSE para voltar)'); return; }
+    const item = db.d.fila[0];
+    try {
+      if (CFG.dryRun) log(`[simulação] ${item.ocultar ? 'ocultaria' : 'responderia'} ${item.id}${item.texto ? ': ' + item.texto : ''}`);
+      else if (item.ocultar) await ig.hide(item.id);
+      else await ig.reply(item.id, item.texto);
+      db.d.fila.shift(); db.d.enviadas.push(Date.now()); db.save();
+    } catch (e) {
+      log('falha ao enviar:', e.message);
+      if (e.status === 400) db.d.fila.shift(); // comentário apagado etc.: desiste deste
+      return;
+    }
+    if (!CFG.dryRun && !E.MOCK_FILE) await new Promise(r => setTimeout(r, (CFG.minGapS + Math.random() * CFG.minGapS) * 1000));
+  }
+}
+
+async function renovarToken() {
+  if (E.MOCK_FILE) return;
+  const last = db.d.tokenRenovadoEm || 0;
+  if (Date.now() - last < 20 * 864e5) return;
+  const r = await ig.refresh();
+  if (r.access_token) { fs.writeFileSync(CFG.tokenFile, r.access_token, { mode: 0o600 }); db.d.tokenRenovadoEm = Date.now(); log('token renovado'); }
+}
+
+async function ciclo() {
+  try {
+    if (fs.existsSync(path.join(botDir, 'PAUSE'))) { log('PAUSADO'); return; }
+    await renovarToken();
+    const n = await coletar();
+    db.save();
+    await enviar();
+    exportSite(db, CFG.siteData, diaAtual());
+    if (n) log(`ciclo: ${n} comentário(s) novo(s) · ${db.d.moradores.length} moradores · ${db.d.seguidores} seguidores · fila ${db.d.fila.length}`);
+  } catch (e) { log('erro no ciclo:', e.message); }
+}
+
+log(`robô iniciado (${CFG.dryRun ? 'SIMULAÇÃO: não responde de verdade' : 'AO VIVO'}) a cada ${CFG.pollS}s`);
+await ciclo();
+if (!CFG.once) setInterval(ciclo, CFG.pollS * 1000);

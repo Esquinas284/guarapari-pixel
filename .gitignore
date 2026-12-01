@@ -1,0 +1,28 @@
+# credenciais (nunca no git)
+.env
+.token
+bot/.env
+bot/.token
+*.pem
+*.key
+
+# dados internos do robô e comentários brutos (dados pessoais)
+bot/data/
+bot/out/
+bot/logs/
+bot/entrada/
+bot/PAUSE
+
+# arquivos pesados gerados
+site/_render/
+site/qa-*.png
+episodios/**/audio/
+episodios/**/*.mp4
+tools/.browser-profile/
+tools/build-log*.txt
+node_modules/
+
+# estratégia/negócio (privado) e infraestrutura da VPS
+/0*.md
+/1*.md
+deploy/
