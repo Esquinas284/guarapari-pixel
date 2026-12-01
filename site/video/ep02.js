@@ -1,7 +1,7 @@
 // Ep. 02 — "Em três horas, mais de cem pessoas se mudaram." Usa os moradores REAIS (data/ep02.json).
 // Abrir: /?video=manual&dados=ep02&ep=ep02  (&t=5 congela; &render exporta quadros)
 import { TS, LANDMARKS, BAIRRO, PROF, SETORES } from '../js/config.js';
-import { drawAvatar, drawHouse, assignHomes, paintStatic } from '../js/paint.js';
+import { drawAvatar, drawHouse, assignHomes, paintStatic, popSign } from '../js/paint.js';
 import { buildWorld } from '../js/world.js';
 import { hashStr, rng, pick, pixelText } from '../js/util.js';
 import { LINES, KEYWORDS, FPS, estimateSegments, beats } from './ep02.timeline.js';
@@ -153,6 +153,7 @@ export async function start(GP) {
       return;
     }
     if (i === 5) { // a placa enche, nome por nome
+      popSign(c, empty.info, city.populacao); // a placa da entrada mostra a população real
       const slots = empty.info.fundadoresSlots;
       fundadores.forEach((m, j) => { if (t >= B.placaFill + j * 0.07 && slots[j]) pixelText(c, m.n.slice(0, 9), slots[j][0], slots[j][1], j === 0 ? '#FFD166' : '#FFFFFF'); });
       return;
