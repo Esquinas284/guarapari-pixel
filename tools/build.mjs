@@ -42,22 +42,23 @@ function align(file) {
   const speechStart = sil.length && sil[0].start < 0.05 ? sil[0].end : 0;
   const last = sil.at(-1); const speechEnd = last && last.end >= dur - 0.05 ? last.start : dur;
   let inner = sil.filter(s => s.start > speechStart + 0.05 && s.end < speechEnd - 0.05);
-  if (inner.length < 9) inner = detect(-34, 0.06).filter(s => s.start > speechStart + 0.05 && s.end < speechEnd - 0.05);
+  const N = LINES.length; // nº de frases (qualquer episódio)
+  if (inner.length < N - 1) inner = detect(-34, 0.06).filter(s => s.start > speechStart + 0.05 && s.end < speechEnd - 0.05);
   const w = LINES.map(l => l.replace(/[^\p{L}\p{N}]/gu, '').length + 4);
   const W = w.reduce((a, b) => a + b, 0), total = speechEnd - speechStart;
   const exp = w.map(x => (x / W) * total);
   let seg;
-  if (inner.length >= 9) {
-    // programação dinâmica: escolhe as 9 pausas que melhor dividem as 10 frases
+  if (inner.length >= N - 1) {
+    // programação dinâmica: escolhe as N-1 pausas que melhor dividem as N frases
     const n = inner.length, INF = 1e18;
     const startOf = j => (j < 0 ? speechStart : inner[j].end), endOf = j => (j >= n ? speechEnd : inner[j].start);
     const cost = (i, a, b) => { const d = endOf(b) - startOf(a); return (d - exp[i]) ** 2 / exp[i]; };
-    const dp = Array.from({ length: 10 }, () => new Array(n + 1).fill(INF)), from = Array.from({ length: 10 }, () => new Array(n + 1).fill(-1));
+    const dp = Array.from({ length: N }, () => new Array(n + 1).fill(INF)), from = Array.from({ length: N }, () => new Array(n + 1).fill(-1));
     for (let b = 0; b < n; b++) dp[0][b] = cost(0, -1, b);
-    for (let i = 1; i < 9; i++) for (let b = i; b < n; b++) for (let a = i - 1; a < b; a++) { const c = dp[i - 1][a] + cost(i, a, b); if (c < dp[i][b]) { dp[i][b] = c; from[i][b] = a; } }
-    let best = INF, bb = -1; for (let a = 8; a < n; a++) { const c = dp[8][a] + cost(9, a, n); if (c < best) { best = c; bb = a; } }
-    const pick = [bb]; for (let i = 8; i > 0; i--) pick.unshift(from[i][pick[0]]);
-    seg = LINES.map((_, i) => [i === 0 ? speechStart : inner[pick[i - 1]].end, i === 9 ? speechEnd : inner[pick[i]].start]);
+    for (let i = 1; i < N - 1; i++) for (let b = i; b < n; b++) for (let a = i - 1; a < b; a++) { const c = dp[i - 1][a] + cost(i, a, b); if (c < dp[i][b]) { dp[i][b] = c; from[i][b] = a; } }
+    let best = INF, bb = -1; for (let a = N - 2; a < n; a++) { const c = dp[N - 2][a] + cost(N - 1, a, n); if (c < best) { best = c; bb = a; } }
+    const pick = [bb]; for (let i = N - 2; i > 0; i--) pick.unshift(from[i][pick[0]]);
+    seg = LINES.map((_, i) => [i === 0 ? speechStart : inner[pick[i - 1]].end, i === N - 1 ? speechEnd : inner[pick[i]].start]);
   } else {
     log(`aviso: só ${inner.length} pausas detectadas; dividindo proporcionalmente`);
     let t = speechStart; seg = exp.map(d => { const s = [t, t + d]; t += d; return s; });
