@@ -72,7 +72,7 @@ export const MISSOES = [
   { id: 'surf40', txt: 'Faça 40 pontos no surf da Guaibura', meta: 1, ev: 'surf40' },
   { id: 'carang15', txt: 'Faça 15 pontos na caça aos caranguejos', meta: 1, ev: 'carang15' },
   { id: 'corrida', txt: 'Termine a corrida de bike da orla', meta: 1, ev: 'corrida' },
-  { id: 'perfeito', txt: 'Faça um PERFEITO x3 no frescobol', meta: 1, ev: 'fresco30' },
+  { id: 'perfeito', txt: 'Faça 30 pontos no frescobol', meta: 1, ev: 'fresco30' },
   { id: 'checkup', txt: 'Faça um check-up no Posto de Saúde', meta: 1, ev: 'checkup' },
 ];
 const DICAS = [
