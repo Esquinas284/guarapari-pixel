@@ -29,7 +29,7 @@ export async function gerarCartao(m, staticCv) {
   let cx, cy;
   if (m.home) { cx = m.home.x * TS + 8; cy = m.home.y * TS + 4; }
   else { const b = BAIRRO[m.b]; cx = (b?.lx ?? 45) * TS; cy = (b?.ly ?? 120) * TS; }
-  const sx = Math.max(0, Math.min(staticCv.width - cw, cx - cw / 2)), sy = Math.max(0, Math.min(staticCv.height - ch, cy - ch / 2));
+  const sx = Math.max(0, Math.min(staticCv.width/(staticCv.R||1) - cw, cx - cw / 2)), sy = Math.max(0, Math.min(staticCv.height/(staticCv.R||1) - ch, cy - ch / 2));
   const ox = (W - cw * sc) / 2, oy = 460;
   x.fillStyle = '#FFFFFF'; x.fillRect(ox - 12, oy - 12, cw * sc + 24, ch * sc + 24);
   const R = staticCv.R || 1;
@@ -60,4 +60,17 @@ export async function gerarCartao(m, staticCv) {
   x.fillText('@' + SITE.instagram, W / 2, 1810);
   x.fillStyle = '#8ECAE6'; x.font = '20px "Press Start 2P"'; x.fillText('SEGUIU = VIROU MORADOR', W / 2, 1870);
   return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+export async function gerarConquista(emoji,nome,descricao,nivel){
+ const c=document.createElement('canvas');c.width=1080;c.height=1920;const x=c.getContext('2d');x.imageSmoothingEnabled=false;
+ x.fillStyle='#0B2545';x.fillRect(0,0,1080,1920);
+ for(let i=0;i<6;i++){x.fillStyle=SKY[i];x.fillRect(0,i*38,1080,38);}
+ x.textAlign='center';x.fillStyle='#FFD166';x.font='bold 62px sans-serif';x.fillText('GUARAPARI PIXEL',540,360);
+ x.fillStyle='#13315C';x.fillRect(95,470,890,960);x.strokeStyle='#64E9D3';x.lineWidth=8;x.strokeRect(95,470,890,960);
+ x.font='230px sans-serif';x.fillText(emoji,540,850);x.fillStyle='#FFD166';x.font='bold 48px sans-serif';x.fillText('MINHA CONQUISTA',540,1010);
+ x.fillStyle='#fff';let size=70;do{x.font='bold '+size+'px sans-serif';size-=2;}while(x.measureText(nome).width>810&&size>24);x.fillText(nome,540,1130);
+ x.font='40px sans-serif';x.fillStyle='#B8E0D2';x.fillText(descricao,540,1220);x.fillStyle='#FFD166';x.font='bold 55px sans-serif';x.fillText('NÍVEL '+nivel,540,1330);
+ x.font='bold 47px sans-serif';x.fillText('@'+SITE.instagram,540,1680);x.fillStyle='#fff';x.font='32px sans-serif';x.fillText('Construa sua história na cidade',540,1750);
+ return new Promise(resolve=>c.toBlob(resolve,'image/png'));
 }

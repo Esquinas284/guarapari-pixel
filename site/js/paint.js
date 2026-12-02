@@ -291,15 +291,18 @@ export function drawHouse(ctx, px, py, floors, seed, windows, bairro) {
     if (r() < 0.5) { P(ctx, px, bottom - 2, 2, 2, '#3E8424'); P(ctx, px, bottom - 2, 1, 1, '#FF8C42'); }
   } else {
     const f = Math.min(floors, 14), h = 4 * f + 3, top = bottom - h;
-    P(ctx, bx, top, bw, h, wall);
-    P(ctx, bx + bw - 2, top, 2, h, 'rgba(0,0,0,.16)');
+    const coastal=['praia-do-morro','enseada-azul','perocao'].includes(bairro), facade=coastal?pick(r,['#E5E9E7','#B7D9E9','#F1E3CC']):wall;
+    P(ctx, bx, top, bw, h, facade);
+    P(ctx, bx + bw - 2, top, 2, h, 'rgba(0,0,0,.20)');
+    if(ctx.hd){P(ctx,bx+.5,top+1,1,h-1,tomH(facade,.18));P(ctx,bx+bw-4,top+1,1,h-1,tomH(facade,-.14));}
     P(ctx, bx - 1, top - 1, bw + 2, 2, '#D9D4CC');
     P(ctx, bx + 2, top - 4, 3, 3, '#2E86C1');
     for (let k = 0; k < f - 1; k++) {
       const wy = top + 2 + k * 4;
       if (type === 0) P(ctx, bx, wy + 3, bw, 1, 'rgba(0,0,0,.1)');
       for (const wx of [1, 4, 7]) win(ctx, bx + wx, wy, windows);
-      if (type === 2) P(ctx, bx + 9, wy + 2, 2, 1, roof);
+      if(type===2)P(ctx,bx+9,wy+2,2,1,roof);
+      if(ctx.hd&&coastal){P(ctx,bx-.5,wy+2.5,bw+1,1,'#DCE8E9');P(ctx,bx,wy+2,bw,.5,'#6091AA');P(ctx,bx+1,wy+2,.5,1,'#EAF6F8');P(ctx,bx+6,wy+2,.5,1,'#EAF6F8');}
     }
     P(ctx, bx, bottom - 4, bw, 4, '#3B3A40'); P(ctx, bx + 1, bottom - 3, 4, 3, '#8ECAE6'); P(ctx, bx + 7, bottom - 3, 3, 3, '#8ECAE6');
     P(ctx, bx - 1, bottom - 5, bw + 2, 1, roof);
@@ -569,6 +572,7 @@ function drawUrban(ctx,world){
   }
   for(let y=1;y<MAP_H-1;y++)for(let x=1;x<MAP_W-1;x++){const i=y*MAP_W+x;if(world.vias?.[i]!==2)continue;const px=x*TS,py=y*TS;
     if(world.get(x,y+1)===T.GRASS&&world.lotMap[i+MAP_W]===-1&&x%4===1){P(ctx,px+1,py+6,6,.5,'#F3EEE0');P(ctx,px+1,py+4,.5,2,'#F3EEE0');P(ctx,px+6,py+4,.5,2,'#F3EEE0');}
+    if(ctx.hd&&world.get(x,y-1)===T.GRASS&&world.lotMap[i-MAP_W]===-1&&x%5===0){P(ctx,px+5,py+1,2,1,'#374D45');P(ctx,px+5.5,py-5,.5,6,'#49535B');P(ctx,px+5.5,py-5,2,.5,'#49535B');P(ctx,px+7,py-4.5,1,.5,'#FFF0AC');}
   }
 }
 export function paintStatic(world, stats, pop, fundadores = [], opts = { fences: true }) {

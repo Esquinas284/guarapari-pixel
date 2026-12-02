@@ -55,6 +55,7 @@ export class Carreira {
     const s=this.d.contratos?.[id]||{},n=Number(s.turnos)||0,stars=Number(s.perfeitos)||0,claimed=Array.isArray(s.claimed)?s.claimed:[];
     return [{id:'inicio',nome:'Primeiros passos',value:n,target:5,coins:100},{id:'qualidade',nome:'Excelência no trabalho',value:stars,target:8,coins:180},{id:'experiencia',nome:'Experiência de verdade',value:n,target:25,coins:350},{id:'mestre',nome:'Domínio da profissão',value:stars,target:40,coins:600}].map(x=>({...x,claimed:claimed.includes(x.id)}));
   }
+  registrarAtendimento(id,stars){if(!Object.hasOwn(TRABALHOS,id))return;const all=this.d.atendimentos||={},v=all[id]||={total:0,perfeitos:0};v.total++;if(stars===3)v.perfeitos++;this.salvar();}
   claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};(s.claimed||=[]).push(key);this.salvar();return x.coins;}
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
   pagar(res, hora, comoId = null) {

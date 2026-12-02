@@ -14,19 +14,19 @@ function jogo(titulo, ajuda, som, criar) {
     const ui = overlay(titulo, 'TOQUE NO DESENHO');
     const btn = ui.el.querySelector('.mgbtn'); btn.style.display = 'none';
     const st = { fim: false };
-    let raf, last = performance.now(), off;
-    const sair = r => { off?.(); cancelAnimationFrame(raf); ui.close(); resolve(r); };
+    let raf, last = performance.now(), off, finalTimer, closed=false;
+    const sair = r => { if(closed)return;closed=true;clearTimeout(finalTimer);off?.();cancelAnimationFrame(raf);ui.close();resolve(r); };
     ui.el.querySelector('.mgx').onclick = () => sair(null);
     const acabar = (pontos, max, txt) => {
       if (st.fim) return; st.fim = true;
       const estrelas = estrelasDe(pontos, max); som(estrelas >= 2 ? 'missao' : estrelas ? 'concha' : 'erro'); vib(estrelas >= 2 ? [40, 40, 90] : 60);
       ui.msg(`${txt || 'Fim de turno!'} <b>${pontos}</b> pontos · ${'⭐'.repeat(estrelas)}${'☆'.repeat(3 - estrelas)}`);
-      setTimeout(() => sair({ pontos, estrelas, max }), 2300);
+      finalTimer=setTimeout(() => sair({ pontos, estrelas, max }), 2300);
     };
     ui.msg(ajuda);
     const g = criar(ui, st, acabar);
     off = entrada(ui, { toque: p => { if (!st.fim) g.toque?.(p); } });
-    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; g.draw(dt, now / 1000); particulas(ui.P, dt); raf = requestAnimationFrame(loop); };
+    const loop = now => { if(closed)return;const dt = Math.min(0.05, (now - last) / 1000); last = now; g.draw(dt, now / 1000); particulas(ui.P, dt); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   });
 }

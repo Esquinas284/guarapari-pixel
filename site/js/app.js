@@ -12,13 +12,14 @@ import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, surf, caranguejos, roleta, PEIXES } from './minigames.js';
 import { JOGOS_TRABALHO } from './trabalhos.js';
+import { CASOS, atendimento } from './atendimentos.js';
 import { TRABALHOS, CARGOS, QUESTS, QID, xpParaNivel, trabalhoDoMorador } from './quests.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
 import { tutorial } from './tutoriais.js';
 import { loadCity } from './data.js';
 import * as multiplayer from './online.js';
-import { gerarCartao } from './card.js';
+import { gerarCartao, gerarConquista } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
 
 const $ = s => document.querySelector(s);
@@ -622,19 +623,27 @@ function openAgencia() {
   });
   body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar); });
 }
+function escolherTurno(id,nv){
+ if(nv<2||!CASOS[id])return Promise.resolve('classico');
+ return new Promise(resolve=>{
+ const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b>Escolha seu turno</b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"><p>Escolha uma atividade. Ambas contam como um turno normal e têm as mesmas regras de salário.</p><button class="caseOption" data-mode="classico">🎮 Atividade prática</button><button class="caseOption" data-mode="casos">📋 '+esc(CASOS[id].nome)+'</button></div></div>';document.body.append(el);
+ const done=v=>{el.remove();resolve(v);};el.querySelector('.mgx').onclick=()=>done(null);el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>done(b.dataset.mode));
+ });
+}
 async function fazerTurno(como = null) {
   const c = jogo.carreira, id = como || c.atual, tr = TRABALHOS[id]; if (!tr) return openAgencia();
   await tutorial('turno');
-  let res = await jogoUI.minigame(tr.jogo, { nv: c.nivel(id) || 1 });
-  if (!res) return;
-  if (tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
-  if (tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
+  const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo)return;
+  let res=modo==='casos'?await atendimento(id,nv,t=>jogo.som(t)):await jogoUI.minigame(tr.jogo,{nv});
+  if(!res)return;
+  if (modo==='classico' && tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
+  if (modo==='classico' && tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
   const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
   jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
   if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
-  jogoUI.hud();showShiftResult(tr,pg,res);
+  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);jogoUI.hud();showShiftResult(tr,pg,res);
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -1259,10 +1268,17 @@ function openCityEvents(){
   body.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>{const a=items[+b.dataset.event];if(a[3])navigateTo(a[3],a[1]);else if(a[0]==='🌦️')toast('🌦️ Clima virtual: '+weatherNow());else if(e)openEleicao();else openJornal();});
   $('#eventNews').onclick=openJornal;
 }
+function openShareAchievement(){
+ const p=jogo.patrimonio(),items=[['⭐','Nível '+prog.nivel,'Minha evolução'],...Object.entries(PATRIMONIO).filter(([id,x])=>x.base===null?p.veiculos.includes(id):p.casa>x.base).map(([id,x])=>[x.emoji,x.nome,'Patrimônio conquistado'])];
+ if(jogo.carreira.atual)items.push([TRABALHOS[jogo.carreira.atual].emoji,jogo.carreira.cargo(),'Minha carreira']);
+ if(jogo.frescoBest>0)items.push(['🏓',jogo.frescoBest+' pontos','Meu recorde de frescobol']);
+ openSheet(`<h2>📸 Compartilhar conquista</h2><p class="hint">Imagem vertical para Stories, sem nome de conta, @ pessoal, saldo ou localização da casa.</p>${items.map(([ic,n,d],i)=>`<button class="activity" data-ach="${i}"><span>${ic}</span><div><b>${esc(n)}</b><small>${esc(d)}</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="shareBack">Voltar</button>`,'achievements');
+ body.querySelectorAll('[data-ach]').forEach(b=>b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{const [ic,n,d]=items[+b.dataset.ach],blob=await gerarConquista(ic,n,d,prog.nivel);if(!blob)throw Error('imagem');const f=new File([blob],'guarapari-conquista.png',{type:'image/png'});if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});}else{const u=URL.createObjectURL(blob),el=document.createElement('a');el.href=u;el.download=f.name;el.click();setTimeout(()=>URL.revokeObjectURL(u),30000);toast('Imagem pronta!');}}catch(e){if(e.name!=='AbortError')toast('Não foi possível compartilhar. Tente novamente.');}finally{b.disabled=false;}});$('#shareBack').onclick=openAchievements;
+}
 function openAchievements(){
   const beaches=AREAS_INFO.filter(a=>a.praia), cards=[['⭐','Nível 20',prog.nivel,20],['🐚','Colecionador de conchas',jogo.conchasPegas.size,N_CONCHAS],['📜','Histórias da cidade',jogo.quests.d.feitas.length,QUESTS.length],['📒','Conhecer 25 moradores',jogo.album.size,25],['🏓','Mestre do frescobol',jogo.frescoBest||0,30],['💼','Profissional sênior',jogo.carreira.atual?jogo.carreira.nivel():0,5]];
-  openSheet(`<h2>🏅 Conquistas e passaporte</h2><p class="hint">Seus marcos permanentes. Explore e jogue quando quiser.</p>${cards.map(([ic,n,v,max])=>`<div class="achievement"><b>${v>=max?'✅':ic} ${n}</b><small>${Math.min(v,max)}/${max}</small><div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i></div></div>`).join('')}<h3>🏖️ Passaporte de praias</h3><div class="fund">${beaches.map(a=>`<span class="tag ${jogo.praias.has(a.id)?'on':''}">${jogo.praias.has(a.id)?'✓':'○'} ${esc(a.nome)}</span>`).join('')}</div><button class="btn wide" id="achMap">🗺️ Abrir mapa</button>`,'achievements');
-  $('#achMap').onclick=openWorldMap;
+  openSheet(`<h2>🏅 Conquistas e passaporte</h2><p class="hint">Seus marcos permanentes. Explore e jogue quando quiser.</p>${cards.map(([ic,n,v,max])=>`<div class="achievement"><b>${v>=max?'✅':ic} ${n}</b><small>${Math.min(v,max)}/${max}</small><div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i></div></div>`).join('')}<h3>🏖️ Passaporte de praias</h3><div class="fund">${beaches.map(a=>`<span class="tag ${jogo.praias.has(a.id)?'on':''}">${jogo.praias.has(a.id)?'✓':'○'} ${esc(a.nome)}</span>`).join('')}</div><button class="btn primary wide" id="achShare">📸 Compartilhar conquista</button><button class="btn wide" id="achMap">🗺️ Abrir mapa</button>`,'achievements');
+  $('#achMap').onclick=openWorldMap;$('#achShare').onclick=openShareAchievement;
 }
 function openGameMenu(){
   const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
@@ -1271,7 +1287,7 @@ function openGameMenu(){
 }
 function openCareerGoals(id=jogo.carreira.atual){
   const c=jogo.carreira;if(!TRABALHOS[id])return openAgencia();const t=TRABALHOS[id],goals=c.contratos(id);
-  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
+  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3><div class="guideAsset"><b>📋 ${esc(CASOS[id]?.nome||'Atendimentos')}</b><p>${c.nivel(id)<2?'Desbloqueia no nível profissional 2.':'Disponível ao iniciar um turno no local de trabalho.'}</p><small>${c.d.atendimentos?.[id]?.total||0} atendimentos · ${c.d.atendimentos?.[id]?.perfeitos||0} perfeitos</small></div>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
   body.querySelectorAll('[data-career]').forEach(b=>b.onclick=()=>openCareerGoals(b.dataset.career));
   body.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{const n=c.claimContract(id,b.dataset.contract);if(n){prog.ganhar(0,n,'🏅 Contrato concluído');jogo.som('missao');openCareerGoals(id);}});
   $('#careerBack').onclick=openAgencia;
