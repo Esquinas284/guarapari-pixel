@@ -302,7 +302,7 @@ body.jogando #toast { top: calc(var(--top) + 136px); }
 .qgiver { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,.06); padding: 8px; border: 2px solid #000; }
 .qgiver img { image-rendering: pixelated; background: #8ECAE6; flex: none; } .qgiver p { margin: 0; font-style: italic; }
 .qpremio { background: rgba(255,209,102,.12); border-left: 4px solid var(--sun); padding: 6px 8px; }
-.quest { border: 3px solid #000; background: rgba(255,255,255,.05); padding: 8px; margin: 8px 0; } .quest.foco { outline: 3px solid #8ECAE6; }
+#sheetBody .quest { border: 3px solid #000; background: rgba(255,255,255,.05); padding: 8px; margin: 8px 0; } #sheetBody .quest.foco { outline: 3px solid #8ECAE6; }
 .qp { padding: 3px 0; opacity: .7; } .qp.ok { opacity: .5; text-decoration: line-through; } .qp.agora { opacity: 1; color: var(--sun); }
 .trab { display: flex; gap: 8px; align-items: center; padding: 8px 2px; border-bottom: 2px solid rgba(0,0,0,.35); } .trab.on { background: rgba(255,209,102,.12); }
 .trab .em { font-size: 26px; } .trab .nm { flex: 1; min-width: 0; }
@@ -315,3 +315,20 @@ body.jogando #toast { top: calc(var(--top) + 136px); }
 .chn { background: none; border: 0; color: #64e9d3; font-weight: 700; padding: 0; cursor: pointer; font-size: 14px; } .chm.eu .chn { color: var(--sun); }
 #chatForm { display: flex; gap: 4px; padding: 6px; } #chatIn { flex: 1; min-width: 0; font-size: 16px; padding: 8px; border: 2px solid #000; } #chatForm button { background: var(--sun); border: 2px solid #000; font: 9px var(--px); padding: 0 8px; }
 .chregra { font-size: 11px; opacity: .65; margin: 0 8px 6px; }
+
+/* Painéis são superfícies opacas. Classes de cartões internos não devem alterar a janela. */
+#sheet { background: #0B2545; margin: 0; padding: 0; flex-direction: column; align-items: stretch; isolation: isolate; }
+#sheetBody { min-height: 0; overflow-y: auto; overflow-wrap: anywhere; }
+#sheetClose { z-index: 5; }
+#sheetBody .qgiver { background: #13315C; }
+#sheetBody .qgiver > div { min-width: 0; }
+#sheetBody .qpremio { background: #293b50; }
+/* No modo jogo, uma janela tem prioridade sobre HUD, chat e diálogo. */
+body.jogando:has(#sheet:not(.hidden))::before { content: ""; position: fixed; inset: 0; background: rgba(5,12,30,.48); z-index: 18; touch-action: none; }
+body.jogando #sheet:not(.hidden) { z-index: 21; }
+body.jogando:has(#sheet:not(.hidden)) :is(#game, #hud, #zoom, #dlg, #chatBox, #onlineStatus, #ganhos, #banner) { visibility: hidden; pointer-events: none; }
+body.jogando:has(#sheet:not(.hidden)) #map { pointer-events: none; }
+body.jogando:has(#sheet:not(.hidden)) #toast { z-index: 24; }
+@media (max-width: 759px) {
+  body.jogando #sheet { top: auto; bottom: calc(8px + var(--bot)); max-height: 82vh; max-height: 82dvh; }
+}
