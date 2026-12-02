@@ -13,7 +13,9 @@ export async function loadCity(opts = {}) {
   let d;
   try {
     const alt = new URLSearchParams(location.search).get('dados'); // ?dados=ep02 -> data/ep02.json (vídeos)
-    const r = await fetch(`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json?v=${Date.now()}`, { cache: 'no-store' });
+    // no Vercel o site só é republicado quando o jogo muda: os moradores (atualizados a cada minuto pelo robô) vêm do GitHub Pages
+    const base = /\.vercel\.app$/.test(location.hostname) && !alt ? 'https://esquinas284.github.io/guarapari-pixel/' : '';
+    const r = await fetch(`${base}data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json?v=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     d = { ...VAZIA, ...(await r.json()) };
   } catch { if (opts.refresh) return null; d = { ...VAZIA }; }
