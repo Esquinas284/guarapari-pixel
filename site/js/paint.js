@@ -177,9 +177,10 @@ function win(ctx, x, y, windows) {
 const tomH = (h, k) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))).toString(16).padStart(2, '0')).join(''); };
 const PORTAS = ['#6B4423', '#8E3B46', '#2E86C1', '#27AE60', '#3B3A40', '#B5651D'];
 // casa em alta: maior, com proporção de gente (porta do tamanho de uma pessoa)
-function drawHouseHD(ctx, px, py, floors, seed, windows) {
+function drawHouseHD(ctx, px, py, floors, seed, windows, bairro) {
   const r = rng(seed);
-  const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3), porta = pick(r, PORTAS), venez = pick(r, ['#2E86C1', '#27AE60', '#8E3B46', '#FFFFFF', '#3B3A40']);
+  const paletas={'praia-do-morro':['#FFFFFF','#9ED8EE','#B8E0D2','#E8D9B5'],'centro':['#FFE8D6','#E8D9B5','#E5D4ED','#F6B67A'],'santa-monica':['#C9F2C7','#FFD98A','#FFE8D6','#B8E0D2'],'meaipe':['#FFE8D6','#F6B67A','#FFD98A','#FFFFFF'],'enseada-azul':['#FFFFFF','#9ED8EE','#E5D4ED','#B8E0D2']};
+  const wall = pick(r,paletas[bairro]||WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3), porta = pick(r, PORTAS), venez = pick(r, ['#2E86C1', '#27AE60', '#8E3B46', '#FFFFFF', '#3B3A40']);
   const bx = px + 1, bw = 14, bottom = py + 15.5, h = floors === 1 ? 9 : 14, top = bottom - h;
   const rh = type === 1 ? 0 : floors === 1 ? 7 : 5;
   // sombra no chão (sol de cima-esquerda)
@@ -209,6 +210,11 @@ function drawHouseHD(ctx, px, py, floors, seed, windows) {
   P(ctx, dx - 0.5, bottom - 7.5, 4, 7.5, '#F4F4F4'); P(ctx, dx, bottom - 7, 3, 7, porta); P(ctx, dx + 2.5, bottom - 7, 0.5, 7, tomH(porta, -0.3));
   P(ctx, dx + 0.5, bottom - 6.5, 2, 2, tomH(porta, 0.15)); P(ctx, dx + 0.5, bottom - 3.5, 2, 2.5, tomH(porta, 0.15)); P(ctx, dx + 2, bottom - 3.5, 0.5, 0.5, '#FFD166');
   P(ctx, dx - 1, bottom - 0.5, 5, 1, '#B8B0A6');
+  // Identidade de fachada e detalhes que não alteram a colisão nem a posição das casas.
+  P(ctx,bx+0.5,bottom-1.5,bw-1,.5,tomH(wall,.2));
+  if(bairro==='praia-do-morro'||bairro==='enseada-azul'){P(ctx,bx+1,top+.5,bw-2,.5,'#5E93B3');P(ctx,bx+1,top+1,bw-2,.5,'#B8E0D2');}
+  if(bairro==='centro'){P(ctx,bx+.5,top+1,1,h-2,tomH(wall,-.15));P(ctx,bx+bw-1.5,top+1,1,h-2,tomH(wall,-.15));}
+  if(bairro==='santa-monica'||bairro==='meaipe'){P(ctx,bx-1,bottom-2.5,1.5,2,'#A0703F');P(ctx,bx-1.5,bottom-4,2.5,2,'#398B4B');P(ctx,bx-1,bottom-4.5,1,1,'#FFD166');}
   // telhado
   if (type === 1) { // laje com platibanda, caixa d'água, antena e vasos
     P(ctx, bx - 1, top - 2, bw + 2, 2.5, '#E6E1DA'); P(ctx, bx - 1, top - 2, bw + 2, 0.5, '#FFFFFF'); P(ctx, bx - 1, top, bw + 2, 0.5, '#B8B0A6');
@@ -233,8 +239,8 @@ function drawHouseHD(ctx, px, py, floors, seed, windows) {
   }
 }
 
-export function drawHouse(ctx, px, py, floors, seed, windows) {
-  if (ctx.hd && floors <= 2) return drawHouseHD(ctx, px, py, floors, seed, windows);
+export function drawHouse(ctx, px, py, floors, seed, windows, bairro) {
+  if (ctx.hd && floors <= 2) return drawHouseHD(ctx, px, py, floors, seed, windows, bairro);
   const r = rng(seed);
   const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3);
   const bx = px + 2, bw = 12, bottom = py + 15;
@@ -573,7 +579,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   const info = { windows: [], fundadores };
   drawBeach(ctx, world, pop);
   const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows);
+  for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows, lot.b);
   drawLandmarks(ctx, info);
   if (opts.fences) for (const [i, b] of BAIRROS.entries()) if (unfounded.has(i)) drawFence(ctx, b, stats[b.id].count);
   popSign(ctx, info, pop);
