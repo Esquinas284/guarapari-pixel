@@ -218,19 +218,22 @@ export class Gente {
 
   // ninguém fica dentro do outro: quem está a menos de 6 px de alguém é empurrado pra um lado fixo (por @)
   espalhar() {
-    const cel = new Map(), K = 8, MIN = 6;
-    for (const [m, st] of this.cur) { if (st.hidden || st.car) continue; const k = Math.floor(st.x / K) + ',' + Math.floor(st.y / K); (cel.get(k) || cel.set(k, []).get(k)).push([m, st]); }
-    for (let passo = 0; passo < 2; passo++) for (const [m, st] of this.cur) {
-      if (st.hidden || st.car) continue;
-      const cx = Math.floor(st.x / K), cy = Math.floor(st.y / K);
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [m2, o] of cel.get((cx + dx) + ',' + (cy + dy)) || []) {
-        if (m2 === m || o.hidden) continue;
-        let vx = st.x - o.x, vy = (st.y - o.y) * 1.6; const d = Math.hypot(vx, vy);
-        if (d >= MIN) continue;
-        if (d < 0.01) { const a = (hashStr(m.u) % 628) / 100; vx = Math.cos(a); vy = Math.sin(a); } else { vx /= d; vy /= d; }
-        const push = (MIN - d) / 2; st.x += vx * push; st.y += vy * push * 0.6;
+    // Reconstrói a grade em cada passagem, resolve cada par uma vez e limita deslocamentos.
+    const K=12,MIN=8;
+    const entries=[...this.cur].filter(([m,s])=>!s.hidden&&!s.car&&s.act!=='preso').map(([m,s],i)=>({m,s,i,ox:s.x,oy:s.y}));
+    for(let pass=0;pass<3;pass++){
+      const cells=new Map();
+      for(const e of entries){const k=Math.floor(e.s.x/K)+','+Math.floor(e.s.y/K);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(e);}
+      for(const e of entries){
+        const a=e.s,cx=Math.floor(a.x/K),cy=Math.floor(a.y/K);
+        for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of cells.get((cx+dx)+','+(cy+dy))||[]){
+          if(other.i<=e.i)continue;const b=other.s;let vx=a.x-b.x,vy=(a.y-b.y)*1.4,d=Math.hypot(vx,vy);if(d>=MIN)continue;
+          if(d<.01){const ang=(hashStr(e.m.u+'|'+other.m.u)%628)/100;vx=Math.cos(ang);vy=Math.sin(ang);}else{vx/=d;vy/=d;}
+          const p=(MIN-d)*.5;a.x+=vx*p;a.y+=vy*p/1.4;b.x-=vx*p;b.y-=vy*p/1.4;
+        }
       }
     }
+    for(const e of entries){const dx=e.s.x-e.ox,dy=e.s.y-e.oy,d=Math.hypot(dx,dy);if(d>8){e.s.x=e.ox+dx*8/d;e.s.y=e.oy+dy*8/d;}}
   }
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {
@@ -299,7 +302,7 @@ export class Gente {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const tag = (txt, sx, sy, size, color, sub) => {
       ctx.font = `600 ${size}px "Pixelify Sans", sans-serif`;
-      const w = ctx.measureText(txt).width + 6, h = size + (sub ? size : 2);
+      const w = ctx.measureText(txt).width + 12, h = size + (sub ? size + 5 : 5);
       if (!free(sx - w / 2, sy - size / 2 - 1, w, h)) return false;
       ctx.lineWidth = 3.2; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy); ctx.fillStyle = color; ctx.fillText(txt, sx, sy);
       if (sub) { ctx.font = `${Math.round(size * 0.82)}px "Pixelify Sans", sans-serif`; ctx.strokeText(sub, sx, sy + size); ctx.fillStyle = '#B8E0D2'; ctx.fillText(sub, sx, sy + size); }
@@ -330,7 +333,7 @@ export class Gente {
     if (into > 0.8) return;
     let n = 0;
     for (const it of items) {
-      if (n >= 3 || it.st.hidden) continue;
+      if (n >= (W < 600 ? 1 : 3) || it.st.hidden) continue;
       const idx = hashStr(it.m.u) % 9973;
       if (hash2(idx, slot, 91) > (it.m === f ? 0.5 : 0.05)) continue;
       const txt = this.frase(it.m, it.st, slot);
