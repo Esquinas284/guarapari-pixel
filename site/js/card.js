@@ -32,7 +32,8 @@ export async function gerarCartao(m, staticCv) {
   const sx = Math.max(0, Math.min(staticCv.width - cw, cx - cw / 2)), sy = Math.max(0, Math.min(staticCv.height - ch, cy - ch / 2));
   const ox = (W - cw * sc) / 2, oy = 460;
   x.fillStyle = '#FFFFFF'; x.fillRect(ox - 12, oy - 12, cw * sc + 24, ch * sc + 24);
-  x.drawImage(staticCv, sx, sy, cw, ch, ox, oy, cw * sc, ch * sc);
+  const R = staticCv.R || 1;
+  x.drawImage(staticCv, sx * R, sy * R, cw * R, ch * R, ox, oy, cw * sc, ch * sc);
   if (m.home) { // seta sobre a casa
     const hx = ox + (m.home.x * TS - sx) * sc, hy = oy + (m.home.y * TS - sy) * sc;
     x.strokeStyle = '#FFD166'; x.lineWidth = 10; x.strokeRect(hx - 6, hy - 6, 16 * sc + 12, 16 * sc + 12);

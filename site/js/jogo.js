@@ -6,7 +6,8 @@ import { T, isRocky } from './world.js';
 import { hashStr, rng, pick, pixelText } from './util.js';
 import { outfitOf, profTxt } from './gente.js';
 import { lookPadrao, normalizarLook } from './avatar.js';
-import { desenharBoneco } from './boneco.js';
+import { desenharBonecoHD as BHD } from './boneco.js';
+const desenharBoneco = (P, x, y, o, t, op) => BHD(P.ctx, x, y, o, t, op);
 import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
@@ -336,7 +337,7 @@ export class Jogo {
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx;
     desenharInterior(P, ctx, D.room, t);
     const ents = [];
     if (D.donoPos) ents.push({ y: D.donoPos.y, f: () => {
@@ -378,7 +379,7 @@ export class Jogo {
 
   // ---------- desenho no mapa ----------
   draw(ctx, t, P, view) {
-    this.t = t;
+    this.t = t; P.ctx = ctx;
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;
     for (const c of this.pt.carros) if (vis(c.x, c.y)) desenharCarro(P, c.x, c.y, c.ang, c.cor, t);

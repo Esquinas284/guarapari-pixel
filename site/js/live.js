@@ -8,6 +8,23 @@ const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const CLOTH = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1', '#FFFFFF', '#FF8C42'];
 const CARS = ['#C8553D', '#F2F2F2', '#2E86C1', '#3B3A40', '#FFD166', '#27AE60', '#9A9A9A'];
 const wrap = (v, m) => ((v % m) + m) % m;
+// brilho redondo pré-desenhado (luz de janela/poste à noite)
+let GLOW = null;
+function glow() {
+  if (GLOW) return GLOW;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,200,110,.9)'); r.addColorStop(0.35, 'rgba(255,170,80,.35)'); r.addColorStop(1, 'rgba(255,150,60,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return (GLOW = c);
+}
+let NUVEM = null;
+function nuvem() {
+  if (NUVEM) return NUVEM;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d');
+  for (const [x, y, r] of [[90, 80, 70], [150, 70, 60], [190, 95, 45], [60, 100, 40], [130, 110, 55]]) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(10,30,50,.5)'); gr.addColorStop(1, 'rgba(10,30,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 160);
+  }
+  return (NUVEM = c);
+}
 const pingpong = (v, m) => { const k = wrap(v, 2 * m); return k < m ? k : 2 * m - k; };
 
 export class Live {
@@ -181,6 +198,20 @@ export class Live {
     // cenas do diretor (vídeos) desenham aqui, no espaço do mundo, antes da luz
     if (this.extra) this.extra(ctx, t, P, view);
 
+    // sombras de nuvens passando devagar (de dia)
+    if (this.nuvens !== false && light.night < 0.85) {
+      const nv = nuvem(), a = 0.32 * (1 - light.night);
+      ctx.save(); ctx.globalAlpha = a; ctx.imageSmoothingEnabled = true;
+      for (let i = 0; i < 9; i++) {
+        const cw = 150 + hash2(i, 1, 501) * 140, chh = cw * 0.62;
+        const cx = wrap(hash2(i, 2, 502) * 900 + t * (2.2 + hash2(i, 3, 503) * 1.6), 900) - 150;
+        const cy = wrap(hash2(i, 4, 504) * MAP_H * TS + t * 1.1, MAP_H * TS + 200) - 100;
+        if (cy + chh < view.y || cy > view.y + view.h || cx + cw < view.x || cx > view.x + view.w) continue;
+        ctx.drawImage(nv, cx, cy, cw, chh);
+      }
+      ctx.restore();
+    }
+
     // luz do dia: entardecer dourado e noite
     if (light.golden > 0 || light.night > 0) {
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -197,6 +228,13 @@ export class Live {
       ctx.restore();
     }
     if (light.night > 0.3) {
+      // luz quente das janelas e dos postes, somando (fica bonito no escuro)
+      const gl = glow(), ka = Math.min(1, (light.night - 0.3) / 0.5);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 * ka; ctx.imageSmoothingEnabled = true;
+      for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) ctx.drawImage(gl, x - 5, y - 5, 12, 12);
+      ctx.globalAlpha = 0.5 * ka;
+      for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) ctx.drawImage(gl, (w.coast[y] - 1) * TS - 6, y * TS - 8, 20, 18);
+      ctx.restore();
       for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) P(x, y, 2, 2, '#FFD166');
       for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) {
         const lx = (w.coast[y] - 1) * TS + 4, ly = y * TS;

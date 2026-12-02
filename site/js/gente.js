@@ -4,7 +4,7 @@
 import { TS, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
 import { rodoviaX, isRocky } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
-import { visualDoMorador, desenharBoneco, retrato } from './boneco.js';
+import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
 
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
@@ -203,7 +203,7 @@ export class Gente {
         continue;
       }
       if (st.water) { P(x - 3, y + 6, 11, 2, '#F2F2F2'); P(x - 3, y + 7, 11, 1, '#FFD166'); }
-      desenharBoneco(P, st.x, st.y + 1, m.look, t, { walk: st.moving && !st.water, corte: st.water ? Math.round(st.y) - 1 : null });
+      desenharBonecoHD(ctx, st.x, st.y + 1, m.look, t, { walk: st.moving && !st.water, corte: st.water ? Math.round(st.y) - 1 : null });
       if (st.rod) { P(x + 6, y - 6, 1, 8, '#6B4423'); P(x + 7, y - 7, 1, 1, '#6B4423'); P(x + 8, y - 6, 1, 12, 'rgba(255,255,255,.6)'); }
       if (st.sign) { P(x + 7, y - 12, 1, 12, '#555'); P(x + 8, y - 12, 18, 7, '#FFD166'); pixelText(ctx, 'VOTE', x + 10, y - 11, '#8E3B46'); }
     }

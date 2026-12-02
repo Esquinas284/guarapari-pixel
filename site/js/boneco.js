@@ -75,9 +75,9 @@ export function visualDoMorador(m) {
 
 // ---------- desenho ----------
 // (x, y) = os pés do boneco (centro embaixo). P(x, y, w, h, cor) pinta em px do mundo.
-export function desenharBoneco(P, x, y, o, t = 0, { walk = false, flip = false, corte = null } = {}) {
+export function desenharBoneco(P, x, y, o, t = 0, { walk = false, flip = false, corte = null, step: st = null, bob: bb = null } = {}) {
   const X = Math.round(x) - 3, Y = Math.round(y) - 13;
-  const ph = o.ph || 0, step = walk ? (Math.sin(t * 14 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 28 + ph) > 0 ? 1 : 0;
+  const ph = o.ph || 0, step = st ?? (walk ? (Math.sin(t * 14 + ph) > 0 ? 1 : -1) : 0), bob = bb ?? (walk && Math.sin(t * 28 + ph) > 0 ? 1 : 0);
   const Q = corte == null ? P : (px, py, w, h, c) => { if (py < corte) P(px, py, w, Math.min(h, corte - py), c); };
   const p = (cx, cy, w, h, c) => Q(X + (flip ? 7 - cx - w : cx), Y + cy - bob, w, h, c);
   const f = o.fantasia || 'nenhuma';
@@ -162,8 +162,54 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, flip = false, 
   if (o.oculos === 'grau' && f !== 'batman' && f !== 'astronauta') { p(1, 2, 2, 2, 'rgba(20,20,20,.55)'); p(4, 2, 2, 2, 'rgba(20,20,20,.55)'); p(2, 3, 1, 1, olho); p(4, 3, 1, 1, olho); }
 }
 
-// retrato quadrado (fichas, álbum, cards): o boneco em escala, num fundo de céu e areia
+// ---------- versão em alta: contorno, luz e sombra (cache por visual e quadro da animação) ----------
+const SC = 4, PADX = 2, PADY = 4, LW = 11, LH = 18; // canvas lógico 11x18 (x de -2 a 8, y de -4 a 13), 4 subpixels por pixel
+const CACHE = new Map();
+const chave = o => ORDEM.map(k => o[k]).join('|') + '|' + (o.hat || '') + (o.tie || '');
+function ajusta(r, g, b, k) { return k > 0 ? [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k] : [r * (1 + k), g * (1 + k), b * (1 + k)]; }
+function quadroHD(o, step, bob) {
+  const key = chave(o) + step + bob;
+  let c = CACHE.get(key); if (c) return c;
+  c = document.createElement('canvas'); c.width = LW * SC; c.height = LH * SC;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  // desenha sem a sombra do chão (ela entra depois, macia)
+  const Pc = (x, y, w, h, col) => { if (col.startsWith('rgba(0,0,0')) return; g.fillStyle = col; g.fillRect((x + PADX) * SC, (y + PADY) * SC, w * SC, h * SC); };
+  desenharBoneco(Pc, 3, 13, o, 0, { step, bob });
+  const W = c.width, H = c.height, img = g.getImageData(0, 0, W, H), d = img.data, out = new Uint8ClampedArray(d);
+  const A = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, a = d[i + 3];
+    if (a < 40) { // contorno escuro de 1 subpixel em volta de tudo
+      if (A(x - 1, y) > 200 || A(x + 1, y) > 200 || A(x, y - 1) > 200 || A(x, y + 1) > 200) { out[i] = 18; out[i + 1] = 16; out[i + 2] = 30; out[i + 3] = 215; }
+      continue;
+    }
+    // volume: luz por cima, sombra por baixo e à direita (perto da borda de cada forma)
+    let k = 0;
+    if (A(x, y - 2) < 40) k += 0.22; else if (A(x, y - 3) < 40) k += 0.1;
+    if (A(x, y + 2) < 40) k -= 0.22; if (A(x + 2, y) < 40) k -= 0.14; if (A(x - 2, y) < 40) k += 0.06;
+    if (k) { const [r2, g2, b2] = ajusta(d[i], d[i + 1], d[i + 2], k); out[i] = r2; out[i + 1] = g2; out[i + 2] = b2; }
+  }
+  img.data.set(out); g.putImageData(img, 0, 0);
+  // brilho nos olhos e na cabeça
+  CACHE.set(key, c); if (CACHE.size > 4000) CACHE.delete(CACHE.keys().next().value);
+  return c;
+}
+// (x, y) = pés no mundo; desenha no contexto já transformado (px do mundo)
+export function desenharBonecoHD(ctx, x, y, o, t = 0, { walk = false, corte = null } = {}) {
+  const ph = o.ph || 0, step = walk ? (Math.sin(t * 14 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 28 + ph) > 0 ? 1 : 0;
+  const X = Math.round(x) - 3 - PADX, Y = Math.round(y) - 13 - PADY;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; // sombra macia no chão
+  if (corte == null) { ctx.fillRect(X + PADX + 0.5, Y + PADY + 13, 6, 1); ctx.fillRect(X + PADX + 1, Y + PADY + 13.5, 5, 0.5); }
+  const c = quadroHD(o, step, bob);
+  if (corte == null) ctx.drawImage(c, X, Y, LW, LH);
+  else { const hh = Math.min(LH, corte - Y); if (hh > 0) ctx.drawImage(c, 0, 0, LW * SC, Math.round(hh * SC), X, Y, LW, Math.round(hh * SC) / SC); }
+}
+
+// retrato quadrado (fichas, álbum, cards): o boneco em alta, num fundo de céu e areia
 export function retrato(ctx, x, y, s, o, fundo = true) {
-  if (fundo) { ctx.fillStyle = '#8ECAE6'; ctx.fillRect(x, y, 11 * s, 16 * s); ctx.fillStyle = '#F4E3B5'; ctx.fillRect(x, y + 14 * s, 11 * s, 2 * s); }
-  desenharBoneco((px, py, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + px * s, y + py * s, w * s, h * s); }, 5.5, 14.5, o, 0);
+  if (fundo) { ctx.fillStyle = '#8ECAE6'; ctx.fillRect(x, y, 11 * s, 16 * s); ctx.fillStyle = '#F4E3B5'; ctx.fillRect(x, y + 14 * s, 11 * s, 2 * s); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x + 3 * s, y + 14 * s, 5 * s, s / 2); }
+  const c = quadroHD(o, 0, 0), sm = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false; ctx.save(); ctx.beginPath(); ctx.rect(x, y, 11 * s, 16 * s); ctx.clip();
+  ctx.drawImage(c, x + (6 - 3 - PADX) * s, y + (15 - 13 - PADY) * s, LW * s, LH * s);
+  ctx.restore(); ctx.imageSmoothingEnabled = sm;
 }

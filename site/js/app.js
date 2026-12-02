@@ -254,11 +254,22 @@ function render(tMs) {
   const sx = Math.max(0, Math.floor(cam.x)), sy = Math.max(0, Math.floor(cam.y));
   const sw = Math.min(WORLD_W, Math.ceil(cam.x + vw) + 1) - sx, sh = Math.min(WORLD_H, Math.ceil(cam.y + vh) + 1) - sy;
   ctx.setTransform(s, 0, 0, s, -ox, -oy);
-  ctx.drawImage(staticCv, sx, sy, sw, sh, sx, sy, sw, sh);
+  const R = staticCv.R || 1;
+  ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
+  if (!VIDEO) vinheta();
 }
-let lastT = null;
+let lastT = null, VIN = null;
+function vinheta() { // bordas levemente escuras: dá profundidade e foco no centro
+  if (!VIN || VIN.w !== cv.width || VIN.h !== cv.height) {
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d');
+    const r = g.createRadialGradient(c.width / 2, c.height / 2, Math.min(c.width, c.height) * 0.35, c.width / 2, c.height / 2, Math.hypot(c.width, c.height) * 0.6);
+    r.addColorStop(0, 'rgba(8,16,40,0)'); r.addColorStop(1, 'rgba(8,16,40,.32)'); g.fillStyle = r; g.fillRect(0, 0, c.width, c.height);
+    VIN = { c, w: cv.width, h: cv.height };
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(VIN.c, 0, 0);
+}
 function seguirJogador() {
   if (fly) return;
   const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * 0.48 / cam.z;
@@ -574,7 +585,7 @@ function montar() {
   world = buildWorld();
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
-  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO }));
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO ? 1 : 2 }));
   live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
   if (!VIDEO) {
     gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v);

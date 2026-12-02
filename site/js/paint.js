@@ -15,7 +15,7 @@ const BASE = {
 };
 const WATERISH = new Set([T.DEEP, T.WATER, T.SHALLOW]);
 
-function tree(ctx, x, y, big) {
+function treeLo(ctx, x, y, big) {
   P(ctx, x + 3, y + 5, 2, 3, '#6B4423');
   P(ctx, x + 1, y + 1, 6, 5, '#2F6B1F');
   P(ctx, x + 2, y, 4, 1, '#2F6B1F');
@@ -77,6 +77,72 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   if (t === T.ROCK) { P(ctx, px + 1, py + 1, 5, 4, '#7E7A86'); P(ctx, px + 2, py + 1, 3, 1, '#A8A3B0'); P(ctx, px + 1, py + 5, 5, 1, '#55525C'); }
   if (t === T.RIVER && hash2(x, y, 92) < 0.2) P(ctx, px + 1, py + 3, 3, 1, '#7FD3DC');
   if (inLoteamento && hash2(x, y, 93) < 0.12) { P(ctx, px + 3, py + 3, 1, 3, '#8A6A3E'); P(ctx, px + 3, py + 3, 1, 1, '#FF8C42'); }
+  return t;
+}
+
+// ---------- ALTA RESOLUÇÃO: detalhes de meio pixel (o canvas estático é pintado em 2x) ----------
+const AGUA_HD = new Set([T.DEEP, T.WATER, T.SHALLOW, T.LAGOON, T.RIVER]);
+function detalheTile(ctx, t, x, y, world, tipo) {
+  const px = x * TS, py = y * TS, r = (i, s) => hash2(x * 13 + i * 7, y * 11 + i * 3, s);
+  const meia = (i, s) => Math.floor(r(i, s) * 16) / 2;
+  if (t === T.GRASS || t === T.RESTINGA) {
+    for (let i = 0; i < 9; i++) { const a = r(i, 301); P(ctx, px + meia(i, 302), py + meia(i, 303), 0.5, a < 0.4 ? 1 : 0.5, a < 0.4 ? 'rgba(25,90,15,.30)' : a < 0.8 ? 'rgba(200,245,130,.35)' : 'rgba(255,255,255,.25)'); }
+    if (r(0, 304) < 0.05) { const fx = px + meia(1, 305), fy = py + meia(2, 306); P(ctx, fx, fy, 0.5, 0.5, pick(rng(x * 99 + y), ['#FFFFFF', '#FFD166', '#F7B2AD', '#C39BFF'])); P(ctx, fx, fy + 0.5, 0.5, 0.5, '#3E8424'); }
+  } else if (t === T.SAND) {
+    for (let i = 0; i < 10; i++) P(ctx, px + meia(i, 311), py + meia(i, 312), 0.5, 0.5, r(i, 313) < 0.55 ? 'rgba(170,125,60,.22)' : 'rgba(255,255,255,.45)');
+    if (r(0, 314) < 0.06) { P(ctx, px + 3, py + 4, 1, 0.5, '#F7B2AD'); P(ctx, px + 3.5, py + 3.5, 0.5, 0.5, '#FFE8D6'); } // conchinha
+  } else if (t === T.BLACK) {
+    for (let i = 0; i < 8; i++) P(ctx, px + meia(i, 321), py + meia(i, 322), 0.5, 0.5, r(i, 323) < 0.5 ? 'rgba(0,0,0,.3)' : 'rgba(156,246,200,.25)');
+  } else if (t === T.STREET) { // calçamento de paralelepípedo
+    for (let j = 0; j < 4; j++) { P(ctx, px, py + j * 2 + 1.5, TS, 0.5, 'rgba(70,60,45,.18)'); for (let k = 0; k < 4; k++) P(ctx, px + k * 2 + (j % 2) + 1.5, py + j * 2, 0.5, 1.5, 'rgba(70,60,45,.14)'); }
+    for (let i = 0; i < 4; i++) P(ctx, px + meia(i, 331), py + meia(i, 332), 0.5, 0.5, 'rgba(255,255,255,.25)');
+  } else if (t === T.ORLA) {
+    P(ctx, px, py, 0.5, TS, 'rgba(255,255,255,.35)'); P(ctx, px + TS - 0.5, py, 0.5, TS, 'rgba(0,0,0,.12)');
+  } else if (t === T.ROAD) {
+    for (let i = 0; i < 10; i++) P(ctx, px + meia(i, 341), py + meia(i, 342), 0.5, 0.5, r(i, 343) < 0.5 ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.08)');
+    const rx = rodoviaX(y); if (x === rx) P(ctx, px + 1, py, 0.5, TS, 'rgba(255,255,255,.55)'); if (x === rx + 1) P(ctx, px + 6.5, py, 0.5, TS, 'rgba(255,255,255,.55)');
+  } else if (t === T.FOREST || t === T.HILL) {
+    for (let i = 0; i < 8; i++) P(ctx, px + meia(i, 351), py + meia(i, 352), 0.5, 0.5, r(i, 353) < 0.5 ? 'rgba(10,40,5,.35)' : 'rgba(160,220,90,.35)');
+  } else if (t === T.ROCK) {
+    P(ctx, px + 1, py + 1, 2.5, 0.5, 'rgba(255,255,255,.35)'); P(ctx, px + 1, py + 4.5, 5, 0.5, 'rgba(0,0,0,.3)'); P(ctx, px + 5.5, py + 1.5, 0.5, 3, 'rgba(0,0,0,.25)');
+  } else if (AGUA_HD.has(t)) {
+    for (let i = 0; i < 3; i++) if (r(i, 361) < 0.5) P(ctx, px + meia(i, 362), py + meia(i, 363), 1.5 + r(i, 364) * 1.5, 0.5, t === T.DEEP ? 'rgba(120,200,230,.14)' : 'rgba(255,255,255,.2)');
+  }
+  // bordas: grama encontrando areia/rua ganha uma sombrinha; meio-fio claro na rua
+  if (t === T.GRASS) {
+    const b = world.get(x, y + 1), d = world.get(x + 1, y);
+    if (b !== T.GRASS && b !== T.FOREST && !AGUA_HD.has(b)) P(ctx, px, py + TS - 0.5, TS, 0.5, 'rgba(30,60,10,.25)');
+    if (d === T.SAND || d === T.ORLA) P(ctx, px + TS - 0.5, py, 0.5, TS, 'rgba(30,60,10,.2)');
+  }
+  if (tipo === T.STREET && t === T.STREET) {
+    if (world.get(x, y - 1) !== T.STREET) P(ctx, px, py, TS, 0.5, 'rgba(255,255,255,.5)');
+    if (world.get(x - 1, y) !== T.STREET) P(ctx, px, py, 0.5, TS, 'rgba(255,255,255,.4)');
+  }
+}
+
+// água com profundidade: do raso (claro) pro fundo (escuro), por linha
+function profundidade(ctx, world) {
+  for (let y = 0; y < MAP_H; y++) {
+    const x0 = (world.coast[y] + Math.max(world.sandW[y], 2)) * TS, w = MAP_W * TS - x0;
+    if (w <= 0) continue;
+    const g = ctx.createLinearGradient(x0, 0, MAP_W * TS, 0);
+    g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(0.18, 'rgba(255,255,255,0)'); g.addColorStop(0.55, 'rgba(0,20,60,.10)'); g.addColorStop(1, 'rgba(0,15,45,.28)');
+    ctx.fillStyle = g; ctx.fillRect(x0, y * TS, w, TS);
+  }
+}
+
+// árvore com copa em camadas, luz do sol de cima-esquerda e sombra no chão
+function arvoreHD(ctx, x, y, big) {
+  const s = big ? 1 : 0.85;
+  P(ctx, x + 2.5, y + 6.5, 6 * s, 1.5, 'rgba(0,0,0,.18)');
+  P(ctx, x + 3, y + 4.5, 2, 3, '#6B4423'); P(ctx, x + 3, y + 4.5, 0.5, 3, '#8A5A35'); P(ctx, x + 4.5, y + 4.5, 0.5, 3, '#4A2E18');
+  const blob = (bx, by, w, h, c) => { P(ctx, bx + 0.5, by, w - 1, h, c); P(ctx, bx, by + 0.5, w, h - 1, c); };
+  blob(x + 0.5, y + 1, 7, 5, '#24561A');
+  blob(x + 1, y + 0.5, 6, 4.5, '#2F6B1F');
+  blob(x + 1.5, y + 0.5, 4, 3, '#3E8424');
+  blob(x + 2, y + 0.5, 2.5, 2, '#5AA832');
+  P(ctx, x + 2.5, y + 1, 1, 0.5, '#8CCB52'); P(ctx, x + 4.5, y + 2, 0.5, 0.5, '#8CCB52'); P(ctx, x + 1.5, y + 3, 0.5, 0.5, '#7CC04A');
+  P(ctx, x + 5, y + 4, 2, 0.5, '#1B4512'); P(ctx, x + 1, y + 4.5, 2, 0.5, '#1B4512');
 }
 
 // ---------- Casas ----------
@@ -85,6 +151,11 @@ const ROOFS = ['#C8553D', '#B5651D', '#8E3B46', '#2E86C1', '#D9822B', '#5C5470']
 
 function win(ctx, x, y, windows) {
   P(ctx, x, y, 2, 2, '#24324A'); P(ctx, x, y, 1, 1, '#6FA9C4'); windows.push([x, y]);
+  if (ctx.hd) { // moldura, vidro com reflexo e floreira
+    P(ctx, x - 0.5, y - 0.5, 3, 0.5, '#FFFFFF'); P(ctx, x - 0.5, y + 2, 3, 0.5, '#FFFFFF'); P(ctx, x - 0.5, y, 0.5, 2, '#FFFFFF'); P(ctx, x + 2, y, 0.5, 2, '#FFFFFF');
+    P(ctx, x, y, 2, 2, '#2B3B57'); P(ctx, x, y, 1, 1, '#5E93B3'); P(ctx, x + 0.5, y + 0.5, 0.5, 0.5, '#CFEFFF'); P(ctx, x + 1, y + 1, 1, 1, '#22304A');
+    P(ctx, x + 1, y, 0.5, 2, 'rgba(255,255,255,.35)');
+  }
 }
 
 export function drawHouse(ctx, px, py, floors, seed, windows) {
@@ -92,6 +163,10 @@ export function drawHouse(ctx, px, py, floors, seed, windows) {
   const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3);
   const bx = px + 2, bw = 12, bottom = py + 15;
   P(ctx, bx + 1, bottom, bw, 1, 'rgba(0,0,0,.22)');
+  if (ctx.hd) { // sombra projetada (sol de cima-esquerda)
+    const hh = floors <= 1 ? 11 : floors === 2 ? 15 : 4 * Math.min(floors, 14) + 7;
+    P(ctx, bx + 2, bottom - hh + 2, bw, hh, 'rgba(10,30,20,.16)'); P(ctx, bx + bw, bottom - hh + 3, 1.5, hh - 1, 'rgba(10,30,20,.10)');
+  }
   if (floors <= 2) {
     const h = floors === 1 ? 7 : 12;
     P(ctx, bx, bottom - h, bw, h, wall);
@@ -106,6 +181,15 @@ export function drawHouse(ctx, px, py, floors, seed, windows) {
       P(ctx, bx - 1, bottom - h - 1, bw + 2, 1, 'rgba(0,0,0,.2)');
     }
     P(ctx, bx + 5, bottom - 4, 2, 4, '#6B4423'); P(ctx, bx + 6, bottom - 2, 1, 1, '#FFD166');
+    if (ctx.hd) {
+      P(ctx, bx, bottom - h, bw, 1, 'rgba(0,0,0,.10)'); P(ctx, bx, bottom - 0.5, bw, 0.5, 'rgba(0,0,0,.18)'); P(ctx, bx, bottom - h, 0.5, h, 'rgba(255,255,255,.35)');
+      P(ctx, bx + 4.5, bottom - 4.5, 3, 0.5, '#F2F2F2'); P(ctx, bx + 4.5, bottom - 4, 0.5, 4, '#F2F2F2'); P(ctx, bx + 7, bottom - 4, 0.5, 4, '#F2F2F2');
+      P(ctx, bx + 5, bottom - 4, 0.5, 4, '#8A5A35'); P(ctx, bx + 6.5, bottom - 2, 0.5, 0.5, '#FFF3C4');
+      P(ctx, bx + 4.5, bottom, 3, 0.5, '#B8B0A6');
+      for (const fx of [bx + 0.5, bx + 8.5]) { P(ctx, fx, bottom - 2.5, 3, 0.5, '#5A3A22'); P(ctx, fx + 0.5, bottom - 3, 0.5, 0.5, '#E63946'); P(ctx, fx + 1.5, bottom - 3, 0.5, 0.5, '#FFD166'); P(ctx, fx + 2, bottom - 3, 0.5, 0.5, '#3E8424'); }
+      if (type !== 1) { const rh = floors === 1 ? 4 : 3; for (let i = 0; i < rh; i++) { P(ctx, bx - 1 + i, bottom - h - 1 - i + 0.5, bw + 2 - i * 2, 0.5, 'rgba(0,0,0,.18)'); for (let k = 0; k < bw + 2 - i * 2; k += 2) P(ctx, bx - 1 + i + k + (i % 2), bottom - h - 1 - i, 0.5, 0.5, 'rgba(255,255,255,.18)'); }
+        P(ctx, bx - 1 + rh - 1, bottom - h - rh, bw + 2 - (rh - 1) * 2, 0.5, 'rgba(255,255,255,.35)'); }
+    }
     win(ctx, bx + 1, bottom - 5, windows); win(ctx, bx + 9, bottom - 5, windows);
     if (floors === 2) for (const wx of [1, 5, 9]) win(ctx, bx + wx, bottom - 10, windows);
     if (type === 2) { P(ctx, bx - 1, bottom - 6, bw + 2, 1, roof); P(ctx, bx, bottom - 5, 1, 5, '#FFFFFF'); P(ctx, bx + bw - 1, bottom - 5, 1, 5, '#FFFFFF'); }
@@ -124,6 +208,12 @@ export function drawHouse(ctx, px, py, floors, seed, windows) {
     }
     P(ctx, bx, bottom - 4, bw, 4, '#3B3A40'); P(ctx, bx + 1, bottom - 3, 4, 3, '#8ECAE6'); P(ctx, bx + 7, bottom - 3, 3, 3, '#8ECAE6');
     P(ctx, bx - 1, bottom - 5, bw + 2, 1, roof);
+    if (ctx.hd) {
+      P(ctx, bx, top, 0.5, h, 'rgba(255,255,255,.35)'); P(ctx, bx - 1, top - 1, bw + 2, 0.5, '#FFFFFF');
+      for (let k = 0; k < f - 1; k++) P(ctx, bx, top + 5.5 + k * 4, bw, 0.5, 'rgba(0,0,0,.08)');
+      P(ctx, bx + 1, bottom - 3, 1, 3, 'rgba(255,255,255,.35)'); P(ctx, bx + 7, bottom - 3, 1, 3, 'rgba(255,255,255,.35)');
+      P(ctx, bx - 1, bottom - 4.5, bw + 2, 0.5, 'rgba(0,0,0,.25)');
+    }
   }
 }
 
@@ -337,12 +427,19 @@ export function assignHomes(world, moradores, fundadosIniciais) {
 }
 
 export function paintStatic(world, stats, pop, fundadores = [], opts = { fences: true }) {
+  const R = opts.hd || 1; // 2 = alta resolução (detalhes de meio pixel)
   const cv = document.createElement('canvas');
-  cv.width = MAP_W * TS; cv.height = MAP_H * TS;
+  cv.width = MAP_W * TS * R; cv.height = MAP_H * TS * R; cv.R = R;
   const ctx = cv.getContext('2d');
+  if (R > 1) { ctx.scale(R, R); ctx.hd = true; }
   const unfounded = new Set(BAIRROS.map((b, i) => (!stats[b.id].fundado ? i : -1)).filter(i => i >= 0));
   const occBlocks = new Set(world.lots.filter(l => l.moradores?.length).map(l => l.block));
-  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) paintTile(ctx, world.g[y * MAP_W + x], x, y, world, unfounded, occBlocks);
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const tipo = world.g[y * MAP_W + x], t = paintTile(ctx, tipo, x, y, world, unfounded, occBlocks);
+    if (ctx.hd) detalheTile(ctx, t, x, y, world, tipo);
+  }
+  if (ctx.hd) profundidade(ctx, world);
+  const tree = ctx.hd ? arvoreHD : treeLo;
   // árvores no verde livre e nos lotes vazios
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     if (world.g[y * MAP_W + x] !== T.GRASS || world.owner[y * MAP_W + x]) continue;
