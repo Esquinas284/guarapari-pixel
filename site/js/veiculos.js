@@ -53,7 +53,8 @@ export function gerarPontos(world) {
 }
 
 // ---------- desenho ----------
-export function desenharCarro(P, x, y, ang, cor, t, comMotorista = null) {
+export function desenharCarro(P, x, y, ang, cor, t, comMotorista = null, moving = false) {
+  if (P.ctx && typeof document !== 'undefined') return desenharCarroHD(P.ctx, x, y, ang, cor, t, comMotorista, moving);
   const c = Math.cos(ang), s = Math.sin(ang);
   const horiz = Math.abs(c) >= Math.abs(s);
   P(x - 6, y + 3, 12, 2, 'rgba(0,0,0,.25)');
@@ -74,12 +75,14 @@ export function desenharCarro(P, x, y, ang, cor, t, comMotorista = null) {
   }
 }
 export function desenharBike(P, x, y, ang, t, moving) {
+  if (P.ctx && typeof document !== 'undefined') return desenharBikeHD(P.ctx, x, y, ang, t, moving);
   const f = Math.cos(ang) >= 0 ? 1 : -1, sp = moving && Math.sin(t * 20) > 0;
   P(x - 4, y + 2, 9, 1, 'rgba(0,0,0,.2)');
   P(x - 4, y, 3, 2, '#1B1B1B'); P(x + 2, y, 3, 2, '#1B1B1B'); P(x - 3, y + (sp ? 0 : 1), 1, 1, '#9AA3AD'); P(x + 3, y + (sp ? 1 : 0), 1, 1, '#9AA3AD');
   P(x - 2, y - 1, 5, 1, '#E63946'); P(x + (f > 0 ? 2 : -2), y - 3, 1, 2, '#9AA3AD');
 }
 export function desenharCavalo(P, x, y, ang, cor, t, moving) {
+  if (P.ctx && typeof document !== 'undefined') return desenharCavaloHD(P.ctx, x, y, ang, cor, t, moving);
   const f = Math.cos(ang) >= 0 ? 1 : -1, g = moving ? Math.sin(t * 16) : 0;
   P(x - 6, y + 4, 12, 1, 'rgba(0,0,0,.22)');
   // pernas
@@ -151,3 +154,94 @@ export function desenharPontos(P, pt, t, view, pixelText, ctx) {
 }
 
 export { CORES_CARRO };
+
+// ================= sprites HD (pixel fino = meio pixel do mapa, com contorno), mesmo estilo dos bonecos =================
+const SCV = 4, cacheV = new Map();
+function quadroV(chave, rows, pal) {
+  if (cacheV.has(chave)) return cacheV.get(chave);
+  const W = Math.max(...rows.map(r => r.length)), H = rows.length, c = document.createElement('canvas'); c.width = (W + 2) * SCV; c.height = (H + 2) * SCV;
+  const g = c.getContext('2d'); g.fillStyle = '#1B1410';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((rows[y][x] || '.') !== '.' && rows[y][x] !== ' ') g.fillRect(x * SCV, y * SCV, 3 * SCV, 3 * SCV);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const ch = rows[y][x] || '.'; if (ch === '.' || ch === ' ') continue; g.fillStyle = pal[ch] || '#FF00FF'; g.fillRect((x + 1) * SCV, (y + 1) * SCV, SCV, SCV); }
+  const r = { c, w: (W + 2) * 0.5, h: (H + 2) * 0.5 }; cacheV.set(chave, r); return r;
+}
+// desenha o quadro com os pés/rodas em (x, y); dir < 0 espelha
+function pinta(ctx, q, x, y, dir = 1, ox = 0.5) {
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  const X = x - q.w * ox, Y = y - q.h;
+  if (dir < 0) { ctx.save(); ctx.translate(x * 2, 0); ctx.scale(-1, 1); ctx.drawImage(q.c, X, Y, q.w, q.h); ctx.restore(); } else ctx.drawImage(q.c, X, Y, q.w, q.h);
+  ctx.imageSmoothingEnabled = sm;
+}
+const sombra = (ctx, x, y, w) => { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(x, y, w / 2, 1.1, 0, 0, Math.PI * 2); ctx.fill(); };
+
+// ---- cavalo de lado: galope em 4 quadros, crina e rabo balançando
+const CAVALO_CORPO = [
+  '..................mm..',
+  '.................mccc.',
+  '................mccecn',
+  '...............mcccccn',
+  '..............mcccc...',
+  '.r...........mcccc....',
+  'rr.cccccccccccccc.....',
+  'r.ccccccccccccccc.....',
+  '..cllllllllllcccc.....',
+  '..cccccccccccccc......',
+];
+const PERNAS = [
+  ['..c.c.........c.c.....', '..c..c.......c..c.....', '..c...c.....c....c....', '..k...k.....k....k....'],
+  ['...cc.........cc......', '...cc.........cc......', '...cc.........cc......', '...kk.........kk......'],
+  ['....c.c.....c.c.......', '...c...c...c...c......', '..c.....c.c.....c.....', '..k.....kk......k.....'],
+  ['...cc.........cc......', '...c.c.......c.c......', '...c.c.......c.c......', '...k.k.......k.k......'],
+];
+export function desenharCavaloHD(ctx, x, y, ang, cor, t, moving) {
+  const f = Math.cos(ang) >= 0 ? 1 : -1, fr = moving ? Math.floor(t * 10) % 4 : 1, bob = moving && fr % 2 === 0 ? 0.5 : 0;
+  const pal = { c: cor, l: tom(cor, 0.25), m: tom(cor, -0.45), r: tom(cor, -0.45), n: '#2A1A12', e: '#111111', k: '#2A1A12' };
+  sombra(ctx, x, y + 0.5, 11);
+  pinta(ctx, quadroV('cav' + cor + fr, [...CAVALO_CORPO, ...PERNAS[fr]], pal), x, y - bob, f);
+}
+// ---- carro: de lado (indo pros lados) e de cima/frente (indo pra cima/baixo), rodas girando
+const CARRO_LADO = [
+  '......wwwwwwww......',
+  '.....wvvvvvvvvw.....',
+  '....wvvvccccvvvw....',
+  '.cccccccccccccccccc.',
+  'hcccccccccccccccccct',
+  'hcdddddddddddddddcct',
+  '.ccc..cccccccc..ccc.',
+  '...oo..........oo...',
+];
+const CARRO_CIMA = [
+  '..cccccccc..',
+  '.chccccccch.',
+  '.cvvvvvvvvc.',
+  'occvvvvvvcco',
+  'occccccccco',
+  '.cccccccccc.',
+  '.cccccccccc.',
+  'occccccccco',
+  'occvvvvvvcco',
+  '.cvvvvvvvvc.',
+  '.ctccccccct.',
+  '..cccccccc..',
+];
+export function desenharCarroHD(ctx, x, y, ang, cor, t, comMotorista = null, moving = true) {
+  const c = Math.cos(ang), s = Math.sin(ang), horiz = Math.abs(c) >= Math.abs(s), giro = moving && Math.floor(t * 14) % 2;
+  const pal = { c: cor, d: tom(cor, -0.3), v: '#8ECAE6', w: tom(cor, -0.15), h: '#FFF3C4', t: '#E63946', o: giro ? '#1B1B1B' : '#3B3A40' };
+  if (horiz) {
+    const rows = CARRO_LADO.map(r => r);
+    if (comMotorista) rows[2] = '....wvvv' + 'ss' + 'ccvvvw....';
+    sombra(ctx, x, y + 0.6, 12);
+    pinta(ctx, quadroV('carL' + cor + giro + (comMotorista || ''), rows, { ...pal, s: comMotorista || '#C98E66' }), x, y + 1, c >= 0 ? 1 : -1);
+  } else {
+    sombra(ctx, x, y + 0.8, 8);
+    const rows = s >= 0 ? CARRO_CIMA : [...CARRO_CIMA].reverse();
+    pinta(ctx, quadroV('carC' + cor + giro + (s >= 0), rows, pal), x, y + 3.5, 1);
+  }
+}
+// ---- bike de lado, pedal girando
+export function desenharBikeHD(ctx, x, y, ang, t, moving) {
+  const f = Math.cos(ang) >= 0 ? 1 : -1, g = moving ? Math.floor(t * 12) % 2 : 0;
+  const rows = ['.........gg.', '..........g.', '...rrrrrrr..', '..r.r..r.r..', '.ooor.r.ooo.', g ? 'o.p.o.op..o.' : 'o..po.o.p.o.', '.ooo...ooo..'];
+  sombra(ctx, x, y + 0.6, 8);
+  pinta(ctx, quadroV('bike' + g, rows, { r: '#E63946', g: '#9AA3AD', o: '#2B2B2B', p: '#9AA3AD' }), x, y + 1, f);
+}

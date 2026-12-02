@@ -240,7 +240,7 @@ function drawLabels() {
     }
   }
   if (gente) gente.labels(ctx, toScreen, z, W, H);
-  if (jogo) { jogo.labels(ctx, toScreen); multiplayer.labels(ctx, toScreen); }
+  if (jogo) { jogo.labels(ctx, toScreen); multiplayer.labels(ctx, toScreen); multiplayer.baloes(ctx, toScreen); }
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
     if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
@@ -581,18 +581,38 @@ function openAgencia() {
   });
   body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { jogo.alvoFixo = jogo.localTrabalho(); closeSheet(); toast('🧭 Siga a seta até o teu trabalho!'); });
 }
-async function fazerTurno() {
-  const c = jogo.carreira, id = c.atual, tr = TRABALHOS[id]; if (!tr) return openAgencia();
+async function fazerTurno(como = null) {
+  const c = jogo.carreira, id = como || c.atual, tr = TRABALHOS[id]; if (!tr) return openAgencia();
   await tutorial('turno');
-  let res = await jogoUI.minigame(tr.jogo, { nv: c.nivel(id) });
+  let res = await jogoUI.minigame(tr.jogo, { nv: c.nivel(id) || 1 });
   if (!res) return;
   if (tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
   if (tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
-  const pg = c.pagar(res, new Date().getHours());
-  jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
+  const pg = c.pagar(res, new Date().getHours(), como);
+  jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
+  if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
   jogoUI.hud();
+}
+
+// ---------- CHAT DA CIDADE ----------
+function ligarChat() {
+  const box = $('#chatBox'), log = $('#chatLog'), inp = $('#chatIn'); let naoLidas = 0;
+  const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const desenha = () => {
+    log.innerHTML = multiplayer.chat().slice(-30).map(m => `<div class="chm ${multiplayer.souEu(m.de) ? 'eu' : ''}"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${esc(m.nome)}</button> <span>${esc(m.texto)}</span> <small>${hora(m.at)}</small></div>`).join('') || '<p class="empty">Ninguém falou ainda. Dá um oi! 👋</p>';
+    log.scrollTop = log.scrollHeight;
+    log.querySelectorAll('.chn').forEach(b => b.onclick = () => { if (multiplayer.souEu(b.dataset.de)) return;
+      const op = prompt(`${b.dataset.nome}\n\nDigite 1 pra SILENCIAR (você não vê mais as mensagens)\nDigite 2 pra DENUNCIAR (ofensa, assédio, pedir contato)`);
+      if (op === '1') { multiplayer.silenciar(b.dataset.de); toast('🔇 Silenciado.'); } else if (op === '2') { multiplayer.denunciar(b.dataset.de); toast('🚩 Denúncia enviada. Obrigado por cuidar da cidade!'); } });
+  };
+  const badge = () => { const n = $('#gChatN'); n.hidden = !naoLidas; n.textContent = naoLidas > 9 ? '9+' : naoLidas; };
+  multiplayer.aoChat(m => { if (m?.type === 'chat_aviso') return toast('💬 ' + m.texto); if (box.hidden && m && !multiplayer.souEu(m.de)) { naoLidas++; badge(); } if (!box.hidden) desenha(); });
+  $('#gChat').onclick = () => { box.hidden = !box.hidden; if (!box.hidden) { naoLidas = 0; badge(); desenha(); if (!multiplayer.conectadoChat()) toast('💬 Conectando ao chat…'); } };
+  $('#chatX').onclick = () => { box.hidden = true; };
+  inp.addEventListener('keydown', e => e.stopPropagation()); inp.addEventListener('keyup', e => e.stopPropagation());
+  $('#chatForm').onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; if (!multiplayer.enviarChat(t)) return toast('💬 Sem conexão com a cidade agora.'); inp.value = ''; };
 }
 
 function openJornal() {
@@ -774,7 +794,7 @@ const jogoUI = {
   eleicao: () => openEleicao(),
   posto: () => openPosto(),
   agencia: () => openAgencia(),
-  turno: () => fazerTurno(),
+  turno: como => fazerTurno(como),
   tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');
@@ -798,6 +818,11 @@ const jogoUI = {
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
   entrouPosto(D) { closeSheet(); document.body.classList.add('dentro'); toast(`🏥 Posto de Saúde · hoje atendem ${D.npcs.filter(n => !n.sentado).map(n => '@' + n.m.u).join(', ') || 'os voluntários'}`); },
+  escolherNpc(lista) { // várias pessoas juntas: escolhe com quem falar
+    openSheet(`<h2>💬 Falar com quem?</h2>${lista.map(m => { const mk = jogo.quests.marcador(m.u, city.moradores);
+      return `<button class="row" data-fala="${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="22" height="32" alt=""><span class="nm"><b>${mk ? (mk === '?' ? '❓ ' : mk === '💬' ? '💬 ' : '❗ ') : ''}@${esc(m.u)}</b><br><small>${esc(profOf(m).emoji + ' ' + profOf(m).nome)}</small></span></button>`; }).join('')}`, 'escolher');
+    body.querySelectorAll('[data-fala]').forEach(b => b.onclick = () => { closeSheet(); falarCom(byU.get(b.dataset.fala)); });
+  },
   falarNpc(n, c) { // pescadores e mergulhadores das pistas
     dlg = { m: { u: n.u, n: n.n, look: n.look }, linhas: c.linhas, i: 0, quest: c.quest };
     $('#dlgAv').src = avatarImg({ u: n.u, look: n.look }, 3); $('#dlgNome').textContent = n.n; $('#dlgSub').textContent = '🌊 ' + n.titulo;
@@ -994,7 +1019,7 @@ async function openVisual() {
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
-  const loja = { saldo: () => prog.moedas, preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
+  const loja = { saldo: () => prog.moedas, nivel: () => prog.nivel, nivelMin: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.nivelMin(k, v)), preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
     comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); const mo = document.querySelector('#sheetBody .moedas'); if (mo) mo.textContent = '🪙 ' + prog.moedas.toLocaleString('pt-BR'); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };
   const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); }, loja);
   if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + ed.codigo();
@@ -1248,6 +1273,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
+    ligarChat();
     $('#gSair').onclick = sairJogo; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;

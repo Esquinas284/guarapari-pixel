@@ -33,7 +33,7 @@ export async function save(force=false){
 }
 let saveTimer;
 export function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),1500);}
-function connect(){if(!ready||stopped)return;ws=new WebSocket(BACKEND.replace(/^http/,'ws')+'/api/live');ws.onopen=()=>{retry=1000;ws.send(JSON.stringify({type:'auth',token}));};ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='world'){online=m.online;for(const id of m.removed||[])peers.delete(id);for(const p of m.players){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}}catch{}};ws.onclose=e=>{peers.clear();online=0;if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');return;}status('Reconectando…');setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);};ws.onerror=()=>ws.close();}
+function connect(){if(!ready||stopped)return;ws=new WebSocket(BACKEND.replace(/^http/,'ws')+'/api/live');ws.onopen=()=>{retry=1000;ws.send(JSON.stringify({type:'auth',token}));};ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}if(m.type==='world'){online=m.online;for(const id of m.removed||[])peers.delete(id);for(const p of m.players){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}}catch{}};ws.onclose=e=>{peers.clear();online=0;if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');return;}status('Reconectando…');setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);};ws.onerror=()=>ws.close();}
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
 setInterval(()=>{if(!game||ws?.readyState!==1)return;if(!game.on){if(!stopped)ws.send(JSON.stringify({type:'leave'}));return;}const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
@@ -68,3 +68,31 @@ export async function entrarComArroba(u,pin){
 }
 export async function definirPin(pin){const b=await request('/api/pin',{method:'POST',body:JSON.stringify({pin})});const a=meuArroba();if(a){a.temPin=b.temPin;localStorage.setItem('gp_arroba',JSON.stringify(a));}return b;}
 export async function sairDaConta(){localStorage.removeItem(KEY);localStorage.removeItem('gp_arroba');localStorage.removeItem('gp_eu');token=null;}
+// ---- chat da cidade (o servidor filtra; aqui guarda as últimas, silencia quem a pessoa quiser e mostra balão em cima da cabeça)
+const chatLog=[];let chatCb=null,meuId=null;
+const mudos=()=>{try{return new Set(JSON.parse(localStorage.getItem('gp_mudos')||'[]'));}catch{return new Set();}};
+function recebeChat(m){
+  if(m.type==='chat_apagar'){for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===m.de)chatLog.splice(i,1);chatCb?.();return;}
+  if(m.type==='chat_aviso'){chatCb?.(m);return;}
+  if(mudos().has(m.de)||chatLog.some(x=>x.id===m.id))return;
+  chatLog.push(m);if(chatLog.length>40)chatLog.shift();const p=peers.get(m.de);if(p){p.fala=m.texto;p.falaEm=performance.now();}
+  if(m.de===accountId){meuBalao={texto:m.texto,em:performance.now()};}
+  chatCb?.(m);
+}
+let meuBalao=null;
+export function chat(){return chatLog.filter(m=>!mudos().has(m.de));}
+export function aoChat(cb){chatCb=cb;}
+export function enviarChat(texto){if(ws?.readyState!==1)return false;ws.send(JSON.stringify({type:'chat',texto:String(texto).slice(0,120)}));return true;}
+export function denunciar(de){if(ws?.readyState===1)ws.send(JSON.stringify({type:'denunciar',de}));silenciar(de);}
+export function silenciar(de){const s=mudos();s.add(de);localStorage.setItem('gp_mudos',JSON.stringify([...s]));for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===de)chatLog.splice(i,1);chatCb?.();}
+export function souEu(de){return de===accountId;}
+export function conectadoChat(){return ws?.readyState===1&&ready;}
+// balão de fala (tela) em cima de quem falou, por 6 s
+export function baloes(ctx,toScreen){
+  if(!game?.on||game.dentro||game.ilha)return;const agora=performance.now();
+  const desenha=(texto,wx,wy)=>{const [sx,sy]=toScreen(wx,wy-20);ctx.save();ctx.font='600 12px "Pixelify Sans", sans-serif';const t=texto.length>38?texto.slice(0,37)+'…':texto,w=Math.min(220,ctx.measureText(t).width+14);
+    ctx.fillStyle='rgba(255,255,255,.96)';ctx.strokeStyle='#0B1730';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect?.(sx-w/2,sy-34,w,22,6);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(sx-4,sy-12);ctx.lineTo(sx+4,sy-12);ctx.lineTo(sx,sy-6);ctx.fill();
+    ctx.fillStyle='#0B1730';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,sx,sy-23);ctx.restore();};
+  for(const p of peers.values())if(p.fala&&agora-p.falaEm<6000&&p.dx!=null)desenha(p.fala,p.dx,p.dy);
+  if(meuBalao&&agora-meuBalao.em<6000&&game.p)desenha(meuBalao.texto,game.p.x,game.p.y);
+}

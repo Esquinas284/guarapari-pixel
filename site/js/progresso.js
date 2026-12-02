@@ -32,6 +32,20 @@ export const LOJA = {
   oculos: { escuros: 100, redondo: 120, coracao: 150, mergulho: 200 },
   estampa: { florida: 120, brasil: 150, coracao: 120, raio: 120, xadrez: 100 },
 };
+// itens novos à venda (somam aos de cima)
+const NOVOS = {
+  hs: { undercut: 150, mariachiquinha: 120 }, barba: { cheia: 100 }, rosto: { brilho: 80, pinta: 40 },
+  estampa: { tiedye: 150, oncinha: 150, time: 200, havaiana: 120, marinheiro: 100 }, calcado: { patins: 500, sandalia: 80 },
+  hatT: { boina: 150, praia: 120, flores: 180, fone: 250, gatinho: 220 }, oculos: { estrela: 180, aviador: 250 },
+  acc: { colarconchas: 150, capa: 900, pochete: 120, violao: 600 }, segura: { raquete: 150, pipa: 200, vara: 250, buque: 200, trofeu: 3000, picole: 60 },
+  fantasia: { surfista: 500, capoeira: 600, rei: 4000, mergulhador: 900, palhaco: 700, robo: 2500 },
+};
+for (const [k, v] of Object.entries(NOVOS)) LOJA[k] = { ...(LOJA[k] || {}), ...v };
+// nível mínimo pra liberar a compra (dá pra provar antes)
+export const NIVEL_MIN = {
+  segura: { trofeu: 15, dinheiro: 5, guitarra: 4 }, fantasia: { rei: 20, robo: 12, mergulhador: 8, capoeira: 6, astronauta: 10, sereia: 9, aranha: 7, batman: 7 },
+  acc: { capa: 10, violao: 5, asas: 14 }, calcado: { patins: 7 }, hatT: { coroa: 18, fone: 4, cowboy: 3 }, oculos: { aviador: 6 }, estampa: { time: 3 },
+};
 export const PREMIO_DIA = [50, 75, 100, 150, 200, 250, 400]; // 7º dia em diante: 400
 
 export class Progresso {
@@ -69,8 +83,10 @@ export class Progresso {
   }
 
   // loja
+  nivelMin(k, v) { return this.comprados.has(k + ':' + v) ? 0 : NIVEL_MIN[k]?.[v] || 0; }
   preco(k, v, gratis) { const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : p; }
   comprar(k, v) {
+    if (this.nivelMin(k, v) > this.nivel) return false;
     const p = LOJA[k]?.[v]; if (!p || this.comprados.has(k + ':' + v)) return true;
     if (this.moedas < p) return false;
     this.moedas -= p; this.comprados.add(k + ':' + v); this.salvar(); this.ui.hud(); this.enviar(); return true;

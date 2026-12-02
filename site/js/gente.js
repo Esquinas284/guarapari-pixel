@@ -209,12 +209,29 @@ export class Gente {
   update(s, fds, t) {
     this.s = s; this.fds = fds; this.t = t;
     for (const p of this.list) this.cur.set(p.m, this.stateOf(p, s, fds, t));
+    this.espalhar();
     this.presos.forEach((m, j) => {
       const { x, y, w } = this.jail, k = pingpong(t * 3 + j * 9, w - 12);
       this.cur.set(m, { x: x + 3 + k, y: y + 9 + (j % 2) * 3, moving: true, act: 'preso', nome: 'Na cadeia da Ilha Rasa', emoji: '🚔' });
     });
   }
 
+  // ninguém fica dentro do outro: quem está a menos de 6 px de alguém é empurrado pra um lado fixo (por @)
+  espalhar() {
+    const cel = new Map(), K = 8, MIN = 6;
+    for (const [m, st] of this.cur) { if (st.hidden || st.car) continue; const k = Math.floor(st.x / K) + ',' + Math.floor(st.y / K); (cel.get(k) || cel.set(k, []).get(k)).push([m, st]); }
+    for (let passo = 0; passo < 2; passo++) for (const [m, st] of this.cur) {
+      if (st.hidden || st.car) continue;
+      const cx = Math.floor(st.x / K), cy = Math.floor(st.y / K);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const [m2, o] of cel.get((cx + dx) + ',' + (cy + dy)) || []) {
+        if (m2 === m || o.hidden) continue;
+        let vx = st.x - o.x, vy = (st.y - o.y) * 1.6; const d = Math.hypot(vx, vy);
+        if (d >= MIN) continue;
+        if (d < 0.01) { const a = (hashStr(m.u) % 628) / 100; vx = Math.cos(a); vy = Math.sin(a); } else { vx /= d; vy /= d; }
+        const push = (MIN - d) / 2; st.x += vx * push; st.y += vy * push * 0.6;
+      }
+    }
+  }
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;

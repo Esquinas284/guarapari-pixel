@@ -33,14 +33,15 @@ export function montarEditor(el, look, onChange, loja = null) {
   const barra = () => {
     if (!pend) return '';
     const nome = NOME_OPC[pend.k]?.[pend.v] || ROTULO[pend.k], saldo = loja.saldo ? loja.saldo() : Infinity, falta = pend.preco - saldo;
-    return `<div class="avbuy"><span>👀 Provando: <b>${nome}</b><br>${falta > 0 ? `Faltam <b>${falta.toLocaleString('pt-BR')} 🪙</b> (você tem ${saldo.toLocaleString('pt-BR')})` : `Comprar por <b>${pend.preco.toLocaleString('pt-BR')} 🪙</b>?`}</span>
-      <button class="tag" id="avNao">Cancelar</button>${falta > 0 ? '' : `<button class="tag on" id="avSim">Comprar</button>`}</div>`;
+    const nv = loja.nivelMin ? loja.nivelMin(pend.k, pend.v) : 0, meu = loja.nivel ? loja.nivel() : 99, travado = nv > meu;
+    return `<div class="avbuy"><span>👀 Provando: <b>${nome}</b><br>${travado ? `Libera no <b>nível ${nv}</b> (você está no ${meu}). Suba de nível com quests, turnos e missões!` : falta > 0 ? `Faltam <b>${falta.toLocaleString('pt-BR')} 🪙</b> (você tem ${saldo.toLocaleString('pt-BR')})` : `Comprar por <b>${pend.preco.toLocaleString('pt-BR')} 🪙</b>?`}</span>
+      <button class="tag" id="avNao">Cancelar</button>${falta > 0 || travado ? '' : `<button class="tag on" id="avSim">Comprar</button>`}</div>`;
   };
   const item = (k, v) => {
-    const on = o[k] === v ? 'on' : '', preco = loja ? loja.preco(k, v) : 0, lock = preco ? ' lock' : '';
-    const etiqueta = preco ? `<i>🔒${preco}</i>` : '';
-    return v.startsWith('#') ? `<button class="sw ${on}${lock}" data-k="${k}" data-v="${v}" style="background:${v}" aria-label="${ROTULO[k]}">${etiqueta}</button>`
-      : `<button class="tag ${on}${lock}" data-k="${k}" data-v="${v}">${NOME_OPC[k]?.[v] || v}${preco ? ' 🔒' + preco : ''}</button>`;
+    const on = o[k] === v ? 'on' : '', preco = loja ? loja.preco(k, v) : 0, nv = preco && loja.nivelMin ? loja.nivelMin(k, v) : 0, lock = preco ? ' lock' : '';
+    const etq = nv && loja.nivel && nv > loja.nivel() ? `⭐${nv}` : preco ? `🔒${preco}` : '';
+    return v.startsWith('#') ? `<button class="sw ${on}${lock}" data-k="${k}" data-v="${v}" style="background:${v}" aria-label="${ROTULO[k]}">${etq ? `<i>${etq}</i>` : ''}</button>`
+      : `<button class="tag ${on}${lock}" data-k="${k}" data-v="${v}">${NOME_OPC[k]?.[v] || v}${etq ? ' ' + etq : ''}</button>`;
   };
   const render = () => {
     el.innerHTML = `<div class="avedit"><div class="avside"><canvas id="avPrev" width="132" height="192"></canvas>

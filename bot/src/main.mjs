@@ -67,7 +67,7 @@ function decide(c) {
     el.votos[u] = cand.num; log(`voto @${u}: ${cand.num} ${cand.n}`);
     return { acao: 'responder', texto: pickReply('voto', { c: cand.n, num: cand.num }) };
   }
-  const cod = String(c.text || '').toUpperCase().match(/\bG(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11})\b/);
+  const cod = String(c.text || '').toUpperCase().match(/\bG(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11}|R[0-9A-Z]{13})\b/);
   if (cod && lerCodigo(cod[0])) {
     const m = db.byUser(u);
     if (!m) return { acao: 'responder', texto: pickReply('visualSemCasa', {}) };

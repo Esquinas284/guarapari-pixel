@@ -120,6 +120,24 @@ const server=http.createServer(async(req,res)=>{
     reply(req,res,404,{erro:'Rota não encontrada'});
   }catch(e){reply(req,res,e.status||400,{erro:e.status?e.message:'Requisição inválida: '+e.message});}
 });
+// ---- chat da cidade: só texto curto, sem link/telefone/contato, filtro de palavrão, limite por pessoa, denúncia
+const historico=[], denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
+const PALAVROES=/\b(porra|caralh\w*|merda|puta\w*|fdp|buceta|viad\w*|corno|arrombad\w*|cu|pau no|vsf|vtnc|pqp|desgraç\w*|otari\w*|idiota|retardad\w*|macaco)\b/gi;
+const CONTATO=/(https?:|www\.|\.com|\.br|wa\.me|whats|zap|zapzap|telegram|discord|insta(gram)?|tiktok|face(book)?|me chama|meu numero|meu número|\d[\d\s().-]{7,}\d)/i;
+function limparChat(t){t=String(t||'').normalize('NFC').replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,120);if(!t)return null;if(CONTATO.test(t))return {bloqueado:'Por segurança, não dá pra mandar link, telefone ou rede social no chat.'};return {texto:t.replace(PALAVROES,m=>'*'.repeat(m.length))};}
+function falar(id,peer,b){
+  const t=now();if((caladoAte.get(id)||0)>t)return send(peer.ws,{type:'chat_aviso',texto:'Você está sem poder falar no chat por um tempo.'});
+  if(t-(ultimaFala.get(id)||0)<2500||!limit('chat:'+id,12,60000))return send(peer.ws,{type:'chat_aviso',texto:'Calma! Espera um pouquinho pra mandar outra.'});
+  const r=limparChat(b.texto);if(!r)return;if(r.bloqueado)return send(peer.ws,{type:'chat_aviso',texto:r.bloqueado});
+  ultimaFala.set(id,t);const h=handleOf(id),st=peer.state;
+  const m={type:'chat',id:randomBytes(6).toString('hex'),de:id,nome:h?'@'+h.u:(st?.nome||'Visitante'),texto:r.texto,at:t,x:st?.x??null,y:st?.y??null,room:st?.room||'city'};
+  historico.push(m);if(historico.length>40)historico.shift();for(const q of peers.values())send(q.ws,m);
+}
+function denunciar(id,b){
+  const alvo=String(b.de||'');if(!alvo||alvo===id||!peers.has(alvo)&&!historico.some(m=>m.de===alvo))return;
+  const set=denuncias.get(alvo)||new Set();set.add(id);denuncias.set(alvo,set);
+  if(set.size>=3){caladoAte.set(alvo,now()+24*3600e3);denuncias.delete(alvo);for(let i=historico.length-1;i>=0;i--)if(historico[i].de===alvo)historico.splice(i,1);for(const q of peers.values())send(q.ws,{type:'chat_apagar',de:alvo});}
+}
 const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
 server.on('upgrade',(req,socket,head)=>{if(new URL(req.url,'http://x').pathname!=='/api/live'||!origins.has(req.headers.origin)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));});
 const send=(ws,m)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(m));};
@@ -128,8 +146,10 @@ wss.on('connection',ws=>{
   const authTimeout=setTimeout(()=>{if(!id)ws.close(1008,'auth');},5000);
   ws.on('message',raw=>{try{
     if(now()-window>1000){count=0;window=now();}if(++count>20)return ws.close(1008,'rate');
-    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});return send(ws,{type:'ready',id});}
+    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id});for(const m of historico.slice(-20))send(ws,m);return;}
     if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws)peer.state=null;return;}
+    if(b.type==='chat'){const peer=peers.get(id);if(peer?.ws===ws)falar(id,peer,b);return;}
+    if(b.type==='denunciar'){denunciar(id,b);return;}
     if(b.type!=='move'||now()-last<80)return;last=now();
     if(!Number.isFinite(b.x)||!Number.isFinite(b.y)||b.x<0||b.x>768||b.y<0||b.y>1920)return;
     const peer=peers.get(id);if(peer?.ws!==ws)return;

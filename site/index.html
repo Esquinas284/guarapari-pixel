@@ -55,6 +55,7 @@
   <div id="joy" aria-hidden="true"><i></i></div>
   <button id="gFalar" hidden></button>
   <div id="gActs">
+    <button id="gChat" aria-label="Chat da cidade">💬<i id="gChatN" hidden></i></button>
     <button id="gMochila" aria-label="Mochila">🎒</button>
     <button id="gVisual" aria-label="Mudar visual">🎨</button>
     <button id="gFoto" aria-label="Tirar foto">📸</button>
@@ -64,6 +65,10 @@
   </div>
 </div>
 <div id="dlg" class="ui" hidden><img id="dlgAv" alt="" width="48" height="72"><div><b id="dlgNome"></b><small id="dlgSub"></small><p id="dlgTxt"></p></div><button id="dlgGift" aria-label="Dar presente">🎁</button><button id="dlgNext">▶</button></div>
+<div id="chatBox" class="ui" hidden><div class="chd"><b>💬 Chat da cidade</b><button id="chatX" aria-label="Fechar">✕</button></div>
+  <div id="chatLog"></div>
+  <form id="chatForm" autocomplete="off"><input id="chatIn" maxlength="120" placeholder="Fala com a cidade…" enterkeyhint="send"><button>Enviar</button></form>
+  <p class="chregra">Respeito sempre. Não mande telefone, link nem rede social. Toque num nome pra silenciar ou denunciar.</p></div>
 <div id="banner" class="ui"></div>
 <div id="ganhos" class="ui"></div>
 <div id="flash"></div>

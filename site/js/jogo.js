@@ -249,6 +249,13 @@ export class Jogo {
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
+    // caramelo: corre atrás de você (mola), fica do lado quando você para e olha pra onde você vai
+    if (this.pet) { const q = this.petPos ||= { x: p.x - 9, y: p.y + 2, dir: 1, moving: false };
+      if (Math.abs(p.vx) > 4) q.lado = p.vx > 0 ? -1 : 1;
+      const alvo = { x: p.x + (q.lado || -1) * 9, y: p.y + 3 }, dx = alvo.x - q.x, dy = alvo.y - q.y, d = Math.hypot(dx, dy);
+      if (d > 80) { q.x = alvo.x; q.y = alvo.y; }
+      else if (d > 1.5) { const v = Math.min(d * 5, d > 25 ? 95 : 60) * dt; q.x += dx / d * v; q.y += dy / d * v; }
+      q.moving = d > 2.5; if (Math.abs(dx) > 1) q.dir = dx > 0 ? 1 : -1; else if (!q.moving) q.dir = p.x >= q.x ? 1 : -1; }
     p.nadando = this.tile(p.x, p.y) === T.SHALLOW;
     if (p.nadando && !this.banhou) { this.banhou = true; this.evento('banho'); this.ui.toast('🌊 Que água boa! Banho de mar tomado.'); }
     if (this.corrida) this.passoCorrida(t);
@@ -311,7 +318,8 @@ export class Jogo {
     if (!this.dentro && this.npcs) { const n = this.npcs.find(n => dist(n, p) < 12); if (n) return { tipo: 'pisteiro', n, label: `💬 Falar com ${n.n}` }; }
     if (!this.dentro && p.modo === 'pe') { const at = this.quests.buracosAtivos(); const b = this.buracos?.find(b => at.has(b.id) && dist(b, p) < 9); if (b) return { tipo: 'buraco', b, label: '⛏️ Cavar no X' }; }
     if (!this.dentro && p.modo === 'pe' && dist(this.agencia, p) < 13) return { tipo: 'agencia', label: '💼 Agência do Trabalhador' };
-    if (!this.dentro && p.modo === 'pe' && this.carreira.atual) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 14) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); return { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
+    if (!this.dentro && p.modo === 'pe' && this.carreira.atual) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); return { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
+    if (!this.dentro && p.modo === 'pe') for (const id of this.quests.turnosPedidos()) { if (id === this.carreira.atual) continue; const lt = this.localTrabalho(id); if (lt && dist(lt, p) < 16) return { tipo: 'turno', como: id, label: `${TRABALHOS[id].emoji} Fazer o turno de ${TRABALHOS[id].nome} (quest)` }; }
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) return { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
     if (!this.dentro && p.modo === 'pe' && dist(this.mirante, p) < 12) return { tipo: 'mirante', label: '🔭 Olhar a vista do Mirante' };
@@ -344,12 +352,13 @@ export class Jogo {
         if (dist(lg[k], p) < 9) return { tipo: k, label: lbl }; }
     // colado na porta: entrar tem prioridade (o dono costuma ficar parado ali na frente)
     const porta = (this.t || 0) > (this.portaBloq || 0) && this.portaPerto(5); if (porta) return { tipo: 'casa', lot: porta, label: porta.moradores.length > 1 ? `🏢 Entrar no prédio (${porta.moradores.length} aptos)` : `🚪 Entrar na casa de @${porta.moradores[0].u}` };
-    let best = null, bd = NEAR;
+    const pertos = [];
     for (const [m, st] of this.gente.cur) {
       if (st.hidden || st.car || st.act === 'preso' || m === this.morador) continue;
-      const d = dist(st, p); if (d < bd) { bd = d; best = m; }
+      const d = dist(st, p); if (d < NEAR) pertos.push([d, m]);
     }
-    if (best) return { tipo: 'npc', m: best, label: `💬 Falar com @${best.u}` };
+    if (pertos.length) { pertos.sort((a, b) => a[0] - b[0]); const best = pertos[0][1], n = pertos.length - 1;
+      return { tipo: 'npc', m: best, lista: n ? pertos.slice(0, 8).map(x => x[1]) : null, label: `💬 Falar com @${best.u}${n ? ` · +${n} por perto` : ''}` }; }
     for (const d of this.pt.dogs) {
       if (this.pet && this.pet.id === d.id) continue;
       if (dist(this.dogPos(d, t), p) < 12) return { tipo: 'dog', d, label: this.pet ? `🐶 Fazer carinho no ${d.nome}` : `🐶 Adotar o ${d.nome}` };
@@ -410,7 +419,7 @@ export class Jogo {
     if (a.tipo === 'vacina') { if (localStorage.getItem('gp_vacina')) return this.ui.toast('💉 Você já tá vacinado(a). Protegido(a)!');
       try { localStorage.setItem('gp_vacina', '1'); } catch {} this.som('missao'); this.prog?.ganhar(50, 0, '💉 Vacina da gripe'); this.quests.ganharTitulo('Vacinado(a)'); this.evento('vacina'); return this.ui.toast('💉 Picadinha rápida! Ganhou o título «Vacinado(a)»'); }
     if (a.tipo === 'farmacia') return this.ui.farmacia();
-    if (a.tipo === 'turno') return this.ui.turno();
+    if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
@@ -425,7 +434,7 @@ export class Jogo {
     }
     if (a.tipo === 'corrida') { await this.ui.tutorial('corrida'); return this.iniciarCorrida(); }
     if (a.tipo === 'mirante') { this.som('missao'); if (!this.ilhaDia.mirante) { this.ilhaDia.mirante = true; ls.set('gp_ilhadia', this.ilhaDia); this.evento('mirante'); this.prog?.ganhar(40, 30, '🔭 Mirante'); } return this.ui.mirante(); }
-    if (a.tipo === 'npc') return this.ui.falar(a.m);
+    if (a.tipo === 'npc') return a.lista ? this.ui.escolherNpc(a.lista) : this.ui.falar(a.m);
     if (a.tipo === 'descer') return this.descer();
     if (a.tipo === 'sairCasa') return this.sairDeCasa();
     if (a.tipo === 'dog') {
@@ -752,10 +761,10 @@ export class Jogo {
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
     if (this.pet && p.modo !== 'carro') {
-      const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: p.x - 8, y: p.y + 2 };
-      desenharDog(P, Math.round(tr.x), Math.round(tr.y + 2), this.pet.cor, t, p.moving, p.vx >= 0 ? 1 : -1);
+      const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
+      desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);
     }
-    if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin); return; }
+    if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin, p.moving); return; }
     if (p.modo === 'bike') { desenharBoneco(P, x, y - 1, p.look, t, { walk: p.moving }); desenharBike(P, x, y + 1, p.ang, t, p.moving); return; }
     if (p.modo === 'cavalo') { desenharCavalo(P, x, y, p.ang, p.veic.cor, t, p.moving); desenharBoneco(P, x, y - 3, p.look, t, { corte: y - 5 }); return; }
     P(x - 3, y + 1, 7, 1, 'rgba(255,209,102,.8)');
@@ -829,6 +838,7 @@ export class Jogo {
         ctx.fillStyle = al.missao ? '#8ECAE6' : '#FFD166'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       } else {
         const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(al.missao ? '🎯' : '📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
+        if (!this.perto() && (this.t || 0) - (this._avisoChegou || 0) > 6) { this._avisoChegou = this.t || 0; const passo = al.quest && this.quests.passoAtual(al.quest.id); this.ui.toast(passo ? `📜 Você chegou! Agora: ${passo.txt}` : '🎯 Você chegou!'); }
       }
     }
     // ❗ / ❓ em cima de quem tem quest (atualiza a cada 1,5 s)
@@ -863,7 +873,7 @@ export class Jogo {
     const tit = this.quests.titulo || this.carreira.cargo();
     if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle = '#B8E0D2'; ctx.fillText('« ' + tit + ' »', sx, sy - 19); }
     if (this.pet && this.p.modo !== 'carro') {
-      const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: this.p.x - 8, y: this.p.y + 2 };
+      const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
     }
   }

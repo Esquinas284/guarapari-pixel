@@ -52,15 +52,16 @@ export class Carreira {
   inicial(m) { if (this.d.atual) return; const id = trabalhoDoMorador(m); if (id) { this.d.atual = id; this.salvar(); } }
   turnosHoje() { if (this.d.turnos.d !== hoje()) this.d.turnos = { d: hoje(), n: 0 }; return this.d.turnos.n; }
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
-  pagar(res, hora) {
-    const id = this.d.atual, tr = TRABALHOS[id]; if (!id || !res) return null;
+  pagar(res, hora, comoId = null) {
+    const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !res) return null;
+    const visita = !!comoId && comoId !== this.d.atual; // turno de experiência (quest): paga metade e não conta no limite do dia
     const antes = this.nivel(id), n = this.turnosHoje();
     const noite = id === 'dj' && (hora >= 19 || hora < 3) ? 1.5 : 1;
     const qual = 0.4 + 0.6 * (res.estrelas ?? Math.min(3, Math.round((res.pontos || 0) / 15))) / 3;
-    const base = tr.salario * (1 + 0.15 * (antes - 1)) * qual * noite * (n < TURNOS_PAGOS ? 1 : 0.2);
+    const base = tr.salario * (1 + 0.15 * (antes - 1)) * qual * noite * (visita ? 0.5 : n < TURNOS_PAGOS ? 1 : 0.2);
     const xp = Math.round(10 + (res.pontos || 0) * 0.6);
-    this.d.xp[id] = (this.d.xp[id] || 0) + xp; this.d.turnos.n = n + 1; this.salvar();
-    return { moedas: Math.round(base), xp, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: n >= TURNOS_PAGOS, noite: noite > 1 };
+    this.d.xp[id] = (this.d.xp[id] || 0) + xp; if (!visita) this.d.turnos.n = n + 1; this.salvar();
+    return { moedas: Math.round(base), xp, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: !visita && n >= TURNOS_PAGOS, noite: noite > 1, visita };
   }
 }
 
@@ -191,6 +192,7 @@ export class Quests {
     const nova = QUESTS.find(q => this.livre(q) && this.doador(q, moradores)?.u === m.u);
     return nova ? { oferta: nova } : null;
   }
+  turnosPedidos() { const out = new Set(); for (const { q, st } of this.ativas()) { const p = q.passos[st.passo]; if (p?.ev?.startsWith('turno:')) out.add(p.ev.split(':')[1]); } return out; }
   buracosAtivos() { const out = new Set(); for (const { q, st } of this.ativas()) { const p = q.passos[st.passo]; if (p?.cavar) out.add(p.cavar); } return out; }
   // pra seta: o passo atual da quest rastreada (ou voltar pro doador)
   alvo(ctx, moradores, gente) {

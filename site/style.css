@@ -289,7 +289,9 @@ body.na-ilha #gViajar { visibility: hidden; }
 /* jogo no celular: nada por cima da barra do jogo; toast abaixo dela; barra quebra linha se faltar espaço */
 body.jogando #eleChip { display: none !important; }
 body.jogando #toast { top: calc(var(--top) + 124px); }
-@media (max-width: 420px) { #gTop { right: 8px; flex-wrap: wrap; } #gTop > * { font-size: 13px; padding: 4px 7px; } }
+@media (max-width: 420px) { #gTop { right: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #gTop::-webkit-scrollbar { display: none; } #gTop > * { font-size: 13px; padding: 4px 7px; flex: none; } }
+body.jogando #onlineStatus { top: calc(var(--top) + 98px) !important; background: #142e36 !important; opacity: .95; }
+body.jogando #toast { top: calc(var(--top) + 136px); }
 .miss[data-m] { cursor: pointer; } .miss.foco { outline: 3px solid #8ECAE6; }
 .qlogin { display: flex; align-items: center; background: #fff; border: 3px solid #000; margin: 6px 0; }
 .qlogin span { font: 18px var(--px); color: var(--ink); padding: 0 6px 0 10px; }
@@ -305,3 +307,11 @@ body.jogando #toast { top: calc(var(--top) + 124px); }
 .trab { display: flex; gap: 8px; align-items: center; padding: 8px 2px; border-bottom: 2px solid rgba(0,0,0,.35); } .trab.on { background: rgba(255,209,102,.12); }
 .trab .em { font-size: 26px; } .trab .nm { flex: 1; min-width: 0; }
 .tag.sel { background: var(--sun); color: var(--ink); }
+#gChat { position: relative; } #gChatN { position: absolute; top: -6px; right: -6px; background: var(--red); color: #fff; font: 9px var(--px); padding: 3px 4px; border: 2px solid #000; font-style: normal; }
+#chatBox { position: fixed; left: 8px; bottom: calc(150px + var(--bot)); width: min(360px, calc(100vw - 150px)); max-height: 46vh; display: flex; flex-direction: column; background: rgba(11,23,48,.94); border: 3px solid #000; z-index: 30; }
+#chatBox[hidden] { display: none; }
+.chd { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #13315C; } .chd b { font: 9px var(--px); color: var(--sun); } .chd button { background: var(--red); border: 2px solid #000; color: #fff; width: 26px; height: 26px; }
+#chatLog { overflow-y: auto; padding: 6px 8px; flex: 1; min-height: 80px; font-size: 14px; } .chm { padding: 3px 0; overflow-wrap: anywhere; } .chm small { opacity: .5; font-size: 10px; }
+.chn { background: none; border: 0; color: #64e9d3; font-weight: 700; padding: 0; cursor: pointer; font-size: 14px; } .chm.eu .chn { color: var(--sun); }
+#chatForm { display: flex; gap: 4px; padding: 6px; } #chatIn { flex: 1; min-width: 0; font-size: 16px; padding: 8px; border: 2px solid #000; } #chatForm button { background: var(--sun); border: 2px solid #000; font: 9px var(--px); padding: 0 8px; }
+.chregra { font-size: 11px; opacity: .65; margin: 0 8px 6px; }
