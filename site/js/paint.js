@@ -10,7 +10,7 @@ const BASE = {
   [T.SAND]: ['#F4E3B5', '#EBD39C'], [T.BLACK]: ['#3B3A40', '#4A4850'], [T.GRASS]: ['#5AA832', '#64B53A'],
   [T.ROCK]: ['#6E6A74', '#8F8A96'], [T.FOREST]: ['#2F6B1F', '#3E8424'], [T.RESTINGA]: ['#8DB25A', '#A7C957'],
   [T.LAGOON]: ['#4A2E1C', '#5C3A24'], [T.RIVER]: ['#1A8FA0', '#2AA3B0'], [T.ROAD]: ['#3A3A44', '#41414B'],
-  [T.STREET]: ['#B7AE9F', '#A89F90'], [T.ORLA]: ['#EADCCB', '#D8C2A8'], [T.PLAZA]: ['#E3D3C3', '#D2BFAA'],
+  [T.STREET]: ['#717D88', '#828D96'], [T.ORLA]: ['#EADCCB', '#D8C2A8'], [T.PLAZA]: ['#E3D3C3', '#D2BFAA'],
   [T.HILL]: ['#24561A', '#2F6B1F'],
 };
 const WATERISH = new Set([T.DEEP, T.WATER, T.SHALLOW]);
@@ -30,7 +30,7 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   const own = world.owner[y * MAP_W + x];
   const inLoteamento = t === T.STREET && own && unfounded.has(own - 1);
   // rua só existe onde já tem casa no quarteirão: a cidade se pavimenta conforme cresce
-  const hiddenStreet = t === T.STREET && own && (inLoteamento || !occBlocks.has(world.streetBlock[y * MAP_W + x]));
+  const hiddenStreet = false; // ruas permanentes, inclusive em bairros ainda não fundados
   if (hiddenStreet) t = T.GRASS;
   const [a, b] = BASE[t];
   P(ctx, px, py, TS, TS, a);
@@ -73,8 +73,19 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
     if (x === rx) P(ctx, px, py, 1, TS, '#8F8A96');
     if (x === rx + 1) P(ctx, px + 7, py, 1, TS, '#8F8A96');
   }
-  if (t === T.STREET) { P(ctx, px, py, TS, 1, 'rgba(0,0,0,.06)'); if ((x + y) % 2) P(ctx, px + 3, py + 3, 2, 2, '#A0978A'); }
-  if (t === T.ORLA) for (let yy = 0; yy < 8; yy++) P(ctx, px + ((yy + y * 8) % 8 < 4 ? 2 : 4), py + yy, 2, 1, '#C9A98C');
+  if (t === T.STREET) {
+    const avenue=world.vias?.[y*MAP_W+x]===2,road=(xx,yy)=>[T.ROAD,T.STREET].includes(world.get(xx,yy));
+    P(ctx,px,py,8,8,avenue?'#424B58':'#78838D');
+    for(let k=0;k<4;k++)if(hash2(x,y,k+417)>.4)P(ctx,px+1+k*1.5,py+2+k%4,.5,.5,avenue?'#626C77':'#929FA6');
+    const curb='#B9C3C6',edge='#EFE4CE';
+    if(!road(x,y-1)){P(ctx,px,py,8,1.5,curb);P(ctx,px,py+1,8,.5,edge);}
+    if(!road(x,y+1)){P(ctx,px,py+6.5,8,1.5,curb);P(ctx,px,py+6.5,8,.5,edge);}
+    if(!road(x-1,y)){P(ctx,px,py,1.5,8,curb);P(ctx,px+1,py,.5,8,edge);}
+    if(!road(x+1,y)){P(ctx,px+6.5,py,1.5,8,curb);P(ctx,px+6.5,py,.5,8,edge);}
+    if(avenue&&road(x-1,y)&&road(x+1,y)&&!road(x,y-1)&&x%2===0)P(ctx,px+1,py+7.5,5,.5,'#F6D36A');
+    if(avenue&&(world.get(x-1,y)===T.ROAD||world.get(x+1,y)===T.ROAD))for(let k=1;k<7;k+=2)P(ctx,px+2,py+k,3,.8,'#F0F2ED');
+  }
+  if(t===T.ORLA){P(ctx,px,py,3.5,8,'#A7504B');P(ctx,px+3.5,py,.5,8,'#F6E6C8');P(ctx,px+4,py,4,8,'#E6D6B9');if(y%2===0)P(ctx,px+1.5,py+1,.5,4,'#FFF0D0');P(ctx,px+7.5,py,.5,8,'#BAAB90');if(y%4===0)P(ctx,px+5,py+2,2,.5,'#B5A78F');}
   if (t === T.ROCK) { P(ctx, px + 1, py + 1, 5, 4, '#7E7A86'); P(ctx, px + 2, py + 1, 3, 1, '#A8A3B0'); P(ctx, px + 1, py + 5, 5, 1, '#55525C'); }
   if (t === T.RIVER && hash2(x, y, 92) < 0.2) P(ctx, px + 1, py + 3, 3, 1, '#7FD3DC');
   if (inLoteamento && hash2(x, y, 93) < 0.12) { P(ctx, px + 3, py + 3, 1, 3, '#8A6A3E'); P(ctx, px + 3, py + 3, 1, 1, '#FF8C42'); }
@@ -94,7 +105,7 @@ function detalheTile(ctx, t, x, y, world, tipo) {
     if (r(0, 314) < 0.06) { P(ctx, px + 3, py + 4, 1, 0.5, '#F7B2AD'); P(ctx, px + 3.5, py + 3.5, 0.5, 0.5, '#FFE8D6'); } // conchinha
   } else if (t === T.BLACK) {
     for (let i = 0; i < 8; i++) P(ctx, px + meia(i, 321), py + meia(i, 322), 0.5, 0.5, r(i, 323) < 0.5 ? 'rgba(0,0,0,.3)' : 'rgba(156,246,200,.25)');
-  } else if (t === T.STREET) { // calçamento de paralelepípedo
+  } else if (t === T.STREET && world.vias?.[y*MAP_W+x]!==2) { // textura das ruas locais
     for (let j = 0; j < 4; j++) { P(ctx, px, py + j * 2 + 1.5, TS, 0.5, 'rgba(70,60,45,.18)'); for (let k = 0; k < 4; k++) P(ctx, px + k * 2 + (j % 2) + 1.5, py + j * 2, 0.5, 1.5, 'rgba(70,60,45,.14)'); }
     for (let i = 0; i < 4; i++) P(ctx, px + meia(i, 331), py + meia(i, 332), 0.5, 0.5, 'rgba(255,255,255,.25)');
   } else if (t === T.ORLA) {
@@ -215,6 +226,8 @@ function drawHouseHD(ctx, px, py, floors, seed, windows, bairro) {
   if(bairro==='praia-do-morro'||bairro==='enseada-azul'){P(ctx,bx+1,top+.5,bw-2,.5,'#5E93B3');P(ctx,bx+1,top+1,bw-2,.5,'#B8E0D2');}
   if(bairro==='centro'){P(ctx,bx+.5,top+1,1,h-2,tomH(wall,-.15));P(ctx,bx+bw-1.5,top+1,1,h-2,tomH(wall,-.15));}
   if(bairro==='santa-monica'||bairro==='meaipe'){P(ctx,bx-1,bottom-2.5,1.5,2,'#A0703F');P(ctx,bx-1.5,bottom-4,2.5,2,'#398B4B');P(ctx,bx-1,bottom-4.5,1,1,'#FFD166');}
+  if((bairro==='praia-do-morro'||bairro==='enseada-azul')&&floors===2){P(ctx,bx-.5,top+6,bw+1,1,'#DDE7E8');P(ctx,bx,top+5,bw,.5,'#80B5CB');for(let k=1;k<bw;k+=2)P(ctx,bx+k,top+5,.5,1,'#E9F5F4');}
+  if(bairro==='meaipe'&&floors===1){P(ctx,bx+1,bottom-9,bw-2,1.5,'#A94D37');for(let k=1;k<bw-1;k+=2)P(ctx,bx+k,bottom-9,1,1.5,'#FFF1CD');}
   // telhado
   if (type === 1) { // laje com platibanda, caixa d'água, antena e vasos
     P(ctx, bx - 1, top - 2, bw + 2, 2.5, '#E6E1DA'); P(ctx, bx - 1, top - 2, bw + 2, 0.5, '#FFFFFF'); P(ctx, bx - 1, top, bw + 2, 0.5, '#B8B0A6');
@@ -547,6 +560,17 @@ export function assignHomes(world, moradores, fundadosIniciais) {
   return stats;
 }
 
+function drawUrban(ctx,world){
+  for(const e of world.equipamentos||[]){const x=e.x*TS,y=e.y*TS;P(ctx,x,y,8,8,'#C8C4B2');P(ctx,x+.5,y+.5,7,7,'#E3DFD1');
+    if(e.tipo==='praca'||e.tipo==='jardim'){P(ctx,x+1,y+1,6,4,'#548955');P(ctx,x+2,y+1,4,3,'#76B475');P(ctx,x+3,y+2,2,2,'#E9CF82');P(ctx,x+1,y+6,6,1,'#8E6245');}
+    else if(e.tipo==='bike'){P(ctx,x+1,y+1,6,5,'#316D79');for(let k=1;k<7;k+=2)P(ctx,x+k,y+2,.5,3,'#D7E5E7');}
+    else if(e.tipo==='feira'){P(ctx,x+1,y+3,6,4,'#95704E');P(ctx,x+.5,y+1,7,2,'#B54F40');for(let k=1;k<7;k+=2)P(ctx,x+k,y+1,1,2,'#FFF1CD');}
+    else{P(ctx,x+1,y+2,6,4,'#45687E');P(ctx,x+1,y+1,6,1,'#8ECAE6');P(ctx,x+2,y+3,4,2,'#9FC8D0');P(ctx,x+2,y+6,4,1,'#74543A');}
+  }
+  for(let y=1;y<MAP_H-1;y++)for(let x=1;x<MAP_W-1;x++){const i=y*MAP_W+x;if(world.vias?.[i]!==2)continue;const px=x*TS,py=y*TS;
+    if(world.get(x,y+1)===T.GRASS&&world.lotMap[i+MAP_W]===-1&&x%4===1){P(ctx,px+1,py+6,6,.5,'#F3EEE0');P(ctx,px+1,py+4,.5,2,'#F3EEE0');P(ctx,px+6,py+4,.5,2,'#F3EEE0');}
+  }
+}
 export function paintStatic(world, stats, pop, fundadores = [], opts = { fences: true }) {
   const R = opts.hd || 1; // 2 = alta resolução (detalhes de meio pixel)
   const cv = document.createElement('canvas');
@@ -578,6 +602,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   }
   const info = { windows: [], fundadores };
   drawBeach(ctx, world, pop);
+  drawUrban(ctx,world);
   const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows, lot.b);
   drawLandmarks(ctx, info);

@@ -16,7 +16,7 @@ const AGUA = new Set([T.DEEP, T.WATER, T.LAGOON, T.RIVER, T.ROCK]);
 export function terreno(modo, v) {
   if (AGUA.has(v)) return 0;
   if (v === T.SHALLOW) return modo === 'pe' ? 0.55 : modo === 'cavalo' ? 0.6 : 0;
-  if (modo === 'carro') return v === T.ROAD ? 1 : v === T.STREET || v === T.ORLA || v === T.PLAZA ? 0.75 : v === T.GRASS ? 0.35 : 0;
+  if (modo === 'carro') return v === T.ROAD ? 1 : v === T.STREET ? 0.75 : v === T.GRASS ? 0.22 : v === T.PLAZA ? 0.18 : v === T.ORLA ? 0.22 : 0;
   if (modo === 'bike') return v === T.ROAD || v === T.STREET || v === T.ORLA || v === T.PLAZA ? 1 : v === T.SAND || v === T.BLACK ? 0.45 : v === T.FOREST ? 0.35 : 0.7;
   if (modo === 'cavalo') return v === T.SAND || v === T.BLACK ? 1.05 : v === T.FOREST ? 0.7 : 1;
   return v === T.FOREST ? 0.7 : 1;

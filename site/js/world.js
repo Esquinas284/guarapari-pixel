@@ -118,52 +118,53 @@ export function buildWorld() {
       for (let x = L.x; x < L.x + L.w; x++)
         if (get(x, y) === T.GRASS || get(x, y) === T.RESTINGA) set(x, y, T.PLAZA);
 
-  // 10. Lotes: quarteirões 4x4 com 4 lotes 2x2 + rua de 1 tile (período 5)
-  const lots = [];
-  const lotMap = new Int32Array(MAP_W * MAP_H).fill(-1);
-  const owner = new Uint8Array(MAP_W * MAP_H); // índice do bairro + 1 (ruas e lotes)
-  const streetBlock = new Int32Array(MAP_W * MAP_H).fill(-1); // quarteirão dono de cada rua
-  let blockId = 0;
-  const bairroLots = {};
-  for (const [bi, b] of BAIRROS.entries()) {
-    const list = [];
-    let x1 = b.x1;
-    if (x1 == null) { x1 = 0; for (let y = b.y0; y <= b.y1; y++) x1 = Math.max(x1, coast[y] - 2); }
-    for (let by = b.y0; by + 3 <= b.y1; by += 5) {
-      for (let bx = b.x0; bx + 3 <= x1; bx += 5) {
-        const blk = blockId++;
-        for (let k = 0; k < 5; k++) {
-          if (get(bx + 4, by + k) === T.GRASS) { set(bx + 4, by + k, T.STREET); owner[(by + k) * MAP_W + bx + 4] = bi + 1; streetBlock[(by + k) * MAP_W + bx + 4] = blk; }
-          if (get(bx + k, by + 4) === T.GRASS) { set(bx + k, by + 4, T.STREET); owner[(by + 4) * MAP_W + bx + k] = bi + 1; streetBlock[(by + 4) * MAP_W + bx + k] = blk; }
-        }
-        for (const [dx, dy] of [[0, 0], [2, 0], [0, 2], [2, 2]]) {
-          const lx = bx + dx, ly = by + dy;
-          let ok = true;
-          for (let yy = ly; yy < ly + 2 && ok; yy++)
-            for (let xx = lx; xx < lx + 2; xx++)
-              if (get(xx, yy) !== T.GRASS || lotMap[yy * MAP_W + xx] !== -1 || xx >= coast[yy] - 1) { ok = false; break; }
-          if (!ok) continue;
-          const lot = { id: lots.length, x: lx, y: ly, b: b.id, block: blk };
-          lots.push(lot); list.push(lot);
-          for (let yy = ly; yy < ly + 2; yy++) for (let xx = lx; xx < lx + 2; xx++) { lotMap[yy * MAP_W + xx] = lot.id; owner[yy * MAP_W + xx] = bi + 1; }
-        }
+  // Malha 7.0: bairros com quadras de 4x4, ruas de 2 tiles, acessos à rodovia.
+  // Os moradores conservam seu bairro; os lotes são redistribuídos deterministicamente.
+  const lots=[],lotMap=new Int32Array(MAP_W*MAP_H).fill(-1),owner=new Uint8Array(MAP_W*MAP_H),streetBlock=new Int32Array(MAP_W*MAP_H).fill(-1),bairroLots={},vias=new Uint8Array(MAP_W*MAP_H),eixo=new Uint8Array(MAP_W*MAP_H),equipamentos=[];
+  let blockId=0;
+  const reserved=(x,y)=>LANDMARKS.some(l=>x>=l.x-1&&x<l.x+l.w+1&&y>=l.y-1&&y<l.y+l.h+1)||(x>=33&&x<=58&&y>=41&&y<=47)||(x>=53&&y>=82&&y<=95);
+  const land=(x,y)=>inb(x,y)&&x<coast[y]-1&&!reserved(x,y)&&[T.GRASS,T.STREET,T.ROAD].includes(get(x,y));
+  const road=(x,y,k,dir)=>{if(!land(x,y))return false;const i=y*MAP_W+x;if(get(x,y)===T.ROAD)return true;set(x,y,T.STREET);vias[i]=vias[i]===2||k===2?2:3;eixo[i]=dir;return true;};
+  for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++){const t=get(x,y);vias[y*MAP_W+x]=t===T.ROAD?1:t===T.ORLA?4:0;}
+  for(let y=1;y<MAP_H;y++){const rx=rodoviaX(y),prev=rodoviaX(y-1);if(rx!==prev){const x=Math.min(rx,prev);if(land(x,y)){set(x,y,T.ROAD);vias[y*MAP_W+x]=1;}}}
+  for(const [bi,b] of BAIRROS.entries()){
+    const list=[],east=b.lado==='leste',x0=b.x0,x1=b.x1??Math.max(...Array.from({length:b.y1-b.y0+1},(_,i)=>coast[b.y0+i]-2));
+    const step=6, top=b.y0;
+    // Avenidas transversais começam na rodovia e cruzam os bairros; ruas locais formam a grade.
+    for(let y=top;y<=b.y1;y++){
+      const horizontal=(y-top)%step<2;
+      for(let x=east?rodoviaX(y)+2:x0-1;x<=(east?coast[y]-2:rodoviaX(y)-1);x++){
+        const vertical=x>=x0&&x<=x1&&(x-x0)%step>=4;
+        if(horizontal||vertical)road(x,y,horizontal&&(Math.floor((y-top)/step)%2===0)?2:3,horizontal?1:2);
+      }
+      // Corredor coletor paralelo à rodovia quando existe espaço livre.
+      const edge=east?rodoviaX(y)+2:rodoviaX(y)-1;road(edge,y,3,2);
+    }
+    for(let by=top+2;by+1<=b.y1;by+=step)for(let bx=x0;bx+1<=x1;bx+=step){
+      const blk=blockId++;
+      for(const [dx,dy] of [[0,0],[2,0],[0,2],[2,2]]){
+        const lx=bx+dx,ly=by+dy;if(lx+1>x1||ly+1>b.y1)continue;let ok=true;
+        for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++)if(!land(xx,yy)||get(xx,yy)!==T.GRASS||lotMap[yy*MAP_W+xx]!==-1)ok=false;
+        if(!ok)continue;const lot={id:lots.length,x:lx,y:ly,b:b.id,block:blk};lots.push(lot);list.push(lot);
+        for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++){lotMap[yy*MAP_W+xx]=lot.id;owner[yy*MAP_W+xx]=bi+1;}
       }
     }
-    // Ordem de ocupação: litoral = mais perto do mar primeiro; interior = do centro pra fora
-    const cxm = (b.x0 + x1) / 2, cym = (b.y0 + b.y1) / 2;
-    list.sort((a, c) => b.lado === 'leste'
-      ? ((coast[a.y] - a.x) - (coast[c.y] - c.x)) || (a.y - c.y)
-      : (Math.hypot(a.x - cxm, a.y - cym) - Math.hypot(c.x - cxm, c.y - cym)) || (a.id - c.id));
-    bairroLots[b.id] = list;
-    // centro do rótulo
-    if (list.length) {
-      let sx = 0, sy = 0;
-      for (const l of list) { sx += l.x + 1; sy += l.y + 1; }
-      b.lx = sx / list.length; b.ly = sy / list.length;
-      b.bx0 = Math.min(...list.map(l => l.x)); b.bx1 = Math.max(...list.map(l => l.x + 2));
-      b.by0 = Math.min(...list.map(l => l.y)); b.by1 = Math.max(...list.map(l => l.y + 2));
-    } else { b.lx = cxm; b.ly = cym; }
+    // Pavimento público e mobiliário em áreas livres, fora dos terrenos residenciais.
+    const mid=Math.floor((b.y0+b.y1)/2),options=[];
+    for(let y=b.y0;y<=b.y1;y++)for(let x=x0;x<=x1;x++){
+      if(!land(x,y)||get(x,y)!==T.GRASS||lotMap[y*MAP_W+x]!==-1)continue;
+      if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>[T.STREET,T.ROAD].includes(get(x+dx,y+dy))))options.push({x,y,rank:Math.abs(y-mid)+hash2(x,y,412)});
+    }
+    options.sort((a,c)=>a.rank-c.rank);
+    if(options.length){const {x,y}=options[0];set(x,y,T.PLAZA);const tipo=({'centro':'praca','santa-monica':'praca','praia-do-morro':'bike','meaipe':'feira','enseada-azul':'jardim'})[b.id]||'onibus';const nome=({'centro':'Praça do Centro','santa-monica':'Praça de Santa Mônica','praia-do-morro':'Bicicletário da orla','meaipe':'Feira de Meaípe','enseada-azul':'Jardim da Enseada'})[b.id]||'Ponto de ônibus · '+b.nome;equipamentos.push({x,y,tipo,nome,bairro:b.id});}
+    const cxm=(x0+x1)/2,cym=(b.y0+b.y1)/2;
+    list.sort((a,c)=>east?((coast[a.y]-a.x)-(coast[c.y]-c.x))||(a.y-c.y):(Math.hypot(a.x-cxm,a.y-cym)-Math.hypot(c.x-cxm,c.y-cym))||(a.id-c.id));
+    bairroLots[b.id]=list;
+    if(list.length){b.lx=list.reduce((n,l)=>n+l.x+1,0)/list.length;b.ly=list.reduce((n,l)=>n+l.y+1,0)/list.length;b.bx0=Math.min(...list.map(l=>l.x));b.bx1=Math.max(...list.map(l=>l.x+2));b.by0=Math.min(...list.map(l=>l.y));b.by1=Math.max(...list.map(l=>l.y+2));}
+    else{b.lx=cxm;b.ly=cym;}
   }
+  // Cada rua tem um bloco válido para os veículos estacionados já existentes.
+  for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++)if(get(x,y)===T.STREET)streetBlock[y*MAP_W+x]=0;
 
   // Coqueiros: na primeira faixa de areia, espaçados de forma determinística
   const palms = [];
@@ -173,5 +174,5 @@ export function buildWorld() {
     if (y % 3 === 0 && hash2(y, 1, 77) < 0.7) palms.push({ x: coast[y], y, s: hash2(y, 2, 78) });
   }
 
-  return { g, get, coast, sandW, lots, lotMap, owner, streetBlock, bairroLots, palms };
+  return { g, get, coast, sandW, lots, lotMap, owner, streetBlock, bairroLots, palms, vias, eixo, equipamentos };
 }

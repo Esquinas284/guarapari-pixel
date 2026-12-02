@@ -238,9 +238,11 @@ export class Jogo {
     if (this.ilha) return this.updateIlha(dt, t);
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
     const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift'));
-    const fac = terreno(p.modo, this.tile(p.x, p.y)) || 0.3;
-    const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida?.i&& !this.corrida ? .72 : p.modo==='carro'&&!p.veic?.proprio ? .67 : p.veic?.proprio==='esportivo'?1.18:1;
-    const max = (correndo ? M.run : M.max) * fac * transport;
+    const via=this.w.vias?.[Math.floor(p.y/TS)*MAP_W+Math.floor(p.x/TS)];
+    const fac = (p.modo==='carro'&&via===2?1:p.modo==='bike'&&via===4?1.12:terreno(p.modo,this.tile(p.x,p.y))) || 0.3;
+    const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : p.modo==='carro'&&!p.veic?.proprio ? .67 : p.veic?.proprio==='esportivo'?1.18:1;
+    const routeSpeed=this.alvo&&!this.corrida&&p.modo!=='pe'?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/18)):1;
+    const max = (correndo ? M.run : M.max) * fac * transport * routeSpeed;
     const b = 1 - Math.exp(-M.k * dt * (len ? 1 : p.modo === 'carro' ? 0.9 : 1.6)); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
@@ -252,8 +254,9 @@ export class Jogo {
     // quina: se bater de raspão, escorrega pro lado livre em vez de travar (a pé e de bike)
     const quina = (ok, eixo) => { if (veic) return false; for (const o of [2, -2, 4, -4]) { const qx = eixo === 'x' ? nx : p.x + o, qy = eixo === 'x' ? p.y + o : ny;
       if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
-    if (this.livre(nx, p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
-    if (this.livre(p.x, ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
+    const segmento=(x0,y0,x1,y1)=>{const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/2));for(let k=1;k<=n;k++)if(!this.livre(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n))return false;return true;};
+    if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
+    if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -649,12 +652,12 @@ export class Jogo {
   rotaAte(wx, wy) {
     if (!this.on || this.dentro || this.ilha || !Number.isFinite(wx) || !Number.isFinite(wy)) return false;
     this.rota = []; this.alvo = null;
-    if (this.p.modo !== 'pe') { this.alvo = { x: wx, y: wy }; return true; }
+    const mode=this.p.modo||'pe';
     const W = MAP_W, H = MAP_H, N = W * H, S = TS;
     const tx = Math.max(0, Math.min(W - 1, Math.floor(wx / S))), ty = Math.max(0, Math.min(H - 1, Math.floor(wy / S)));
     const sx = Math.max(0, Math.min(W - 1, Math.floor(this.p.x / S))), sy = Math.max(0, Math.min(H - 1, Math.floor(this.p.y / S)));
     const idx = (x,y) => y * W + x, pt = k => ({x:(k % W + .5) * S,y:(Math.floor(k / W) + .5) * S});
-    const can = (a,b) => { const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2)); for(let k=1;k<=steps;k++) if(!this.livre(a.x+(b.x-a.x)*k/steps,a.y+(b.y-a.y)*k/steps,'pe')) return false; return true; };
+    const can = (a,b) => { const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2)); for(let k=1;k<=steps;k++) if(!this.livre(a.x+(b.x-a.x)*k/steps,a.y+(b.y-a.y)*k/steps,mode)) return false; return true; };
     const start = idx(sx,sy), target = idx(tx,ty), prev = new Int32Array(N).fill(-2), q = new Int32Array(N);
     let read=0, write=0, best=start, bd=Infinity;
     const pos = {x:this.p.x,y:this.p.y};
@@ -675,7 +678,7 @@ export class Jogo {
     const route=[];for(let k=best;k>=0;k=prev[k])route.push(pt(k));route.reverse();
     if(can(pt(best),{x:wx,y:wy}))route.push({x:wx,y:wy});
     const simple=[];let origin=pos;
-    for(let i=0;i<route.length;){let j=i;while(j+1<route.length&&j-i<8&&can(origin,route[j+1]))j++;simple.push(route[j]);origin=route[j];i=j+1;}
+    for(let i=0;i<route.length;){let j=i;while(j+1<route.length&&j-i<(mode==='pe'?8:3)&&can(origin,route[j+1]))j++;simple.push(route[j]);origin=route[j];i=j+1;}
     while(simple.length&&Math.hypot(simple[0].x-pos.x,simple[0].y-pos.y)<3)simple.shift();
     this.alvo=simple.shift()||null;this.rota=simple;return !!this.alvo || bd<S*S;
   }

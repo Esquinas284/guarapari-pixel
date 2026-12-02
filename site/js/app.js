@@ -1137,14 +1137,19 @@ function navigateTo(target,label='Destino') {
 }
 function openWorldMap() {
   if(!jogo?.p)return;
-  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota a pé. Branco = você; amarelo = objetivo.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
+  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota com seu transporte. Branco = você; amarelo = objetivo. Cinza escuro = avenida; vermelho = ciclovia/calçadão.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><p class="hint">● Verde-água: pontos urbanos</p><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
   const el=$('#cityMap'),x=el.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(staticCv,0,0,el.width,el.height);
   function point(p,color){if(!p)return; x.fillStyle=color;x.strokeStyle='#142332';x.lineWidth=2;x.beginPath();x.arc(p.x/WORLD_W*el.width,p.y/WORLD_H*el.height,4,0,Math.PI*2);x.fill();x.stroke();}
-  point(destinationNow(),'#FFD166');point(jogo.p,'#FFFFFF');
+  for(const e of world.equipamentos||[])point({x:(e.x+.5)*TS,y:(e.y+.5)*TS},'#64E9D3');point(destinationNow(),'#FFD166');point(jogo.p,'#FFFFFF');
   x.font='10px sans-serif';x.fillStyle='#fff';x.strokeStyle='#0B1730';x.lineWidth=2;
   for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const px=b.lx/MAP_W*el.width,py=b.ly/MAP_H*el.height;x.strokeText(b.nome,px,py);x.fillText(b.nome,px,py);}
   el.onclick=e=>{const r=el.getBoundingClientRect();navigateTo({x:(e.clientX-r.left)/r.width*WORLD_W,y:(e.clientY-r.top)/r.height*WORLD_H},'ponto do mapa');};
-  $('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+  $('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+}
+function openUrban(){
+ const list=world.equipamentos||[];
+ openSheet(`<h2>🏙️ Infraestrutura urbana</h2><p class="hint">Explore as novas praças, jardins e equipamentos. Pontos de ônibus são referências; use o menu de viagens para viajar.</p>${list.map((e,i)=>`<button class="activity" data-urban="${i}"><span>${({praca:'⛲',jardim:'🌳',bike:'🚲',feira:'🏪',onibus:'🚌'})[e.tipo]}</span><div><b>${esc(e.nome)}</b><small>Traçar rota</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="urbanMap">🗺️ Voltar ao mapa</button>`,'urban');
+ body.querySelectorAll('[data-urban]').forEach(b=>b.onclick=()=>{const e=list[+b.dataset.urban];navigateTo({x:(e.x+.5)*TS,y:(e.y+.5)*TS},e.nome);});$('#urbanMap').onclick=openWorldMap;
 }
 function openAdventure(){
   if(!jogo?.p)return;
