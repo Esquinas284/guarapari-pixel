@@ -1,1 +1,1 @@
-{"version":"multiplayer-1.1","source":"395421c","backend":"https://207-244-243-1.sslip.io","features":["persistent-accounts","cloud-save","live-players","global-ranking","static-api-proxy"]}
+{"version":"multiplayer-1.2","source":"00c32b3","backend":"https://207-244-243-1.sslip.io","features":["persistent-accounts","cloud-save","live-players","global-ranking","static-api-proxy","offline-recovery","session-renewal"]}

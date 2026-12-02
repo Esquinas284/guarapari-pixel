@@ -4,7 +4,7 @@ export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /
 const KEY='gp_online', REC='gp_online_recovery';
 let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
 const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Conta, recuperação e transferência de progresso';
-Object.assign(badge.style,{position:'fixed',left:'8px',top:'74px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
+Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
 let message='Conectando';
 function status(text){if(text)message=text;badge.textContent=`● ${online} online · ${message}`;}
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
@@ -20,8 +20,8 @@ function apply(b,preservePending=false){
 }
 export async function initialize(){
   try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
-    if(!token){b=await request('/api/session',{method:'POST',body:'{}'});token=b.token;localStorage.setItem(KEY,token);localStorage.setItem(REC,b.recovery);}
-    apply(b,true);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();
+    if(!token){const recovery=localStorage.getItem(REC);b=await request('/api/session',{method:'POST',body:JSON.stringify(recovery?{recovery}:{})});token=b.token;localStorage.setItem(KEY,token);if(b.recovery)localStorage.setItem(REC,b.recovery);}
+    apply(b,true);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
@@ -49,3 +49,5 @@ badge.onclick=()=>{
   q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra guaraparipixel.vercel.app e use Receber transferência.');}catch(e){info(e.message);}};
 };
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(!ready)location.reload();});window.addEventListener('pagehide',()=>save());
+
+setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});},15000);

@@ -893,19 +893,27 @@ function openEu() {
 }
 const CATS = [['xp', '⭐ Nível'], ['peixes', '🎣 Pescador'], ['fresco', '🏓 Frescobol'], ['album', '📒 Amigos']];
 async function openRanking(cat = 'xp') {
-  if (typeof cat !== 'string') cat = 'xp';
-  openSheet(`<h2>🏆 Ranking de Guarapari Pixel</h2>
-    <div class="avtabs">${CATS.map(([k, n]) => `<button class="tag ${k === cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
-    <div id="rkLista"><p class="hint">Carregando…</p></div>`, 'ranking');
+  if (!CATS.some(([k]) => k === cat)) cat = 'xp';
+  openSheet(`<h2>Ranking de Guarapari Pixel</h2>
+    <div class="avtabs">${CATS.map(([k,n]) => `<button class="tag ${k === cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
+    <div id="rkLista"><p class="hint">Carregando...</p></div>`, 'ranking');
   body.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => openRanking(b.dataset.cat));
-  await prog.enviar(true);
-  const r = await prog.ranking(cat);
-  const el = $('#rkLista'); if (!el) return;
-  if (!r) { el.innerHTML = `<p class="empty">O ranking online tá sendo ligado. Seu progresso já está guardado e entra assim que ele abrir!</p>`; return; }
-  const val = x => cat === 'xp' ? `Nv ${x.nivel} · ${x.xp.toLocaleString('pt-BR')} XP` : (x[cat] || 0).toLocaleString('pt-BR');
-  el.innerHTML = `${r.top.map((x, i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i + 1}</span><span class="nm">${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
-    ${r.voce && r.voce.pos > r.top.length ? `<div class="rank eu"><span class="pos">${r.voce.pos}</span><span class="nm">${esc(r.voce.nome)} (você)</span><span class="ct">${val(r.voce)}</span></div>` : ''}
-    <p class="hint">${r.total.toLocaleString('pt-BR')} jogadores</p>`;
+  const el = $('#rkLista');
+  async function refresh() {
+    if ($('#rkLista') !== el || sheet.classList.contains('hidden')) return;
+    await prog.enviar();
+    const r = await prog.ranking(cat);
+    if ($('#rkLista') !== el || sheet.classList.contains('hidden')) return;
+    if (!r) { el.innerHTML = '<p class="empty">Ranking temporariamente indispon\u00edvel. Confira o indicador de salvamento e tente novamente.</p>'; }
+    else {
+      const val = x => cat === 'xp' ? `Nv ${x.nivel} \u00b7 ${x.xp.toLocaleString('pt-BR')} XP` : (x[cat] || 0).toLocaleString('pt-BR');
+      el.innerHTML = `${r.top.map((x,i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i+1}</span><span class="nm">${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
+        ${r.voce && r.voce.pos > r.top.length ? `<div class="rank eu"><span class="pos">${r.voce.pos}</span><span class="nm">${esc(r.voce.nome)} (voc\u00ea)</span><span class="ct">${val(r.voce)}</span></div>` : ''}
+        <p class="hint">${r.total.toLocaleString('pt-BR')} jogadores \u00b7 atualizado ${new Date().toLocaleTimeString('pt-BR')}</p>`;
+    }
+    setTimeout(refresh,15000);
+  }
+  await refresh();
 }
 const nomeTipo = k => ITENS[k]?.n || { peixe: 'peixe (qualquer)', artefato: 'artefato (qualquer)', prato: 'prato pronto (qualquer)' }[k] || k;
 const emojiTipo = k => ITENS[k]?.e || { peixe: '🐟', artefato: '🏺', prato: '🍲' }[k] || '📦';

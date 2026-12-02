@@ -64,3 +64,5 @@ Publicado na main, preservando commits concorrentes do bot:
 O conector Vercel da sessão não possui acesso à equipe esquinasbarstms-projects (403), e a CLI não possui credenciais. Não foi contornada autenticação: a publicação foi feita pelo fluxo Git existente. Para administração direta futura, autenticar normalmente na equipe proprietária.
 
 Não reiniciar a API enquanto houver jogadores por motivo de teste. Após a validação foram observados jogadores reais; quaisquer novas alterações de backend exigem janela/aviso e backup prévio.
+
+Refinamento frontend multiplayer-1.2: sessão expirada recupera automaticamente a mesma conta pelo código privado salvo; contador atualizado também para espectadores; indicador reposicionado para não cobrir o perfil no celular; ranking atualiza a cada 15 segundos enquanto aberto. Teste móvel repetido com clique normal em perfil e ranking, sessão inválida simulada, modo offline, restauração e recuperação entre dispositivos: passou, zero pageerrors. Backend permaneceu ativo, sem reiniciar jogadores.
