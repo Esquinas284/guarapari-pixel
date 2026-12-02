@@ -323,6 +323,12 @@ export class Jogo {
     if (!this.dentro && this.npcs) { const n = this.npcs.find(n => dist(n, p) < 12); if (n) return { tipo: 'pisteiro', n, label: `💬 Falar com ${n.n}` }; }
     if (!this.dentro && p.modo === 'pe') { const at = this.quests.buracosAtivos(); const b = this.buracos?.find(b => at.has(b.id) && dist(b, p) < 9); if (b) return { tipo: 'buraco', b, label: '⛏️ Cavar no X' }; }
     if (!this.dentro && p.modo === 'pe' && dist(this.agencia, p) < 13) return { tipo: 'agencia', label: '💼 Agência do Trabalhador' };
+    // Turnos solicitados por uma missão têm prioridade sobre as ações comuns da área.
+    if (!this.dentro && p.modo === 'pe') {
+      const id=this.quests.d.rastreada, passo=id&&this.quests.passoAtual(id);
+      const job=passo?.ev?.startsWith('turno:')&&passo.ev.split(':')[1];
+      if(job&&TRABALHOS[job]) {const loc=this.localTrabalho(job);if(loc&&dist(loc,p)<18)return {tipo:'turno',como:job===this.carreira.atual?null:job,label:TRABALHOS[job].emoji+' Trabalhar de '+TRABALHOS[job].nome+' (missão)'};}
+    }
     if (!this.dentro && p.modo === 'pe' && this.carreira.atual) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); return { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
     if (!this.dentro && p.modo === 'pe') for (const id of this.quests.turnosPedidos()) { if (id === this.carreira.atual) continue; const lt = this.localTrabalho(id); if (lt && dist(lt, p) < 16) return { tipo: 'turno', como: id, label: `${TRABALHOS[id].emoji} Fazer o turno de ${TRABALHOS[id].nome} (quest)` }; }
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
@@ -489,8 +495,21 @@ export class Jogo {
   }
 
   // ---------- dentro de casa ----------
+  homeTheme() { return ls.get('gp_casa_tema','original'); }
+  applyHomeTheme(room) {
+    const themes={praia:['#BFE3E0',['#E8D9B5','#D8C9A5'],'#2E86C1'],moderna:['#E3E0F5',['#9FB7C9','#8FA7B9'],'#3B3A40'],tropical:['#D7EBC6',['#B5C99A','#A5B98A'],'#27AE60'],elegante:['#FFF1B8',['#C8955C','#B8854C'],'#8E6CCF']};
+    const t=themes[this.homeTheme()];if(t){room.parede=t[0];room.piso=t[1];for(const f of room.moveis)if(['tapete','sofa','cama'].includes(f.tipo))f.cor=t[2];}
+    return room;
+  }
+  setHomeTheme(id) {
+    if(!['original','praia','moderna','tropical','elegante'].includes(id)||!this.morador)return false;
+    ls.set('gp_casa_tema',id);
+    if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));
+    return true;
+  }
   entrarCasa(lot, dono) {
     const room = gerarInterior(dono), st = this.gente.cur.get(dono);
+    if(this.morador?.u===dono.u)this.applyHomeTheme(room);
     const emCasa = st && (st.k === 'casa' || st.hidden);
     const minha = this.morador && dono.u === this.morador.u;
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
@@ -866,7 +885,7 @@ export class Jogo {
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    if (this.alvoFixo && dist(this.alvoFixo, this.p) < 16) { this.alvoFixo = null; }
+    if (this.alvoFixo && dist(this.alvoFixo, this.p) < 8) { this.alvoFixo = null; }
     const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
