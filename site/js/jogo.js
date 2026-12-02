@@ -190,7 +190,7 @@ export class Jogo {
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
-    this.trilha = []; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
+    this.trilha = []; this.rota = []; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
   stop() { if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); this.on = false; this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
@@ -217,8 +217,13 @@ export class Jogo {
     if (k.has('ArrowUp') || k.has('w')) dy -= 1; if (k.has('ArrowDown') || k.has('s')) dy += 1;
     if (this.joy.x || this.joy.y) { dx = this.joy.x; dy = this.joy.y; }
     const pos = this.dentro ? this.dentro.p : this.ilha ? this.ilha.p : this.p;
-    if (dx || dy) this.alvo = null;
-    else if (this.alvo) { const ax = this.alvo.x - pos.x, ay = this.alvo.y - pos.y, d = Math.hypot(ax, ay); if (d < 2) this.alvo = null; else { dx = ax / d; dy = ay / d; } }
+    if (dx || dy) { this.alvo = null; this.rota = []; }
+    else if (this.alvo) {
+      if (Math.hypot(this.alvo.x - pos.x, this.alvo.y - pos.y) < 3) {
+        this.alvo = this.rota?.shift() || null;
+      }
+      if (this.alvo) { const ax = this.alvo.x - pos.x, ay = this.alvo.y - pos.y, d = Math.hypot(ax, ay); if (d > 0.01) { dx = ax / d; dy = ay / d; } }
+    } else this.rota = [];
     const len = Math.hypot(dx, dy); if (len > 1) { dx /= len; dy /= len; }
     return { dx, dy, len: Math.min(1, len) };
   }
@@ -593,7 +598,41 @@ export class Jogo {
     return { m, linhas, novo, total: this.album.size, coracoes: cor, bicoNovo, quest };
   }
 
-  tap(wx, wy) { if (this.on && !this.dentro && !this.ilha) this.alvo = { x: wx, y: wy }; }
+  // Navegação em grade: escolhe um ponto alcançável e não atravessa casas.
+  rotaAte(wx, wy) {
+    if (!this.on || this.dentro || this.ilha || !Number.isFinite(wx) || !Number.isFinite(wy)) return false;
+    this.rota = []; this.alvo = null;
+    if (this.p.modo !== 'pe') { this.alvo = { x: wx, y: wy }; return true; }
+    const W = MAP_W, H = MAP_H, N = W * H, S = TS;
+    const tx = Math.max(0, Math.min(W - 1, Math.floor(wx / S))), ty = Math.max(0, Math.min(H - 1, Math.floor(wy / S)));
+    const sx = Math.max(0, Math.min(W - 1, Math.floor(this.p.x / S))), sy = Math.max(0, Math.min(H - 1, Math.floor(this.p.y / S)));
+    const idx = (x,y) => y * W + x, pt = k => ({x:(k % W + .5) * S,y:(Math.floor(k / W) + .5) * S});
+    const can = (a,b) => { for(let k=1;k<=4;k++) if(!this.livre(a.x+(b.x-a.x)*k/4,a.y+(b.y-a.y)*k/4,'pe')) return false; return true; };
+    const start = idx(sx,sy), target = idx(tx,ty), prev = new Int32Array(N).fill(-2), q = new Int32Array(N);
+    let read=0, write=0, best=start, bd=Infinity;
+    const pos = {x:this.p.x,y:this.p.y};
+    for(let y=Math.max(0,sy-1);y<=Math.min(H-1,sy+1);y++) for(let x=Math.max(0,sx-1);x<=Math.min(W-1,sx+1);x++) {
+      const k=idx(x,y), p=pt(k); if(can(pos,p)) {prev[k]=-1;q[write++]=k;}
+    }
+    if(!write) { if(can(pos,{x:wx,y:wy})) {this.alvo={x:wx,y:wy};return true;} return false; }
+    while(read<write) {
+      const k=q[read++], p=pt(k), x=k%W, y=Math.floor(k/W), d=(p.x-wx)**2+(p.y-wy)**2;
+      if(d<bd){bd=d;best=k;}
+      if(k===target)break;
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=W||ny>=H)continue;
+        const n=idx(nx,ny);if(prev[n]!==-2||!can(p,pt(n)))continue;
+        prev[n]=k;q[write++]=n;
+      }
+    }
+    const route=[];for(let k=best;k>=0;k=prev[k])route.push(pt(k));route.reverse();
+    if(can(pt(best),{x:wx,y:wy}))route.push({x:wx,y:wy});
+    const simple=[];let origin=pos;
+    for(let i=0;i<route.length;){let j=i;while(j+1<route.length&&j-i<8&&can(origin,route[j+1]))j++;simple.push(route[j]);origin=route[j];i=j+1;}
+    while(simple.length&&Math.hypot(simple[0].x-pos.x,simple[0].y-pos.y)<3)simple.shift();
+    this.alvo=simple.shift()||null;this.rota=simple;return !!this.alvo || bd<S*S;
+  }
+  tap(wx, wy) { if (this.on && !this.dentro && !this.ilha) return this.rotaAte(wx, wy); }
 
   recordePeixe(pe) {
     const r = this.recordes.peixe ||= {}, antes = r[pe.id] || 0;
@@ -828,7 +867,7 @@ export class Jogo {
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
     if (this.alvoFixo && dist(this.alvoFixo, this.p) < 16) { this.alvoFixo = null; }
-    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.alvoBico() || (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao());
+    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
       if (d > 14) {
@@ -837,7 +876,7 @@ export class Jogo {
         ctx.fillStyle = '#0B1730'; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
         ctx.fillStyle = al.missao ? '#8ECAE6' : '#FFD166'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       } else {
-        const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(al.missao ? '🎯' : '📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
+        const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(al.quest?.passos?.[this.quests.d.ativas[al.quest.id]?.passo]?.ev?.startsWith('turno:') ? '💼' : al.missao ? '🎯' : '📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
         if (!this.perto() && (this.t || 0) - (this._avisoChegou || 0) > 6) { this._avisoChegou = this.t || 0; const passo = al.quest && this.quests.passoAtual(al.quest.id); this.ui.toast(passo ? `📜 Você chegou! Agora: ${passo.txt}` : '🎯 Você chegou!'); }
       }
     }
