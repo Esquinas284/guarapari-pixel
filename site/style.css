@@ -249,3 +249,9 @@ body.dentro #gViajar, body.dentro #gCorrer { visibility: hidden; }
 .pedido.ok { opacity: .6; }
 .fig .cor { font-size: 9px !important; }
 #dlgGift { background: #fff; border: 3px solid #000; width: 40px; height: 40px; font-size: 18px; flex: none; align-self: flex-end; }
+#viagem { position: fixed; inset: 0; z-index: 28; background: linear-gradient(#8ECAE6, #1A8FA0 60%, #0B4F6C); display: grid; place-items: center; animation: up .3s ease-out; }
+#viagem[hidden] { display: none; }
+#viagem b { font: 12px/1.8 var(--px); color: #fff; text-shadow: 2px 2px 0 #0B2545; padding: 0 20px; text-align: center; animation: bob 1s ease-in-out infinite; }
+body.na-ilha #gViajar { visibility: hidden; }
+#ganhos { top: calc(var(--top) + 170px); }
+@media (min-width: 760px) { #ganhos { top: calc(var(--top) + 110px); } }

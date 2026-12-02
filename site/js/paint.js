@@ -120,6 +120,16 @@ function detalheTile(ctx, t, x, y, world, tipo) {
   }
 }
 
+// trilha de terra da Praia do Morro até o mirante, com degraus de madeira
+function trilhaMorro(ctx) {
+  const pts = [[64, 96.5], [62.5, 95], [61, 93.5], [62, 92], [63.5, 90.5], [62.5, 89], [62, 87.8]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], n = 14;
+    for (let k = 0; k <= n; k++) { const x = (x0 + (x1 - x0) * k / n) * TS, y = (y0 + (y1 - y0) * k / n) * TS; P(ctx, x - 2.5, y - 1.5, 5, 3, '#B08A5A'); P(ctx, x - 2, y - 1, 4, 2, '#C9A271'); }
+    const x = (x0 + x1) / 2 * TS, y = (y0 + y1) / 2 * TS; P(ctx, x - 2.5, y, 5, 0.5, '#6B4423');
+  }
+}
+
 // água com profundidade: do raso (claro) pro fundo (escuro), por linha
 function profundidade(ctx, world) {
   for (let y = 0; y < MAP_H; y++) {
@@ -504,6 +514,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
     if (ctx.hd) detalheTile(ctx, t, x, y, world, tipo);
   }
   if (ctx.hd) profundidade(ctx, world);
+  if (ctx.hd) trilhaMorro(ctx);
   const tree = ctx.hd ? arvoreHD : treeLo;
   // árvores no verde livre e nos lotes vazios
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {

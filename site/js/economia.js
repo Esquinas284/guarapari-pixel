@@ -14,6 +14,7 @@ const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
 // ---------- catálogo ----------
 export const ITENS = {
   peroa: { n: 'Peroá', e: '🐟', v: 25, t: 'peixe' }, pescada: { n: 'Pescada', e: '🐟', v: 35, t: 'peixe' }, robalo: { n: 'Robalo', e: '🐟', v: 70, t: 'peixe' },
+  cherne: { n: 'Cherne (só nas ilhas)', e: '🐠', v: 260, t: 'peixe' },
   badejo: { n: 'Badejo', e: '🐠', v: 130, t: 'peixe' }, garoupa: { n: 'Garoupa', e: '🐠', v: 200, t: 'peixe' }, marlim: { n: 'Marlim azul', e: '🗡️', v: 900, t: 'peixe' },
   coco: { n: 'Coco verde', e: '🥥', v: 15, t: 'fruta' },
   s_milho: { n: 'Semente de milho', e: '🌱', v: 4, c: 10, t: 'semente', planta: 'milho' }, s_mandioca: { n: 'Muda de mandioca', e: '🌱', v: 8, c: 25, t: 'semente', planta: 'mandioca' },

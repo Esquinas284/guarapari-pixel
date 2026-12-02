@@ -10,6 +10,7 @@ import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, PEIXES } from './minigames.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
+import { ILHAS, BICHOS } from './ilhas.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -149,6 +150,7 @@ function buildingTop(lot) {
 function onTap(sx, sy) {
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
   if (jogando() && jogo.dentro) return jogo.tapDentro(sx * DPR, sy * DPR);
+  if (jogando() && jogo.ilha) return jogo.tapIlha(sx * DPR, sy * DPR);
   if (jogando()) { // no jogo: toque = andar até lá; tocar em alguém perto = conversar
     const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
     if (who && Math.hypot(gente.cur.get(who).x - jogo.p.x, gente.cur.get(who).y - jogo.p.y) < 40) return falarCom(who);
@@ -250,9 +252,10 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { jogo.update(t - (lastT ?? t), t); if (!jogo.dentro) seguirJogador(); }
+  if (jogando()) { jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); }
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
+  if (jogo?.ilha) { jogo.renderIlha(ctx, cv.width, cv.height, t, DPR, W < 760 ? 5 : 6); return; }
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -660,10 +663,29 @@ const jogoUI = {
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
-  async minigame(tipo) {
+  barco() {
+    openSheet(`<h2>⛵ Barco para as ilhas</h2><p class="hint">Ida e volta: 20 🪙. Você tem ${prog.moedas.toLocaleString('pt-BR')} 🪙.</p>
+      ${Object.entries(ILHAS).map(([id, d]) => `<button class="row" data-ilha="${id}"><span style="font-size:28px">${id === 'escalvada' ? '🗼' : '🏝️'}</span><span><b>${esc(d.nome)}</b><br><small>${esc(d.desc)}</small></span></button>`).join('')}`, 'barco');
+    body.querySelectorAll('[data-ilha]').forEach(b => b.onclick = () => {
+      if (prog.moedas < 20) return toast('Faltam moedas pro barco (20 🪙). Venda algo no Mercado do Peixe!');
+      prog.moedas -= 20; prog.salvar(); jogoUI.hud(); closeSheet();
+      const v = $('#viagem'); v.querySelector('b').textContent = '⛵ Navegando para ' + ILHAS[b.dataset.ilha].nome + '…'; v.hidden = false; jogo.som('motor');
+      setTimeout(() => { jogo.irIlha(b.dataset.ilha); setTimeout(() => (v.hidden = true), 300); }, 1400);
+    });
+  },
+  entrouIlha(il) { document.body.classList.add('na-ilha'); toast(`🏝️ ${il.def.nome}! Explore: poças de maré, ${il.def.obj.map(o => ({ farol: 'farol', tesouro: 'um X na areia', naufragio: 'um naufrágio', mirante: 'um mirante' }[o.tipo])).join(', ')}.`); },
+  saiuIlha() { document.body.classList.remove('na-ilha'); toast('⛵ De volta ao Píer de Perocão.'); },
+  mirante() {
+    // voo panorâmico: a cidade inteira lá de cima, e volta
+    jogo.cinema = true; closeSheet();
+    const z0 = cam.z; flyTo(48 * TS, 120 * TS, zOf(lvlMin()), 1600);
+    toast('🔭 Lá de cima do Morro da Pescaria dá pra ver Guarapari Pixel inteira!');
+    setTimeout(() => { flyTo(jogo.p.x, jogo.p.y, z0, 1400); setTimeout(() => (jogo.cinema = false), 1500); }, 3600);
+  },
+  async minigame(tipo, op = {}) {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 };
     if (tipo === 'pescar') {
-      const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara') });
+      const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), ...op });
       if (pe) toast(`🐟 ${pe.nome} pro balde! Peixes pescados: ${Object.values(jogo.peixes).reduce((a, b) => a + b, 0) + 1}`);
       return pe;
     }
@@ -905,7 +927,10 @@ function openColecao() {
     <div class="fund">${PEIXES.map(p => `<span class="tag" style="${jogo.peixes[p.id] ? '' : 'opacity:.4'}">${jogo.peixes[p.id] ? '🐟' : '❔'} ${esc(p.nome)} ${jogo.peixes[p.id] ? '× ' + jogo.peixes[p.id] : ''}</span>`).join('')}</div>
     <h3>🏓 Recorde no frescobol</h3><p class="big">${jogo.frescoBest}<small> rebatidas</small></p>
     <h3>🐶 Pet</h3><p>${jogo.pet ? `${esc(jogo.pet.nome)}, seu vira-lata caramelo, vai com você pra todo lado.` : 'Ainda sem pet. Tem caramelo solto pela orla procurando dono!'}</p>
-    <h3>🐚 Conchas</h3><p class="big">${jogo.conchasPegas.size}<small>/${N_CONCHAS}</small></p>`, 'colecao');
+    <h3>🐚 Conchas</h3><p class="big">${jogo.conchasPegas.size}<small>/${N_CONCHAS}</small></p>
+    <h3>📖 Guia de Praias</h3><div class="fund">${[...LANDMARKS, ...AREAS_INFO].filter(l => l.praia).map(l => `<span class="tag" style="${jogo.praias.has(l.id) ? '' : 'opacity:.4'}">${jogo.praias.has(l.id) ? '✅' : '❔'} ${esc(l.nome.replace('Praia d', 'D').replace(/^D[aeo]s? /, ''))}</span>`).join('')}</div>
+    <h3>🔬 Bichos da maré (ilhas)</h3><div class="fund">${BICHOS.map(b => `<span class="tag" style="${jogo.bichos[b.id] ? '' : 'opacity:.4'}">${jogo.bichos[b.id] ? b.e + ' ' + esc(b.n) + ' ×' + jogo.bichos[b.id] : '❔ ???'}</span>`).join('')}</div>
+    <h3>💰 Tesouro de 1677</h3><p>${jogo.tesouro ? 'Achado! Você é lenda.' : 'Ainda escondido. Dizem que o mapa está enterrado em algum ponto brilhando do continente…'}</p>`, 'colecao');
 }
 // foto pros Stories: o que está na tela em volta do personagem + moldura da cidade
 async function tirarFoto() {

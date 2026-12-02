@@ -11,6 +11,7 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 | Personagem | `boneco.js`, `avatar.js` | Boneco 9×15 na mesma grade de pixel do mapa, com fantasias e uniformes, editor e código de visual público |
 | Jogo | `jogo.js`, `veiculos.js`, `casa.js`, `minigames.js` | Controle, física, veículos, pets, interiores, pescaria e frescobol, missões |
 | Vida na cidade | `economia.js` | Mochila e itens, Horta Comunitária (cresce no tempo real, regar dobra), Mercado do Peixe, Casa da Lavoura (sementes e ferramentas), Quadro de Pedidos com moradores reais, amizade com corações e presentes, escavação diária de artefatos, Museu do Radium, cozinha na Panela de Meaípe, cocos |
+| Geografia | `ilhas.js`, `config.js` | Ilhas visitadas de barco (Ilha Escalvada com farol e tesouro de 1677; Três Ilhas com bancos de areia e naufrágio), poças de maré com 6 bichos, peixe exclusivo (cherne); Píer de Perocão; trilha e Mirante do Morro da Pescaria; Guia de Praias (Três Praias, Castanheiras, Areia Preta, Bacutia, Peracanga, Guaibura) |
 | Progresso | `progresso.js` | XP, nível e título, moedas, prêmio diário, loja e envio pro ranking |
 | Servidor | `api/server.mjs` (VPS, 127.0.0.1:5190, pelo túnel Cloudflare) | Ranking com limites contra trapaça. É aqui que entram contas e benefícios |
 | Cartório | `bot/` (VPS) | Lê comentários do Instagram, cadastra moradores e visuais, e publica a cidade |

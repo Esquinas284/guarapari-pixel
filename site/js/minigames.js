@@ -8,6 +8,7 @@ const PEIXES = [
   { id: 'marlim', nome: 'MARLIM AZUL', cor: '#1F5FA8', peso: 4, zona: 0.11, raro: 'LENDÁRIO' },
 ];
 export { PEIXES };
+const CHERNE = { id: 'cherne', nome: 'Cherne', cor: '#8E3B46', peso: 14, zona: 0.17, raro: 'raro' };
 
 function overlay(titulo) {
   const el = document.createElement('div'); el.id = 'mg';
@@ -31,9 +32,10 @@ function entrada(ui, cb) {
 export function pescar(som = () => {}, op = {}) {
   return new Promise(resolve => {
     const ui = overlay('🎣 Pescaria');
-    const peso = p => p.peso * (op.vara && p.raro !== 'comum' ? 1.7 : 1);
-    let tot = 0; PEIXES.forEach(p => (tot += peso(p)));
-    let r = Math.random() * tot, peixe = PEIXES[0]; for (const p of PEIXES) { if ((r -= peso(p)) < 0) { peixe = p; break; } }
+    const pool = op.ilha ? [...PEIXES, CHERNE] : PEIXES;
+    const mult = (op.vara ? 1.7 : 1) * (op.pier ? 1.5 : 1) * (op.ilha ? 1.8 : 1), peso = p => p.peso * (p.raro !== 'comum' ? mult : 1);
+    let tot = 0; pool.forEach(p => (tot += peso(p)));
+    let r = Math.random() * tot, peixe = pool[0]; for (const p of pool) { if ((r -= peso(p)) < 0) { peixe = p; break; } }
     if (op.vara) peixe = { ...peixe, zona: Math.min(0.5, peixe.zona * 1.35) };
     let fase = 'espera', t0 = performance.now(), espera = 1200 + Math.random() * 2600, acertos = 0, erros = 0, zona0 = Math.random() * (1 - peixe.zona), raf;
     const fim = (ok) => { fase = 'fim'; setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? peixe : null); }, ok ? 2200 : 1500); };
