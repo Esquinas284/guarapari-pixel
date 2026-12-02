@@ -1042,6 +1042,13 @@ async function openVisual() {
   $('#avCopiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#avCod').textContent); toast('📋 Copiado! Cola num comentário da @' + SITE.instagram); } catch { prompt('Copie:', $('#avCod').textContent); } });
   $('#avOk').onclick = closeSheet;
 }
+function openOnline(){
+  const st=multiplayer.liveStatus();
+  openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>Jogadores na sua área</h3><div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button>${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
+  function refresh(){const live=multiplayer.liveStatus(),el=$('#onlinePlayers');if(!el)return;el.innerHTML=(live.players.length?live.players.map(p=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.nivel?'Nível '+p.nivel:'Online agora'}</small></div></div>`).join(''):'<p class="hint">Nenhum outro jogador visível nesta área agora. Os moradores do mapa que não estão jogando são personagens da cidade.</p>');}
+  refresh();$('#onlineRefresh').onclick=openOnline;$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
+}
+document.addEventListener('gp:online',()=>{if(city)openOnline();});
 function openEu() {
   const fx = prog.faixa();
   openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
@@ -1058,11 +1065,12 @@ function openEu() {
     <div class="fund">${jogo.quests.t.tem.map(t => `<button class="tag ${jogo.quests.titulo === t ? 'sel' : ''}" data-tit="${esc(t)}">${esc(t)}</button>`).join('') || '<span class="hint">Complete quests pra ganhar títulos (eles aparecem em cima do teu nome).</span>'}
       ${jogo.quests.t.tem.length ? `<button class="tag" data-tit="">sem título</button>` : ''}</div>
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
+    <button class="btn wide" id="eAccount">🔐 Conta e recuperação</button>
     ${multiplayer.meuArroba() ? `<button class="btn wide" id="ePin">${multiplayer.meuArroba().temPin ? '🔒 Trocar ou tirar meu PIN' : '🔓 Proteger meu @ com um PIN'}</button>` : ''}
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (venda no mercado), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
-  $('#eRank').onclick = () => openRanking();
+  $('#eRank').onclick = () => openRanking();$('#eAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};
   body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
     const tem = multiplayer.meuArroba()?.temPin;
@@ -1165,7 +1173,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;
 }
 function openGameMenu(){
-  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
@@ -1184,7 +1192,7 @@ function openEconomyGuide(){
 function openPatrimonio(){
   const p=jogo.patrimonio(),catalog=Object.entries(PATRIMONIO).map(([id,x])=>[id,x.emoji,x.nome,x.preco,x.nivel]);
   const owned=id=>id.startsWith('casa')?p.casa>=Number(id.slice(4)):p.veiculos.includes(id);
-  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b><small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
+  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. Veículos próprios são mais rápidos que os emprestados. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b><small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
   body.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=catalog.find(x=>x[0]===b.dataset.buy);if(!it||!confirm('Comprar '+it[2]+' por '+it[3]+' moedas do jogo?'))return;const err=jogo.comprarPatrimonio(it[0]);if(err)return toast(err);jogo.som('missao');toast('✅ '+it[2]+' adquirido!');openPatrimonio();});
   body.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{const err=jogo.usarVeiculo(b.dataset.drive);if(err)return toast(err);closeSheet();toast('🚗 Veículo pronto!');});
   $('#propertyHome').onclick=openMyHome;
@@ -1394,7 +1402,7 @@ async function boot() {
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = openAdventure; if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
-    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
+    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada'); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho

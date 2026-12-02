@@ -191,7 +191,7 @@ export class Jogo {
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
-    this.trilha = []; this.rota = []; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
+    this.trilha = []; this.rota = []; this.run=false; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
   stop() { if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); this.on = false; this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
@@ -237,9 +237,10 @@ export class Jogo {
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
-    const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift') || Math.hypot(this.joy.x, this.joy.y) > 0.95);
+    const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift'));
     const fac = terreno(p.modo, this.tile(p.x, p.y)) || 0.3;
-    const max = (correndo ? M.run : M.max) * fac * (p.veic?.proprio==='esportivo'?1.18:1);
+    const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida?.i&& !this.corrida ? .72 : p.modo==='carro'&&!p.veic?.proprio ? .67 : p.veic?.proprio==='esportivo'?1.18:1;
+    const max = (correndo ? M.run : M.max) * fac * transport;
     const b = 1 - Math.exp(-M.k * dt * (len ? 1 : p.modo === 'carro' ? 0.9 : 1.6)); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
@@ -267,8 +268,8 @@ export class Jogo {
     if (p.nadando && !this.banhou) { this.banhou = true; this.evento('banho'); this.ui.toast('🌊 Que água boa! Banho de mar tomado.'); }
     if (this.corrida) this.passoCorrida(t);
     if (p.modo === 'cavalo' && !this.cavalgou) { const h = this.pt.haras; if (p.x < h.x - 10 || p.x > h.x + h.w + 10 || p.y < h.y - 10 || p.y > h.y + h.h + 10) { this.cavalgou = true; this.evento('cavalo'); } }
-    if (p.modo === 'carro' && sp > 90 && !this.dirigiu) { this.dirigiu = true; this.evento('carro'); }
-    if (p.modo === 'bike' && sp > 50 && !this.pedalou) { this.pedalou = true; this.evento('bike'); }
+    if (p.modo === 'carro' && sp > 28 && !this.dirigiu) { this.dirigiu = true; this.evento('carro'); }
+    if (p.modo === 'bike' && sp > 24 && !this.pedalou) { this.pedalou = true; this.evento('bike'); }
     // conchas
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || Math.abs(c.x - p.x) > 7 || Math.abs(c.y - p.y) > 7) continue;
@@ -492,7 +493,7 @@ export class Jogo {
     if (!pos && !this.livre(p.x, p.y, 'pe')) { this.ui.toast('Aqui não dá pra descer.'); return; }
     if (modo === 'carro') { if(!p.veic?.proprio)this.pt.carros.push({ x: p.x, y: p.y, ang: p.ang, cor: p.veic.cor }); this.ui.zoom(1); }
     if (modo === 'cavalo') this.pt.cavalos.push({ x: p.x, y: p.y, cor: p.veic.cor, ph: 0 });
-    if (modo === 'bike') this.ui.toast('🚲 Bike devolvida.');
+    if (modo === 'bike') this.ui.toast(p.veic?.proprio?'🚲 Bicicleta guardada na garagem.':'🚲 Bike devolvida.');
     Object.assign(p, { modo: 'pe', veic: null, vx: 0, vy: 0 }); if (pos) { p.x = pos.x; p.y = pos.y; }
   }
 
@@ -721,8 +722,8 @@ export class Jogo {
   updateIlha(dt, t) {
     const I = this.ilha, q = I.p, { dx, dy, len } = this.input();
     const v = tileIlha(I.il, q.x, q.y), raso = v === IT.SHALLOW, mata = v === IT.FOREST;
-    const correndo = this.run || this.keys.has('Shift') || Math.hypot(this.joy.x, this.joy.y) > 0.95;
-    const max = (correndo ? 50 : 24) * (raso ? 0.55 : mata ? 0.7 : 1), b = 1 - Math.exp(-14 * dt);
+    const correndo = this.run || this.keys.has('Shift');
+    const max = (correndo ? 32 : 20) * (raso ? 0.55 : mata ? 0.7 : 1), b = 1 - Math.exp(-14 * dt);
     q.vx += (dx * max - q.vx) * b; q.vy += (dy * max - q.vy) * b; q.moving = Math.hypot(q.vx, q.vy) > 5; q.nadando = raso;
     const nx = q.x + q.vx * dt, ny = q.y + q.vy * dt;
     if (livreIlha(I.il, nx, q.y)) q.x = nx; else { q.vx = 0; this.alvo = null; }

@@ -6,10 +6,10 @@ import { hash2, rng, pick } from './util.js';
 
 // k = quão rápido a velocidade chega no alvo (maior = mais "grudado" no controle)
 export const MODOS = {
-  pe: { nome: 'a pé', max: 32, run: 62, k: 14 },
-  bike: { nome: 'bike', max: 78, k: 3.0 },
-  carro: { nome: 'carro', max: 150, k: 1.6 },
-  cavalo: { nome: 'cavalo', max: 100, k: 3.4 },
+  pe: { nome: 'a pé', max: 20, run: 32, k: 14 },
+  bike: { nome: 'bike', max: 78, k: 4.2 },
+  carro: { nome: 'carro', max: 135, k: 2.6 },
+  cavalo: { nome: 'cavalo', max: 90, k: 3.4 },
 };
 const AGUA = new Set([T.DEEP, T.WATER, T.LAGOON, T.RIVER, T.ROCK]);
 // multiplicador de velocidade por terreno (0 = não passa)

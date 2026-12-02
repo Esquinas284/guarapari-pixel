@@ -3,7 +3,7 @@ const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
 const KEY='gp_online', REC='gp_online_recovery';
 let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
-const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Conta, recuperação e transferência de progresso';
+const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Ver jogadores online e conexão da cidade';
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
 let message='Conectando';
 function status(text){if(text)message=text;badge.textContent=`● ${online} online · ${message}`;}
@@ -43,12 +43,15 @@ export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;c
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
   for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt='● '+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
-badge.onclick=()=>{
-  const dialog=document.createElement('dialog');Object.assign(dialog.style,{maxWidth:'min(420px,90vw)',background:'#142e36',color:'#fff',border:'2px solid #64e9d3',borderRadius:'10px',padding:'20px'});
+badge.onclick=()=>{document.dispatchEvent(new CustomEvent('gp:online'));};
+export function liveStatus(){return {online,connected:ready&&ws?.readyState===1,message,saved,players:[...peers.values()].map(p=>({nome:String(p.nome||'Visitante').slice(0,50),nivel:Number(p.nivel)||null}))};}
+export function openAccount(){
+  if(document.querySelector('#accountDialog'))return;
+  const dialog=document.createElement('dialog');dialog.id='accountDialog';dialog.setAttribute('aria-label','Conta e recuperação');Object.assign(dialog.style,{maxWidth:'min(420px,90vw)',background:'#142e36',color:'#fff',border:'2px solid #64e9d3',borderRadius:'10px',padding:'20px'});
   dialog.innerHTML='<h3>Sua conta na cidade</h3><p>Guarde seu código de recuperação em local privado. Ele permite acessar seu progresso em outro aparelho.</p><button id="showRecovery">Mostrar meu código</button><pre id="privateCode" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p>Recuperar conta ou receber progresso de outro endereço:</p><input id="accountCode" type="password" autocomplete="off" placeholder="Cole o código" style="width:100%;box-sizing:border-box"><p><button id="recoverAccount">Recuperar conta</button> <button id="receiveTransfer">Receber transferência</button></p><p>Para levar o progresso deste endereço ao oficial, gere um código temporário e cole na opção Receber transferência do site oficial. O código expira em 5 minutos e só funciona uma vez.</p><button id="createTransfer">Gerar transferência</button><p id="accountMessage" role="status"></p><button id="closeAccount">Fechar</button>';
-  document.body.append(dialog);dialog.showModal();const q=s=>dialog.querySelector(s),info=s=>q('#accountMessage').textContent=s;
+  document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();const q=s=>dialog.querySelector(s),info=s=>q('#accountMessage').textContent=s;
   q('#showRecovery').onclick=()=>q('#privateCode').textContent=localStorage.getItem(REC)||'Use uma transferência para vincular outro aparelho. Guarde o código original da conta.';
-  q('#closeAccount').onclick=()=>{dialog.close();dialog.remove();};
+  q('#closeAccount').onclick=()=>dialog.close();
   async function receive(transfer){try{const code=q('#accountCode').value.trim();if(!code)return;const b=await request(transfer?'/api/transfer/redeem':'/api/session',{method:'POST',body:JSON.stringify(transfer?{code}:{recovery:code})});ready=false;stopped=true;ws?.close();localStorage.setItem('guarapari_backup_before_recovery',JSON.stringify(snapshot()));token=b.token;localStorage.setItem(KEY,token);if(!transfer)localStorage.setItem(REC,code);else localStorage.removeItem(REC);apply(b);location.reload();}catch(e){info(e.message);}}
   q('#recoverAccount').onclick=()=>receive(false);q('#receiveTransfer').onclick=()=>receive(true);
   q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra guaraparipixel.vercel.app e use Receber transferência.');}catch(e){info(e.message);}};

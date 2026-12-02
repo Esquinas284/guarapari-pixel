@@ -382,3 +382,7 @@ body.jogando:has(#sheet:not(.hidden)) #gExplore { visibility:hidden;pointer-even
 #chatQuick{display:flex;flex-wrap:wrap;gap:4px;padding:5px 6px;}#chatQuick button{background:#13315C;color:#fff;border:2px solid #000;padding:6px;font-size:12px;min-height:32px;}
 
 .activity:disabled,.activity button:disabled,.achievement button:disabled{opacity:.55;cursor:not-allowed;}.patrimonio .activity>span{font-size:25px;}.careergoals .achievement button{margin-top:7px;}.patrimonio .activity .tag{flex:none;max-width:100px;}
+
+/* Conta é uma tela separada e legível; não intercepta o botão da presença. */
+#accountDialog{width:min(420px,calc(100vw - 28px));max-height:85dvh;overflow:auto;box-sizing:border-box;font-family:'Pixelify Sans',sans-serif;color:#fff!important;background:#0B2545!important;border:3px solid #64e9d3!important;border-radius:5px!important;}
+#accountDialog::backdrop{background:rgba(5,12,30,.72)}#accountDialog h3{color:#FFD166;font-size:20px}#accountDialog p{font-size:15px;line-height:1.45}#accountDialog button{font-family:inherit;background:#13315C;color:white;border:2px solid #000;min-height:42px;padding:8px 12px;margin:3px 0;cursor:pointer}#accountDialog #closeAccount{width:100%;background:#FFD166;color:#0B2545;font-weight:bold}#accountDialog input{font:inherit;background:#fff;color:#10253e;border:2px solid #000;padding:10px}#accountDialog pre:empty{display:none}body:has(#accountDialog[open]) :is(#game,#gExplore,#onlineStatus){visibility:hidden;pointer-events:none;}
