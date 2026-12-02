@@ -98,8 +98,8 @@ export const QUESTS = [
   { id: 'marlim', req: ['pescador-2'], titulo: 'A lenda do Marlim', de: giver(setor('mar'), 'pe1'), desc: 'Dizem que só os pescadores de verdade já fisgaram um Marlim azul. Vai encarar?',
     passos: [{ txt: 'Pesque um MARLIM AZUL', ev: 'peixe:marlim', meta: 1, alvo: c => c.pier?.ponta }],
     premio: { moedas: 1000, xp: 400, titulo: 'Lenda do Marlim' } },
-  { id: 'frescobol', titulo: 'Desafio do frescobol', de: giver(m => m.p === 'surfista' || setor('turismo')(m), 'fr'), desc: 'Aposto que você não faz um PERFEITO x3 no frescobol!',
-    passos: [{ txt: 'Faça um PERFEITO x3 no frescobol', ev: 'fresco30', meta: 1, alvo: c => c.beira(false) }],
+  { id: 'frescobol', titulo: 'Desafio do frescobol', de: giver(m => m.p === 'surfista' || setor('turismo')(m), 'fr'), desc: 'Aposto que você não consegue 30 pontos no frescobol!',
+    passos: [{ txt: 'Faça 30 pontos no frescobol', ev: 'fresco30', meta: 1, alvo: c => c.beira(false) }],
     premio: { moedas: 150, xp: 90, titulo: 'Rei/Rainha do Frescobol' } },
   { id: 'ronda', titulo: 'Ronda na orla', de: giver(setor('ordem'), 'rd'), desc: 'Tão dizendo que tem gente suspeita na orla. Faz uma ronda comigo?',
     passos: [{ txt: 'Faça 1 turno de Policial', ev: 'turno:policial', meta: 1, alvo: c => c.orla(120) }],
@@ -132,6 +132,12 @@ export const QUESTS = [
   { id: 'carreira', req: ['primeiro-emprego'], titulo: 'Subindo na carreira', de: giver(m => !!m.fundador, 'cr'), desc: 'Chegue ao nível 3 na sua profissão. Turno bem feito dá mais experiência!',
     passos: [{ txt: 'Chegue ao nível 3 numa profissão', ev: 'cargo3', meta: 1, alvo: c => c.localTrabalho() }],
     premio: { moedas: 300, xp: 180, titulo: 'Profissional' } },
+  { id:'capitulo-centro', req:['boas-vindas'], titulo:'Capítulo 2 · Memórias do Centro', de:giver(m=>!!m.fundador,'hist-centro'),desc:'A história da cidade está espalhada pelas ruas. Explore a igreja e o Radium, e ajude o museu a preservar nossas memórias.',
+    passos:[{txt:'Visite a Igreja de 1677',ev:'visita:igreja',meta:1,alvo:()=>frente('igreja')},{txt:'Visite o Radium Hotel',ev:'visita:radium',meta:1,alvo:()=>frente('radium')},{txt:'Doe um artefato ao Museu',ev:'doar',meta:1,alvo:c=>c.lg?.museu}],premio:{moedas:240,xp:160,titulo:'Guardião(ã) da Memória'} },
+  { id:'capitulo-mercado',req:['capitulo-centro'],titulo:'Capítulo 3 · Sabores da cidade',de:giver(setor('panela'),'hist-cozinha'),desc:'Da horta à mesa: descubra como os pequenos produtores alimentam Guarapari.',
+    passos:[{txt:'Plante algo na horta',ev:'plantar',meta:1,alvo:c=>c.lg?.horta&&{x:c.lg.horta.x+c.lg.horta.w/2,y:c.lg.horta.y+c.lg.horta.h+4}},{txt:'Venda um produto no Mercado do Peixe',ev:'vender',meta:1,alvo:c=>c.lg?.mercado},{txt:'Cozinhe um prato em Meaípe',ev:'cozinhar',meta:1,alvo:c=>c.lg?.cozinha}],premio:{moedas:220,xp:150,titulo:'Sabores Capixabas'} },
+  { id:'capitulo-ilhas',req:['capitulo-centro'],titulo:'Capítulo 4 · Além da orla',de:npc('tito'),npc:true,desc:'O mar guarda paisagens e pequenos seres incríveis. Vamos explorar as ilhas e conhecer a vida marinha.',
+    passos:[{txt:'Visite uma ilha de barco',ev:'ilha',meta:1,alvo:c=>c.pier?.ponta},{txt:'Registre 2 bichos nas poças de maré',ev:'bicho',meta:2,alvo:c=>c.pier?.ponta},{txt:'Visite o farol',ev:'farol',meta:1,alvo:c=>c.pier?.ponta}],premio:{moedas:280,xp:180,titulo:'Explorador(a) das Ilhas'} },
 ];
 const QID = Object.fromEntries(QUESTS.map(q => [q.id, q]));
 
@@ -145,7 +151,7 @@ export class Quests {
   feita(id) { return this.d.feitas.includes(id); }
   ativa(id) { return !!this.d.ativas[id]; }
   livre(q) { return !this.feita(q.id) && !this.ativa(q.id) && (q.req || []).every(r => this.feita(r)); }
-  doador(q, moradores) { return (this._cache ||= new Map()).get(q.id) || (() => { const m = q.de(moradores); if (m) this._cache.set(q.id, m); return m; })(); }
+  doador(q, moradores) { if(this._moradores!==moradores){this._moradores=moradores;this._cache=new Map();} return (this._cache ||= new Map()).get(q.id) || (() => { const m = q.de(moradores); if (m) this._cache.set(q.id, m); return m; })(); }
   disponiveis(moradores) { return QUESTS.filter(q => this.livre(q)).map(q => ({ q, m: this.doador(q, moradores) })).filter(x => x.m); }
   ativas() { return Object.entries(this.d.ativas).map(([id, st]) => ({ q: QID[id], st })).filter(x => x.q); }
   passoAtual(id) { const st = this.d.ativas[id], q = QID[id]; if (!st || !q) return null; return q.passos[st.passo] || null; }
@@ -155,7 +161,7 @@ export class Quests {
   rastrear(id) { this.d.rastreada = this.d.rastreada === id ? null : id; this.salvar(); }
   // eventos do jogo avançam o passo atual de cada quest ativa
   evento(ev) {
-    const [et, ed, ex] = ev.split(':'); let mudou = [];
+    const [et, ed, ex] = ev.split(':'); let mudou = [], alterou=false;
     for (const [id, st] of Object.entries(this.d.ativas)) {
       const p = QID[id]?.passos[st.passo]; if (!p) continue;
       const [pt, pd, px] = p.ev.split(':');
@@ -163,9 +169,9 @@ export class Quests {
       if (pt === 'conversa') { if (ev !== p.ev) continue; }
       else if (pd && !(ed || '').split('|').includes(pd)) continue;
       if (pt !== 'conversa' && px && !(Number(ex) >= Number(px))) continue;
-      st.n++; if (st.n >= p.meta) { st.passo++; st.n = 0; mudou.push({ id, fimPassos: st.passo >= QID[id].passos.length, passo: p }); }
+      st.n++; alterou=true; if (st.n >= p.meta) { st.passo++; st.n = 0; mudou.push({ id, fimPassos: st.passo >= QID[id].passos.length, passo: p }); }
     }
-    if (mudou.length) this.salvar();
+    if (alterou) this.salvar();
     return mudou;
   }
   // entregar a quest pro doador: dá o prêmio
@@ -200,7 +206,12 @@ export class Quests {
     const q = QID[id];
     if (this.pronta(id) && q.npc) { const a = ctx.npc(q.de().u.slice(4)); return a ? { x: a.x, y: a.y, quest: q, entregar: true } : null; }
     if (this.pronta(id)) { const m = this.doador(q, moradores), st = m && gente.cur.get(m); return st && !st.hidden ? { x: st.x, y: st.y, quest: q, entregar: true } : m?.home ? { x: m.home.x * TS + 8, y: m.home.y * TS + 16, quest: q, entregar: true } : null; }
-    const p = this.passoAtual(id); const a = p?.alvo?.(ctx); return a ? { x: a.x, y: a.y, quest: q } : null;
+    const p = this.passoAtual(id);
+    const job=p?.ev?.startsWith('turno:')&&p.ev.split(':')[1];
+    let a=job&&TRABALHOS[job]?TRABALHOS[job].onde(ctx):p?.alvo?.(ctx);
+    if(!a&&p?.ev==='falar') {const candidates=[...gente.cur].filter(([m,s])=>!s.hidden&&!s.car&&m.u!==gente.oculto);a=candidates[0]?.[1];}
+    if(!a&&p?.ev==='praia')a=ctx.beira(false);
+    return a&&Number.isFinite(a.x)&&Number.isFinite(a.y) ? { x: a.x, y: a.y, quest: q } : null;
   }
 }
 export { QID };
