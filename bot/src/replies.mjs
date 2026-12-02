@@ -61,6 +61,18 @@ const T = {
   visualSemCasa: [
     'Que visual! 🎨 Mas pra aparecer na cidade, primeiro comenta teu NOME + PROFISSÃO que tu ganha casa 🏠',
   ],
+  pendenteMorador: [
+    '{n}, você já mora em Guarapari Pixel! 🏠 {p}{b}. Te acha no mapa pelo link da bio. Comenta VOTO + número pra escolher o prefeito 🗳️',
+    'Cadastro feito, {n} ✅ {p}{b}. Tua casa tá no site (link na bio). A eleição tá rolando: VOTO + número do candidato 🗳️',
+    'Tá na cidade, {n}! 🏘️ {p}{b}. Entra no site e joga com teu bonequinho. Só morador vota pra prefeito: comenta VOTO + número',
+  ],
+  pendenteVotou: [
+    '{n}, você já mora em Guarapari Pixel 🏠 {p}{b}, e teu voto no {c} ({num}) tá na urna ✅',
+    'Tudo certo, {n}! {p}{b} e voto no {num} computado 🗳️ Apuração ao vivo no link da bio',
+  ],
+  pendentePreso: [
+    '{n}, você tá preso(a) na Ilha Rasa 🚔 Comenta teu nome + uma profissão honesta pra sair e ganhar uma casa',
+  ],
   atualizado: [
     'Atualizado no cartório: {n}, {p}{b} 📋',
     'Mudança registrada! Agora você é {p}{b} 🏠',
