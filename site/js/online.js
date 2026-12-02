@@ -5,8 +5,8 @@ const KEY='gp_online', REC='gp_online_recovery';
 let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
 const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Ver jogadores online e conexão da cidade';
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
-let message='Conectando';
-function status(text){if(text)message=text;badge.textContent=`● ${online} online · ${message}`;}
+let message='Conectando',authenticated=false,reconnectTimer=null,left=false;
+function status(text){if(text)message=text;badge.textContent=authenticated?`● ${online} online`:'○ '+(stopped?'Sessão encerrada':'Reconectando');badge.dataset.connected=String(authenticated);badge.title=message+' · Ver cidade online';}
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
 function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
 function apply(b,preservePending=false){
@@ -33,10 +33,26 @@ export async function save(force=false){
 }
 let saveTimer;
 export function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),1500);}
-function connect(){if(!ready||stopped)return;ws=new WebSocket(BACKEND.replace(/^http/,'ws')+'/api/live');ws.onopen=()=>{retry=1000;ws.send(JSON.stringify({type:'auth',token}));};ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}if(m.type==='world'){online=m.online;for(const id of m.removed||[])peers.delete(id);for(const p of m.players){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}}catch{}};ws.onclose=e=>{peers.clear();online=0;if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');return;}status('Reconectando…');setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);};ws.onerror=()=>ws.close();}
+function connect(){
+  if(!ready||stopped||ws?.readyState===0||ws?.readyState===1)return;
+  clearTimeout(reconnectTimer);authenticated=false;left=false;
+  const sock=new WebSocket(BACKEND.replace(/^http/,'ws')+'/api/live');ws=sock;
+  sock.onopen=()=>{if(ws!==sock)return;sock.send(JSON.stringify({type:'auth',token}));};
+  sock.onmessage=e=>{if(ws!==sock)return;try{
+    const m=JSON.parse(e.data);
+    if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;status('Conectado');chatCb?.();return;}
+    if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
+  }catch{}};
+  sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();online=0;ws=null;
+    if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
+    else{status('Reconectando…');if(!stopped){reconnectTimer=setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);}}
+    chatCb?.();
+  };sock.onerror=()=>{if(ws===sock)sock.close();};
+}
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
-setInterval(()=>{if(!game||ws?.readyState!==1)return;if(!game.on){if(!stopped)ws.send(JSON.stringify({type:'leave'}));return;}const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
+setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
   P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');desenharBonecoHD(ctx,p.dx,p.dy+1,p.look||{},t,{walk:p.moving});}}
@@ -44,7 +60,7 @@ export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;c
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
   for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt='● '+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
 badge.onclick=()=>{document.dispatchEvent(new CustomEvent('gp:online'));};
-export function liveStatus(){return {online,connected:ready&&ws?.readyState===1,message,saved,players:[...peers.values()].map(p=>({nome:String(p.nome||'Visitante').slice(0,50),nivel:Number(p.nivel)||null}))};}
+export function liveStatus(){return {online,connected:conectadoChat(),message,saved,players:[...peers.values()].map(p=>({nome:String(p.nome||'Visitante').slice(0,50),nivel:Number(p.nivel)||null}))};}
 export function openAccount(){
   if(document.querySelector('#accountDialog'))return;
   const dialog=document.createElement('dialog');dialog.id='accountDialog';dialog.setAttribute('aria-label','Conta e recuperação');Object.assign(dialog.style,{maxWidth:'min(420px,90vw)',background:'#142e36',color:'#fff',border:'2px solid #64e9d3',borderRadius:'10px',padding:'20px'});
@@ -77,19 +93,19 @@ const mudos=()=>{try{return new Set(JSON.parse(localStorage.getItem('gp_mudos')|
 function recebeChat(m){
   if(m.type==='chat_apagar'){for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===m.de)chatLog.splice(i,1);chatCb?.();return;}
   if(m.type==='chat_aviso'){chatCb?.(m);return;}
-  if(mudos().has(m.de)||chatLog.some(x=>x.id===m.id))return;
+  if((m.de!==accountId&&mudos().has(m.de))||chatLog.some(x=>x.id===m.id))return;
   chatLog.push(m);if(chatLog.length>40)chatLog.shift();const p=peers.get(m.de);if(p){p.fala=m.texto;p.falaEm=performance.now();}
   if(m.de===accountId){meuBalao={texto:m.texto,em:performance.now()};}
   chatCb?.(m);
 }
 let meuBalao=null;
-export function chat(){return chatLog.filter(m=>!mudos().has(m.de));}
+export function chat(){return chatLog.filter(m=>m.de===accountId||!mudos().has(m.de));}
 export function aoChat(cb){chatCb=cb;}
-export function enviarChat(texto){if(ws?.readyState!==1)return false;ws.send(JSON.stringify({type:'chat',texto:String(texto).slice(0,120)}));return true;}
+export function enviarChat(texto){const t=String(texto||'').trim().slice(0,120);if(!t||!conectadoChat())return false;try{ws.send(JSON.stringify({type:'chat',texto:t}));return true;}catch{return false;}}
 export function denunciar(de){if(ws?.readyState===1)ws.send(JSON.stringify({type:'denunciar',de}));silenciar(de);}
 export function silenciar(de){const s=mudos();s.add(de);localStorage.setItem('gp_mudos',JSON.stringify([...s]));for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===de)chatLog.splice(i,1);chatCb?.();}
 export function souEu(de){return de===accountId;}
-export function conectadoChat(){return ws?.readyState===1&&ready;}
+export function conectadoChat(){return !!(authenticated&&ready&&ws?.readyState===1&&!stopped);}
 // balão de fala (tela) em cima de quem falou, por 6 s
 export function baloes(ctx,toScreen){
   if(!game?.on||game.dentro||game.ilha)return;const agora=performance.now();

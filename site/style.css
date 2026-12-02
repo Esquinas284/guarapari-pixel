@@ -386,3 +386,34 @@ body.jogando:has(#sheet:not(.hidden)) #gExplore { visibility:hidden;pointer-even
 /* Conta é uma tela separada e legível; não intercepta o botão da presença. */
 #accountDialog{width:min(420px,calc(100vw - 28px));max-height:85dvh;overflow:auto;box-sizing:border-box;font-family:'Pixelify Sans',sans-serif;color:#fff!important;background:#0B2545!important;border:3px solid #64e9d3!important;border-radius:5px!important;}
 #accountDialog::backdrop{background:rgba(5,12,30,.72)}#accountDialog h3{color:#FFD166;font-size:20px}#accountDialog p{font-size:15px;line-height:1.45}#accountDialog button{font-family:inherit;background:#13315C;color:white;border:2px solid #000;min-height:42px;padding:8px 12px;margin:3px 0;cursor:pointer}#accountDialog #closeAccount{width:100%;background:#FFD166;color:#0B2545;font-weight:bold}#accountDialog input{font:inherit;background:#fff;color:#10253e;border:2px solid #000;padding:10px}#accountDialog pre:empty{display:none}body:has(#accountDialog[open]) :is(#game,#gExplore,#onlineStatus){visibility:hidden;pointer-events:none;}
+
+/* Interface 8 — conversa em primeiro plano e HUD compacto. */
+#onlineStatus[data-connected="false"]{color:#FFD166!important;border-color:#80683b!important;}
+#chatBox{left:8px;right:8px;bottom:calc(8px + var(--bot) + var(--keyboard,0px));width:auto;max-width:460px;max-height:min(60dvh,calc(100dvh - var(--keyboard,0px) - 24px));background:#0B2545;border:3px solid #000;box-shadow:0 0 0 2px #315273,0 8px 20px #0005;z-index:70;box-sizing:border-box;}
+#chatBox .chd{padding:8px 10px;min-height:38px;}#chatBox .chd button{width:34px;height:34px;font-size:20px;}
+#chatState{padding:4px 10px;color:#FFD166;font-size:12px;}#chatState[data-connected="true"]{color:#9DE6C3;}
+#chatLog{min-height:58px;padding:6px 10px;overscroll-behavior:contain;}
+#chatLog .chm{background:#193955;border:1px solid #335873;padding:7px 9px;margin:5px 18px 5px 0;font-size:14px;line-height:1.3;}
+#chatLog .chm.eu{background:#24465b;border-color:#587a8f;margin:5px 0 5px 18px;}
+.chmeta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:3px;}
+#chatLog .chm small{color:#C4D6E5;opacity:1;font-size:10px;flex:none;}
+#chatNotice{font-size:12px;color:#FFD166;padding:0 10px;min-height:0;overflow-wrap:anywhere;}
+#chatNotice:not(:empty){padding:5px 10px;}
+#chatQuick{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;padding:5px 8px;}#chatQuick button{flex:none;font-size:12px;padding:5px 7px;}
+#chatForm{padding:6px 8px;}#chatForm button{color:#10253e;font-family:inherit;font-size:14px;font-weight:bold;min-width:64px;}
+#chatForm button:disabled,#chatQuick button:disabled{opacity:.45;cursor:not-allowed;}
+#chatBox .chregra{font-size:10px;line-height:1.25;}
+body.chat-open :is(#gBico,#gFalar,#joy,#gActs,#gExplore,#dlg){visibility:hidden;pointer-events:none;}
+body.chat-open #map{pointer-events:none;}
+@media(max-width:759px){
+ body.jogando #onlineStatus{top:calc(var(--top) + 92px)!important;font-size:10px!important;padding:4px 6px!important;max-width:48vw!important;}
+ #gExplore{top:calc(var(--top) + 120px);gap:5px;}
+ #gTarget{max-width:62%;padding:5px 7px;gap:1px;}
+ #gTarget b{font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+ #gTarget small{font-size:10px;}
+ #gMini{width:72px;}#gMiniCanvas{width:60px;height:48px;}#gPlace{width:60px;font-size:9px;}
+ #gBico{bottom:calc(126px + var(--bot));font-size:12px;max-width:56vw;padding:4px 6px;}
+ #gFalar{bottom:calc(157px + var(--bot));}
+ #joy{width:100px;height:100px;bottom:calc(16px + var(--bot));}#joy i{left:27px;top:27px;}
+ #gActs{grid-template-columns:repeat(2,44px);gap:5px;}#gActs button{width:44px;height:44px;}
+}

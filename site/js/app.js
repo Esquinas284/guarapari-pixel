@@ -309,6 +309,7 @@ function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro
 const sheet = $('#sheet'), body = $('#sheetBody');
 function openSheet(html, cls = '') {
   hideHint();
+  if (!$('#chatBox').hidden) $('#chatX').click();
   if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; jogo.rota = []; if (jogo.p) { jogo.p.vx = 0; jogo.p.vy = 0; } $('#joy i').style.transform = ''; }
   body.innerHTML = html; sheet.className = 'sheet ui ' + cls; body.scrollTop = 0;
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === cls));
@@ -322,8 +323,8 @@ function closeSheet() {
 $('#sheetClose').onclick = closeSheet;
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
-  if (e.key === 'Escape') { if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
-  if (!jogando() || typing || sheetOpen()) return;
+  if (e.key === 'Escape') { if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
+  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
@@ -613,22 +614,33 @@ async function fazerTurno(como = null) {
 
 // ---------- CHAT DA CIDADE ----------
 function ligarChat() {
-  const box = $('#chatBox'), log = $('#chatLog'), inp = $('#chatIn'); let naoLidas = 0;
-  const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const desenha = () => {
-    log.innerHTML = multiplayer.chat().slice(-30).map(m => `<div class="chm ${multiplayer.souEu(m.de) ? 'eu' : ''}"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${esc(m.nome)}</button> <span>${esc(m.texto)}</span> <small>${hora(m.at)}</small></div>`).join('') || '<p class="empty">Ninguém falou ainda. Dá um oi! 👋</p>';
-    log.scrollTop = log.scrollHeight;
-    log.querySelectorAll('.chn').forEach(b => b.onclick = () => { if (multiplayer.souEu(b.dataset.de)) return;
-      const op = prompt(`${b.dataset.nome}\n\nDigite 1 pra SILENCIAR (você não vê mais as mensagens)\nDigite 2 pra DENUNCIAR (ofensa, assédio, pedir contato)`);
-      if (op === '1') { multiplayer.silenciar(b.dataset.de); toast('🔇 Silenciado.'); } else if (op === '2') { multiplayer.denunciar(b.dataset.de); toast('🚩 Denúncia enviada. Obrigado por cuidar da cidade!'); } });
-  };
-  const badge = () => { const n = $('#gChatN'); n.hidden = !naoLidas; n.textContent = naoLidas > 9 ? '9+' : naoLidas; };
-  multiplayer.aoChat(m => { if (m?.type === 'chat_aviso') return toast('💬 ' + m.texto); if (box.hidden && m && !multiplayer.souEu(m.de)) { naoLidas++; badge(); } if (!box.hidden) desenha(); });
-  $('#gChat').onclick = () => { box.hidden = !box.hidden; if (!box.hidden) { naoLidas = 0; badge(); desenha(); if (!multiplayer.conectadoChat()) toast('💬 Conectando ao chat…'); } };
-  $('#chatX').onclick = () => { box.hidden = true; };
-  inp.addEventListener('keydown', e => e.stopPropagation()); inp.addEventListener('keyup', e => e.stopPropagation());
-  $('#chatQuick')?.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>{if(!multiplayer.enviarChat(b.dataset.say))toast('💬 Sem conexão com a cidade agora.');});
-  $('#chatForm').onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; if (!multiplayer.enviarChat(t)) return toast('💬 Sem conexão com a cidade agora.'); inp.value = ''; };
+  const box=$('#chatBox'),log=$('#chatLog'),inp=$('#chatIn'),notice=$('#chatNotice'),state=$('#chatState'),send=$('#chatForm button');let naoLidas=0,pending=null,timer=null,feedback='';
+  const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  function controls(){const ok=multiplayer.conectadoChat();state.textContent=ok?'● Conectado':'○ Reconectando';state.dataset.connected=String(ok);send.disabled=!!pending||!ok;box.querySelectorAll('[data-say]').forEach(b=>b.disabled=!!pending||!ok);notice.textContent=pending?'Enviando… aguardando confirmação da cidade':feedback||(!ok?'Sem conexão. Seu texto será mantido.':'');}
+  function desenha(){
+    log.innerHTML=multiplayer.chat().slice(-30).map(m=>{const own=multiplayer.souEu(m.de);return `<div class="chm ${own?'eu':''}"><div class="chmeta"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${own?'Você':esc(m.nome)}</button><small>${hora(m.at)}${own?' · ✓':''}</small></div><span>${esc(m.texto)}</span></div>`;}).join('')||'<p class="empty">Ainda não há mensagens por aqui. 👋</p>';
+    log.scrollTop=log.scrollHeight;
+    log.querySelectorAll('.chn').forEach(b=>b.onclick=()=>{if(multiplayer.souEu(b.dataset.de))return;const op=prompt(b.dataset.nome+'\\n1 — Silenciar\\n2 — Denunciar (ofensa, assédio ou pedido de contato)');if(op==='1'){multiplayer.silenciar(b.dataset.de);feedback='Jogador silenciado.';}else if(op==='2'){multiplayer.denunciar(b.dataset.de);feedback='Denúncia enviada.';}controls();});
+    controls();
+  }
+  const badge=()=>{const n=$('#gChatN');n.hidden=!naoLidas;n.textContent=naoLidas>9?'9+':naoLidas;};
+  function finish(ok,msg){clearTimeout(timer);const sent=pending;pending=null;feedback=msg;if(ok&&sent&&inp.value.trim()===sent.text)inp.value='';controls();}
+  function submit(t){t=String(t||'').trim();if(!t||pending)return;if(!multiplayer.conectadoChat()){feedback='Sem conexão. Tente novamente quando conectar.';controls();return;}
+    pending={text:t,at:Date.now()};feedback='';if(!multiplayer.enviarChat(t)){finish(false,'Não foi possível enviar. Seu texto foi mantido.');return;}
+    timer=setTimeout(()=>finish(false,'Sem confirmação do servidor. Confira o chat antes de tentar novamente.'),8000);controls();
+  }
+  multiplayer.aoChat(m=>{if(m?.type==='chat_aviso'){if(pending)finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+    if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&Number(m.at)>=pending.at-5000)finish(true,'✓ Mensagem entregue à cidade.');
+    if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
+    if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
+  });
+  function toggle(open){box.hidden=!open;document.body.classList.toggle('chat-open',open);if(open){closeSheet();naoLidas=0;badge();if(jogo?.on){jogo.keys.clear();jogo.joy={x:0,y:0};jogo.alvo=null;jogo.rota=[];jogo.p.vx=jogo.p.vy=0;$('#joy i').style.transform='';}desenha();}else inp.blur();}
+  $('#gChat').onclick=()=>toggle(box.hidden);$('#chatX').onclick=()=>toggle(false);
+  inp.addEventListener('keydown',e=>e.stopPropagation());inp.addEventListener('keyup',e=>e.stopPropagation());
+  $('#chatQuick').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>submit(b.dataset.say));
+  $('#chatForm').onsubmit=e=>{e.preventDefault();submit(inp.value);};
+  const viewport=window.visualViewport;if(viewport){const fit=()=>box.style.setProperty('--keyboard',Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px');viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);fit();}
+  controls();
 }
 
 function openJornal() {
@@ -904,7 +916,7 @@ function iniciarJogo(eu) {
 }
 function sairJogo() {
   if (!jogo) return;
-  jogo.stop(); fecharDlg(); closeSheet(); gente.oculto = null;
+  $('#chatX').click(); jogo.stop(); fecharDlg(); closeSheet(); gente.oculto = null;
   if (jogo.p?.modo === 'carro') zoomAt(W / 2, H / 2, stepZ(1));
   document.body.classList.remove('jogando', 'dentro'); $('#game').hidden = true;
   zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
