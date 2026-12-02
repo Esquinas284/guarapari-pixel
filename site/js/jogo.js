@@ -2,7 +2,7 @@
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
 // conversa com os moradores, pesca, joga frescobol, acha conchas e cumpre missões do dia.
 import { TS, MAP_W, MAP_H, LANDMARKS, AREAS_INFO, BAIRROS, BAIRRO, PROF } from './config.js';
-import { T, isRocky } from './world.js';
+import { T, isRocky, SAND_W } from './world.js';
 import { hashStr, rng, pick, pixelText } from './util.js';
 import { outfitOf, profTxt } from './gente.js';
 import { lookPadrao, normalizarLook } from './avatar.js';
@@ -113,10 +113,10 @@ export class Jogo {
   setRefs({ world, gente, live, city }) {
     this.w = world; this.gente = gente; this.live = live; this.city = city;
     // píer de madeira em Perocão (sai da areia e entra no mar)
-    { const y = 79, x0 = (world.coast[y] + 2) * TS; this.pier = { x0, x1: x0 + 9 * TS, y0: y * TS + 1, y1: y * TS + 7, ponta: { x: x0 + 9 * TS - 4, y: y * TS + 4 } }; }
+    { const y = 79, x0 = (world.coast[y] + SAND_W - 1) * TS; this.pier = { x0, x1: x0 + 9 * TS, y0: y * TS + 1, y1: y * TS + 7, ponta: { x: x0 + 9 * TS - 4, y: y * TS + 4 } }; }
     this.mirante = { x: 62 * TS + 4, y: 87 * TS + 6 };
     // pontos dos mini-games no mapa
-    const areia = y => ({ x: (world.coast[y] + 1.2) * TS, y: y * TS + 4 });
+    const areia = y => ({ x: (world.coast[y] + SAND_W / 2) * TS, y: y * TS + 4 });
     this.spotsJogo = { surf: { ...areia(184), nome: 'Escolinha de Surf' }, carang: { ...areia(157), nome: 'Toca dos caranguejos' }, corrida: { x: (world.coast[109] - 1) * TS + 4, y: 109 * TS + 4, nome: 'Largada da corrida' } };
     this.cps = [113, 118, 123, 128, 133, 138].map(y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 }));
     this.recordes = ls.get('gp_recordes', { peixe: {} });
@@ -151,7 +151,7 @@ export class Jogo {
     const rows = []; for (let y = 2; y < MAP_H - 2; y++) if (this.w.sandW[y] > 0 && !isRocky(y)) rows.push(y);
     const out = [], r = rng(777);
     for (let i = 0; i < N_CONCHAS; i++) { const y = rows[Math.floor(r() * rows.length)];
-      out.push({ id: i, x: (this.w.coast[y] + 0.4 + r() * 2.2) * TS, y: y * TS + 2 + r() * 4, c: pick(r, ['#F7B2AD', '#FFE8D6', '#FFD166', '#FFFFFF']) }); }
+      out.push({ id: i, x: (this.w.coast[y] + 0.4 + r() * (SAND_W - 0.8)) * TS, y: y * TS + 2 + r() * 4, c: pick(r, ['#F7B2AD', '#FFE8D6', '#FFD166', '#FFFFFF']) }); }
     return out;
   }
 
@@ -626,6 +626,7 @@ export class Jogo {
 
   // ---------- desenho no mapa ----------
   draw(ctx, t, P, view) {
+    if (!P.ctx) P.ctx = ctx; // cachorros e detalhes HD desenham direto no canvas
     this.t = t; P.ctx = ctx; P.escala = 0;
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
     this.eco.draw(P, ctx, t, view);

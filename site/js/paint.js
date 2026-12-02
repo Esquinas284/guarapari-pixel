@@ -1,6 +1,6 @@
 // Pintura da camada estática (terreno, landmarks, casas) em pixel art
 import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE } from './config.js';
-import { T, rodoviaX, isRocky } from './world.js';
+import { T, rodoviaX, isRocky, SAND_W } from './world.js';
 import { hash2, hashStr, rng, pick, pixelText, pixelTextWidth, fmt } from './util.js';
 
 const P = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
@@ -50,7 +50,8 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   }
   if (t === T.SAND || t === T.BLACK) {
     const wet = WATERISH.has(world.get(x + 1, y));
-    if (wet) P(ctx, px + 5, py, 3, TS, t === T.SAND ? '#E0C68F' : '#2E2D33');
+    if (wet) { P(ctx, px + 3, py, 5, TS, t === T.SAND ? '#E0C68F' : '#2E2D33'); P(ctx, px + 7, py, 1, TS, t === T.SAND ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.25)'); }
+    else if (WATERISH.has(world.get(x + 2, y)) && t === T.SAND) P(ctx, px + 4, py, 4, TS, '#E9D2A0');
   }
   if (t === T.GRASS) {
     if (hash2(x, y, 51) < 0.1) { P(ctx, px + 3, py + 4, 1, 2, '#8CCB52'); P(ctx, px + 4, py + 3, 1, 2, '#8CCB52'); }
@@ -417,6 +418,7 @@ function drawLandmarks(ctx, info) {
   }
 }
 
+const py0 = y => y * TS;
 function drawBeach(ctx, world, pop) {
   // quiosques da Praia do Morro
   for (let y = 102; y <= 134; y += 6) {
@@ -426,7 +428,7 @@ function drawBeach(ctx, world, pop) {
     P(ctx, x + 2, py + 1, 2, 2, '#FFFFFF'); P(ctx, x + 3, py + 5, 2, 2, '#6B4423');
   }
   // posto de salva-vidas (Praia do Morro)
-  { const y = 117, x = world.coast[y] * TS + 10, py = y * TS;
+  { const y = 117, x = world.coast[y] * TS + 22, py = y * TS;
     P(ctx, x + 1, py + 10, 1, 8, '#8A5A35'); P(ctx, x + 8, py + 10, 1, 8, '#8A5A35'); P(ctx, x + 2, py + 14, 6, 1, '#8A5A35');
     P(ctx, x, py + 4, 10, 6, '#FF3C38'); P(ctx, x, py + 4, 10, 1, '#FFFFFF'); P(ctx, x + 2, py + 6, 6, 2, '#FFE8D6');
     P(ctx, x - 1, py + 2, 12, 2, '#FFFFFF'); P(ctx, x + 10, py - 4, 1, 6, '#555'); P(ctx, x + 11, py - 4, 4, 3, '#FF3C38');
@@ -439,12 +441,29 @@ function drawBeach(ctx, world, pop) {
   const cols = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#FF8C42', '#FFFFFF'];
   for (let i = 0; i < n; i++) {
     const y = rows[Math.floor(hash2(i, 3, 11) * rows.length)];
-    const x = (world.coast[y] + 0.6 + hash2(i, 4, 12) * 1.6) * TS, py = y * TS + Math.floor(hash2(i, 5, 13) * 6);
-    const c = cols[Math.floor(hash2(i, 6, 14) * cols.length)];
-    if (hash2(i, 7, 15) < 0.6) {
-      P(ctx, x - 1, py + 4, 6, 2, 'rgba(0,0,0,.15)');
-      P(ctx, x, py, 5, 2, c); P(ctx, x + 1, py - 1, 3, 1, c); P(ctx, x + 2, py, 1, 2, '#FFFFFF'); P(ctx, x + 2, py + 2, 1, 3, '#6B4423');
-    } else P(ctx, x, py, 2, 4, c);
+    const x = Math.round((world.coast[y] + 1 + hash2(i, 4, 12) * (SAND_W - 2.4)) * TS), py = y * TS + Math.floor(hash2(i, 5, 13) * 6);
+    const c = cols[Math.floor(hash2(i, 6, 14) * cols.length)], c2 = cols[(Math.floor(hash2(i, 6, 14) * cols.length) + 3) % cols.length];
+    if (hash2(i, 7, 15) < 0.55) { // guarda-sol listrado com sombra e cadeirinha
+      P(ctx, x - 2, py + 5, 10, 3, 'rgba(120,80,30,.18)');
+      P(ctx, x - 1, py, 9, 2, c); P(ctx, x, py - 1, 7, 1, c); P(ctx, x + 2, py - 2, 3, 1, c);
+      P(ctx, x + 1, py, 1, 2, c2); P(ctx, x + 5, py, 1, 2, c2); P(ctx, x + 3, py - 1, 1, 1, '#FFFFFF');
+      P(ctx, x + 3, py + 2, 1, 5, '#6B4423');
+      if (hash2(i, 8, 16) < 0.5) { P(ctx, x + 5, py + 4, 3, 2, '#FFFFFF'); P(ctx, x + 7, py + 3, 1, 2, '#FFFFFF'); P(ctx, x + 5, py + 6, 1, 1, '#9AA3AD'); P(ctx, x + 7, py + 6, 1, 1, '#9AA3AD'); }
+    } else { // canga listrada
+      P(ctx, x, py, 3, 6, c); P(ctx, x, py + 1, 3, 1, c2); P(ctx, x, py + 4, 3, 1, c2); P(ctx, x + 3, py + 1, 1, 5, 'rgba(120,80,30,.15)');
+    }
+  }
+  // detalhes da areia larga: castelinhos, rede de vôlei, frescobol, pegadas e barcos de pesca na beira
+  for (const y of rows) {
+    const h = hash2(y, 9, 401), x0 = world.coast[y] * TS;
+    if (y % 9 === 4 && h < 0.5) { const x = x0 + Math.round(SAND_W * TS * 0.55); // castelinho de areia
+      P(ctx, x, py0(y) + 4, 6, 2, '#D9BE85'); P(ctx, x + 1, py0(y) + 2, 4, 2, '#E3C98F'); P(ctx, x + 2, py0(y), 2, 2, '#E3C98F'); P(ctx, x + 2, py0(y) - 2, 1, 2, '#555'); P(ctx, x + 3, py0(y) - 2, 2, 1, '#E63946'); }
+    if (y % 23 === 7) { const x = x0 + 12; // rede de vôlei
+      P(ctx, x, py0(y), 1, 7, '#EDEDED'); P(ctx, x + 18, py0(y), 1, 7, '#EDEDED'); P(ctx, x + 1, py0(y) + 1, 17, 1, 'rgba(255,255,255,.85)'); P(ctx, x + 1, py0(y) + 3, 17, 1, 'rgba(255,255,255,.5)');
+      for (let k = 2; k < 18; k += 2) P(ctx, x + k, py0(y) + 1, 1, 3, 'rgba(255,255,255,.35)'); }
+    if (h > 0.82) for (let k = 0; k < 5; k++) P(ctx, x0 + 6 + k * 4, py0(y) + 3 + (k % 2) * 2, 1, 1, 'rgba(150,110,60,.28)'); // pegadas
+    if (y % 31 === 11 && world.sandW[y]) { const x = x0 + (SAND_W - 1) * TS - 2; // barquinho de pesca puxado na areia
+      P(ctx, x, py0(y) + 3, 12, 3, '#2E86C1'); P(ctx, x + 1, py0(y) + 6, 10, 1, '#1A5276'); P(ctx, x + 1, py0(y) + 3, 10, 1, '#FFFFFF'); P(ctx, x + 4, py0(y) + 1, 3, 2, '#E8A33D'); }
   }
   drawMarlim(ctx, world);
   // cadeia da Ilha Rasa (base de concreto; grades e presos ficam na camada viva)

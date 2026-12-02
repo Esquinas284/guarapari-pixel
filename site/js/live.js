@@ -1,7 +1,7 @@
 // Camada viva. TUDO é função do tempo t (segundos): mesma t => mesmo quadro.
 // Isso deixa a animação igual em qualquer tela (60/120 Hz) e permite renderizar vídeo quadro a quadro.
 import { TS, MAP_H } from './config.js';
-import { rodoviaX, isRocky, BLACK_RANGE } from './world.js';
+import { rodoviaX, isRocky, BLACK_RANGE, SAND_W } from './world.js';
 import { rng, pick, hash2 } from './util.js';
 
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
@@ -43,12 +43,12 @@ export class Live {
       const n = Math.min(this.beach.length * 2, Math.round(opts.crowd / 2));
       for (let i = 0; i < n; i++) {
         const y = this.beach[Math.floor(hash2(i, 3, 11) * this.beach.length)];
-        this.umbrellas.push({ x: (world.coast[y] + 0.6 + hash2(i, 4, 12) * 1.6) * TS, y: y * TS + Math.floor(hash2(i, 5, 13) * 6),
+        this.umbrellas.push({ x: (world.coast[y] + 0.8 + hash2(i, 4, 12) * (SAND_W - 2)) * TS, y: y * TS + Math.floor(hash2(i, 5, 13) * 6),
           c: cols[Math.floor(hash2(i, 6, 14) * cols.length)], towel: hash2(i, 7, 15) >= 0.6 });
       }
     }
-    this.walkers = Array.from({ length: Math.min(opts.crowd ? 900 : 320, pop) }, () => ({
-      i0: r() * this.beach.length, off: 0.3 + r() * 2.2, v: (0.15 + r() * 0.5) * (r() < 0.5 ? -1 : 1),
+    this.walkers = Array.from({ length: opts.crowd ? Math.min(900, pop) : 0 }, () => ({ // a praia já tem os moradores de verdade
+      i0: r() * this.beach.length, off: 0.4 + r() * (SAND_W - 1), v: (0.15 + r() * 0.5) * (r() < 0.5 ? -1 : 1),
       skin: pick(r, SKIN), cloth: pick(r, CLOTH), ph: r() * 10,
     }));
     const verao = city.estacao === 'verao';
@@ -56,8 +56,8 @@ export class Live {
     this.cars = Array.from({ length: nC }, (_, i) => ({ y0: r() * MAP_H, lane: i % 2, c: pick(r, CARS), v: (verao ? 1 : 2) + r() * 1.5 }));
     this.gulls = Array.from({ length: 7 }, () => ({ x: 70 + r() * 20, y0: r() * MAP_H, v: 1 + r(), ph: r() * 6 }));
     this.boats = [
-      { x: world.coast[204] + 5, y: 204, c: '#FF3C38' }, { x: world.coast[209] + 6, y: 209, c: '#2E86C1' },
-      { x: world.coast[214] + 4, y: 213, c: '#FFD166' }, { x: world.coast[145] + 4, y: 144, c: '#27AE60' },
+      { x: world.coast[204] + SAND_W + 3, y: 204, c: '#FF3C38' }, { x: world.coast[209] + SAND_W + 4, y: 209, c: '#2E86C1' },
+      { x: world.coast[214] + SAND_W + 2, y: 213, c: '#FFD166' }, { x: world.coast[145] + SAND_W + 2, y: 144, c: '#27AE60' },
     ];
     this.crab = { x: 0, y: 0 };
   }
@@ -71,7 +71,7 @@ export class Live {
     // brilho do sol na água
     for (let y = y0; y <= y1; y += 2) for (let k = 0; k < 3; k++) {
       const ph = hash2(y, k, 21) * 6.28;
-      if (Math.sin(t * 1.7 + ph) > 0.92) P((w.coast[y] + 5 + hash2(y, k, 22) * 25) * TS, y * TS + k * 3, 3, 1, 'rgba(255,255,255,.7)');
+      if (Math.sin(t * 1.7 + ph) > 0.92) P((w.coast[y] + SAND_W + 2 + hash2(y, k, 22) * 22) * TS, y * TS + k * 3, 3, 1, 'rgba(255,255,255,.7)');
     }
     // espuma
     for (let y = y0; y <= y1; y++) {
@@ -162,7 +162,7 @@ export class Live {
     }
     // passeio de barco Praia do Morro <-> Três Ilhas
     { const k = (Math.sin(t * 0.08) + 1) / 2;
-      const px = (w.coast[110] + 5 + k * 15) * TS, py = (110 - k * 34) * TS;
+      const px = (w.coast[110] + SAND_W + 3 + k * 13) * TS, py = (110 - k * 34) * TS;
       if (vis(py)) { P(px, py, 10, 4, '#F2F2F2'); P(px + 2, py - 3, 6, 3, '#2E86C1'); P(px, py + 4, 10, 1, '#1A5276');
         P(px + 10, py + 2, 4, 1, 'rgba(255,255,255,.6)'); } }
     // vapor da panela de Meaípe
@@ -173,7 +173,7 @@ export class Live {
       const vazio = Math.round(hh * (1 - nivel / 100)); if (vazio) P(x, y, ww, vazio, '#4A5A66'); }
     // Monazito
     { const y = 157.5 + Math.sin(t * 0.3) * 2.5;
-      const px = Math.round((w.coast[Math.floor(y)] + 1.2 + Math.sin(t * 0.9) * 0.9) * TS), py = Math.round(y * TS);
+      const px = Math.round((w.coast[Math.floor(y)] + 2.5 + Math.sin(t * 0.9) * 1.5) * TS), py = Math.round(y * TS);
       const g = Math.sin(t * 3) > 0 ? 'rgba(156,246,200,.35)' : 'rgba(156,246,200,.2)';
       P(px - 3, py - 4, 13, 11, g); P(px - 1, py - 6, 9, 15, g);
       const lg = Math.sin(t * 12) > 0 ? 1 : 0;

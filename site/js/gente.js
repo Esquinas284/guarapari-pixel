@@ -2,7 +2,7 @@
 // Cada um tem rotina pelo relógio real de Guarapari: casa -> trabalho -> almoço -> praia -> casa -> dormir.
 // A posição é função só do horário (e do @), então todo mundo que abre o site vê a mesma pessoa no mesmo lugar.
 import { TS, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
-import { rodoviaX, isRocky } from './world.js';
+import { rodoviaX, isRocky, SAND_W } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
 import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
 
@@ -78,7 +78,7 @@ export class Gente {
     return rows.length ? rows : [118];
   }
   areia(m, k, f = 0.5) { const rows = this.sandRows(m.b), y = rows[Math.floor(hash2(hashStr(m.u), k, 5) * rows.length)];
-    return { x: (this.w.coast[y] + 0.4 + f * 2) * TS, y: y * TS + 2, beachY: y }; }
+    return { x: (this.w.coast[y] + 0.6 + f * (SAND_W - 1.6)) * TS, y: y * TS + 2, beachY: y }; }
   orla(y) { return { x: (this.w.coast[y] - 1) * TS + 2, y: y * TS + 1 }; }
   placesOf(m) {
     const u = hashStr(m.u), h = k => hash2(u, k, 31);
@@ -99,10 +99,10 @@ export class Gente {
     if (cand) tr = { ...front(L.camara, (cand.num / 10 - 3) * 16), r: 1, yo: (cand.num / 10) % 2 ? 0 : 9, nome: `Em campanha: vote ${cand.num}!`, emoji: '🗳️', act: 'prefeito', sign: true, num: cand.num };
     else if (/prefeit/.test(pt)) tr = { ...front(L.camara, (h(12) - 0.5) * 20), r: 3, nome: 'Em campanha na Câmara', emoji: '🗳️', act: 'prefeito', sign: true };
     else if (/batman/.test(pt)) tr = { x: (L.radium.x + 1) * TS, y: L.radium.y * TS - 1, r: 10, nome: 'Vigiando a cidade do alto do Radium', emoji: '🦇', act: 'batman' };
-    else if (/tartaruga/.test(pt)) tr = { x: (this.w.coast[ay] + 5) * TS, y: ay * TS, r: 6, nome: 'Surfando', emoji: '🏄', act: 'tartaruga', water: true };
+    else if (/tartaruga/.test(pt)) tr = { x: (this.w.coast[ay] + SAND_W + 2) * TS, y: ay * TS, r: 6, nome: 'Surfando', emoji: '🏄', act: 'tartaruga', water: true };
     else if (m.p === 'salva-vidas' && this.w.posto) tr = { x: this.w.posto.x + 2, y: this.w.posto.y + 18, r: 8, nome: 'De olho no mar, no posto', emoji: '🛟', act: 'mar' };
-    else if (m.p === 'surfista') tr = { x: (this.w.coast[ay] + 5) * TS, y: ay * TS, r: 6, nome: 'Surfando', emoji: '🏄', act: 'mar', water: true };
-    else if (sp === 'mar') tr = { x: (this.w.coast[ay] + 2.4) * TS, y: ay * TS + 2, r: 1, nome: 'Pescando na beira da praia', emoji: '🎣', act: 'mar', rod: true };
+    else if (m.p === 'surfista') tr = { x: (this.w.coast[ay] + SAND_W + 2) * TS, y: ay * TS, r: 6, nome: 'Surfando', emoji: '🏄', act: 'mar', water: true };
+    else if (sp === 'mar') tr = { x: (this.w.coast[ay] + SAND_W - 0.6) * TS, y: ay * TS + 2, r: 1, nome: 'Pescando na beira da praia', emoji: '🎣', act: 'mar', rod: true };
     else if (sp === 'panela') tr = { ...jit(this.orla(ay), 2), r: 2, nome: 'Trabalhando num quiosque da orla', emoji: '🥥', act: 'panela' };
     else if (m.p === 'motorista') tr = { x: rodoviaX(ay) * TS + 4, y: ay * TS, r: 0, nome: 'Rodando na Rodovia do Sol', emoji: '🚗', act: 'turismo', drive: true };
     else if (sp === 'turismo' && m.p !== 'corretor') tr = { ...front(L.radium, (h(12) - 0.5) * 30), r: 5, nome: 'Recebendo turista no Centro', emoji: '🛎️', act: 'turismo' };

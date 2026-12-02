@@ -91,13 +91,38 @@ export function desenharCavalo(P, x, y, ang, cor, t, moving) {
   P(x - f * 6 + (f > 0 ? 0 : -1), y - 3 + Math.round(g), 1, 4, '#1B1B1B'); // rabo
   P(x + f * 8 + (f > 0 ? 0 : -1), y - 5, 1, 1, '#111'); // olho
 }
+// cachorro em "pixel fino" (meio pixel do mapa), com contorno: do mesmo tamanho e estilo dos bonecos HD
+const DOG = {
+  corpo: ['...........dd...', '..........dccd..', '..........cckcl.', '..........ccclkk', '..........cccll.',
+          '..ddddddddccc...', '..cccccccccc....', '..cclllllllc....'],
+  pernasA: ['..c.c.....c.c...', '.c...c...c...c..', '.k...k...k...k..'],
+  pernasB: ['..c.c.....c.c...', '..c.c.....c.c...', '..k.k.....k.k...'],
+};
+const SCD = 4, dogCache = new Map();
+const tom = (hex, f) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, m = v => Math.max(0, Math.min(255, Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f))));
+  return `rgb(${m(r)},${m(g)},${m(b)})`; };
+function quadroDog(cor, passo, rabo) {
+  const k = cor + passo + rabo; if (dogCache.has(k)) return dogCache.get(k);
+  const rows = [...DOG.corpo, ...(passo ? DOG.pernasA : DOG.pernasB)].map(r => r.split(''));
+  if (rabo) { rows[3][0] = 't'; rows[4][1] = 't'; } else { rows[5][0] = 't'; rows[5][1] = 't'; }
+  const W = 16, H = rows.length, c = document.createElement('canvas'); c.width = (W + 2) * SCD; c.height = (H + 2) * SCD;
+  const g = c.getContext('2d'), pal = { c: cor, d: tom(cor, -0.3), l: tom(cor, 0.45), k: '#1B1B1B', t: tom(cor, -0.15) };
+  g.fillStyle = '#2B1B12';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rows[y][x] !== '.') g.fillRect(x * SCD, y * SCD, 3 * SCD, 3 * SCD); // contorno
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const ch = rows[y][x]; if (ch === '.') continue; g.fillStyle = pal[ch]; g.fillRect((x + 1) * SCD, (y + 1) * SCD, SCD, SCD); }
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(13 * SCD, 3 * SCD, SCD, SCD); // brilho no olho
+  dogCache.set(k, c); return c;
+}
 export function desenharDog(P, x, y, cor, t, moving, dir = 1) {
-  const wag = Math.sin(t * 14) > 0 ? 1 : 0, step = moving && Math.sin(t * 18) > 0 ? 1 : 0;
-  P(x - 3, y + 2, 7, 1, 'rgba(0,0,0,.2)');
-  P(x - 2, y - 1, 5, 2, cor); P(x - 2, y + 1, 1, 1 - step, cor); P(x + 2, y + 1, 1, step, cor);
-  P(x + dir * 3 + (dir > 0 ? 0 : -1), y - 2, 2, 2, cor); P(x + dir * 3 + (dir > 0 ? 1 : -1), y - 3, 1, 1, '#5A3A22');
-  P(x - dir * 3 + (dir > 0 ? 0 : 0), y - 2 - wag, 1, 2, cor);
-  P(x + dir * 4 + (dir > 0 ? 0 : -1), y - 1, 1, 1, '#111');
+  const ctx = P.ctx;
+  if (!ctx || typeof document === 'undefined') { P(x - 2, y - 1, 5, 2, cor); return; }
+  const passo = moving && Math.sin(t * 16) > 0 ? 1 : 0, rabo = Math.sin(t * (moving ? 12 : 7)) > 0 ? 1 : 0, bob = moving && passo ? 0.5 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - 3.5, y + 1.5, 8, 1);
+  const q = quadroDog(cor, passo, rabo), w = 18 * 0.5, h = 13 * 0.5, X = x - 4.5, Y = y + 2.5 - h - bob;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  if (dir < 0) { ctx.save(); ctx.translate(x * 2, 0); ctx.scale(-1, 1); ctx.drawImage(q, X, Y, w, h); ctx.restore(); }
+  else ctx.drawImage(q, X, Y, w, h);
+  ctx.imageSmoothingEnabled = sm;
 }
 
 // pontos fixos (sempre visíveis no mapa)

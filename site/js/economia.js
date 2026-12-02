@@ -1,7 +1,7 @@
 // A vida em Guarapari Pixel: mochila, itens, horta (cresce no tempo real), mercado, pedidos dos moradores,
 // amizade (corações), escavação de artefatos pro museu, cocos e cozinha. Tudo salvo no aparelho.
 import { TS, PROF, LANDMARKS } from './config.js';
-import { T, isRocky } from './world.js';
+import { T, isRocky, SAND_W } from './world.js';
 import { hash2, hashStr, rng, pick, pixelText } from './util.js';
 
 const ls = {
@@ -134,7 +134,7 @@ export class Economia {
   gerarLixo() {
     const r = rng(hashStr('lixo' + hoje())), rows = [], out = [];
     for (let y = 3; y < 236; y++) if (this.w.sandW[y] > 0 && !isRocky(y)) rows.push(y);
-    for (let i = 0; i < 26; i++) { const y = rows[Math.floor(r() * rows.length)]; out.push({ id: i, x: (this.w.coast[y] + 0.3 + r() * 2.4) * TS, y: y * TS + 1 + r() * 6, k: Math.floor(r() * 4) }); }
+    for (let i = 0; i < 26; i++) { const y = rows[Math.floor(r() * rows.length)]; out.push({ id: i, x: (this.w.coast[y] + 0.3 + r() * (SAND_W - 0.6)) * TS, y: y * TS + 1 + r() * 6, k: Math.floor(r() * 4) }); }
     return out;
   }
   recolher(px, py) {

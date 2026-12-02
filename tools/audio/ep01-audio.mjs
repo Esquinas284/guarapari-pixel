@@ -56,10 +56,14 @@ for (let b = 0; bar0 + b * beat * 4 < end + 0.5; b++) {
 }
 // acorde final
 const [fb, fch] = CH[0];
-place(music, kick(), B.final, 0.6); place(music, bass(midi(fb), 0.9), B.final, 0.45);
-fch.forEach((n, i) => place(music, marimba(midi(n + 12), 1.2), B.final + i * 0.012, 0.25, (i - 2) * 0.25));
-// fade-in curtinho e fade-out
-for (const chn of [music.L, music.R]) for (let i = 0; i < chn.length; i++) { const t = i / SR; chn[i] *= Math.min(1, t / 0.08) * Math.min(1, Math.max(0, (end - t) / 0.8)); }
+if (!B.loop) { // no vídeo em loop não tem acorde final: a música continua no começo
+  place(music, kick(), B.final, 0.6); place(music, bass(midi(fb), 0.9), B.final, 0.45);
+  fch.forEach((n, i) => place(music, marimba(midi(n + 12), 1.2), B.final + i * 0.012, 0.25, (i - 2) * 0.25));
+}
+// fade-in curtinho e fade-out (no loop, sem fade: o fim emenda no começo). B.hush = silêncio dramático de 0,4 s
+for (const chn of [music.L, music.R]) for (let i = 0; i < chn.length; i++) { const t = i / SR;
+  const h = B.hush != null ? Math.min(1, Math.max(0, Math.abs(t - (B.hush + 0.2)) - 0.2) / 0.03) : 1;
+  chn[i] *= h * (B.loop ? 1 : Math.min(1, t / 0.08) * Math.min(1, Math.max(0, (end - t) / 0.8))); }
 S.reverb(music, 0.16);
 S.normalize(music, -3);
 S.writeWav(path.join(outDir, 'music.wav'), music);
@@ -87,6 +91,14 @@ const LIB = {
   ding: s => S.bell(midi(84 + (s % 3) * 3), 0.7),
   boop: () => S.osc(0.35, t => 310 - 160 * t + 18 * Math.sin(t * 60), 'tri', t => env(t, 0.005, 0.12)),
   tom: () => S.mix(S.osc(0.4, t => 90 + 70 * Math.exp(-t / 0.05), 'sine', t => env(t, 0.001, 0.15)), S.lowpass(N(0.1, 41), 1500).map((v, i) => v * env(i / SR, 0.001, 0.02) * 0.5)),
+  siren: () => S.osc(0.5, t => 900 + 350 * Math.sin(t * 2 * Math.PI * 6), 'tri', t => env(t, 0.01, 0.2) * 0.6),
+  clang: () => S.mix(S.bell(midi(70), 0.9), S.scale(S.bell(midi(77), 0.7), 0.6), S.highpass(N(0.08, 61), 2500).map((v, i) => v * env(i / SR, 0.0005, 0.02)), S.osc(0.3, t => 80 + 60 * Math.exp(-t / 0.02), 'sine', t => env(t, 0.001, 0.08))),
+  tic: s => S.mix(S.highpass(N(0.03, s), 5000).map((v, i) => v * env(i / SR, 0.0003, 0.006)), S.osc(0.06, 1700, 'sine', t => env(t, 0.0005, 0.015) * 0.5)),
+  splash: () => S.bandpass(N(0.6, 71), t => 2500 - 1800 * t, 0.8).map((v, i) => v * env(i / SR, 0.004, 0.18) * 1.6),
+  coins: () => { const o = S.track(1); for (let k = 0; k < 7; k++) place(o, S.bell(midi(96 + (k * 5) % 9), 0.25), k * 0.06, 0.35, 0); return o.L; },
+  plane: () => S.mix(S.bandpass(N(1.6, 81), t => 400 + 900 * Math.sin(Math.PI * t / 1.6), 0.9).map((v, i) => v * Math.sin(Math.PI * Math.min(1, i / SR / 1.6)) * 1.8), S.osc(1.6, t => 180 + 40 * t, 'saw', t => Math.sin(Math.PI * Math.min(1, t / 1.6)) * 0.08)),
+  cash: () => { const o = S.track(1); place(o, S.highpass(N(0.05, 91), 3000).map((v, i) => v * env(i / SR, 0.0005, 0.01)), 0, 0.8); place(o, S.bell(midi(93), 0.6), 0.05, 0.5); place(o, S.bell(midi(100), 0.7), 0.12, 0.45); return o.L; },
+  lock: () => S.mix(S.highpass(N(0.03, 101), 2500).map((v, i) => v * env(i / SR, 0.0003, 0.004) * 1.4), S.osc(0.2, t => 110 + 80 * Math.exp(-t / 0.015), 'sine', t => env(t, 0.001, 0.05))),
   final: () => S.highpass(N(1.6, 51), 5000).map((v, i) => v * env(i / SR, 0.002, 0.45) * 0.35),
 };
 let seed = 100;

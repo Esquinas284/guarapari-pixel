@@ -25,6 +25,7 @@ export function coastX(y) {
   const s = t * t * (3 - 2 * t);
   return x0 + (x1 - x0) * s + Math.sin(y * 0.9) * 0.5;
 }
+export const SAND_W = 6; // largura da faixa de areia (tiles)
 export const rodoviaX = y => 30 + Math.round(Math.sin(y * 0.035) * 1.5);
 const inRanges = (y, r) => r.some(([a, b]) => y >= a && y <= b);
 export const isRocky = y => inRanges(y, ROCKY);
@@ -42,7 +43,7 @@ export function buildWorld() {
     const cx = Math.round(coastX(y));
     coast[y] = cx;
     const rocky = isRocky(y);
-    const sw = rocky ? 0 : 3;
+    const sw = rocky ? 0 : SAND_W;
     sandW[y] = sw;
     const black = y >= BLACK_RANGE[0] && y <= BLACK_RANGE[1];
     for (let x = 0; x < MAP_W; x++) {
@@ -71,7 +72,7 @@ export function buildWorld() {
   [[76, 70, 2.2, 1.7], [82, 74, 2.6, 2.1], [78.5, 79, 1.9, 1.6]].forEach(([a, b, c, e]) =>
     ellipse(a, b, c, e, (x, y, d) => set(x, y, d > 0.5 ? T.ROCK : T.FOREST)));                // Três Ilhas
   ellipse(73, 30, 2, 1.6, (x, y, d) => set(x, y, d > 0.5 ? T.ROCK : T.FOREST));              // ilhota de Setiba
-  ellipse(coast[151] + 4.5, 151, 1.6, 1.4, (x, y) => set(x, y, T.ROCK));                     // Pedra da Paquera
+  ellipse(coast[151] + SAND_W + 1.5, 151, 1.6, 1.4, (x, y) => set(x, y, T.ROCK));                     // Pedra da Paquera
 
   // 3. Morro da Pescaria
   ellipse(63, 88, 11, 8, (x, y, d) => {
@@ -98,8 +99,8 @@ export function buildWorld() {
       set(x, yy, T.RIVER); set(x, yy + 1, T.RIVER);
     }
   };
-  river(x => 74 + Math.sin(x * 0.3) * 1.2, coast[74] + 2);
-  river(x => 145 + Math.sin(x * 0.22) * 0.8, coast[145] + 2);
+  river(x => 74 + Math.sin(x * 0.3) * 1.2, coast[74] + SAND_W);
+  river(x => 145 + Math.sin(x * 0.22) * 0.8, coast[145] + SAND_W);
 
   // 7. Rodovia do Sol (passa por cima dos rios = ponte)
   for (let y = 0; y < MAP_H; y++) { const rx = rodoviaX(y); set(rx, y, T.ROAD); set(rx + 1, y, T.ROAD); }
