@@ -10,6 +10,7 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 | Vida | `gente.js`, `live.js` | Moradores com rotina pelo relógio real, mar, carros, nuvens, dia e noite |
 | Personagem | `boneco.js`, `avatar.js` | Boneco 9×15 na mesma grade de pixel do mapa, com fantasias e uniformes, editor e código de visual público |
 | Jogo | `jogo.js`, `veiculos.js`, `casa.js`, `minigames.js` | Controle, física, veículos, pets, interiores, pescaria e frescobol, missões |
+| Vida na cidade | `economia.js` | Mochila e itens, Horta Comunitária (cresce no tempo real, regar dobra), Mercado do Peixe, Casa da Lavoura (sementes e ferramentas), Quadro de Pedidos com moradores reais, amizade com corações e presentes, escavação diária de artefatos, Museu do Radium, cozinha na Panela de Meaípe, cocos |
 | Progresso | `progresso.js` | XP, nível e título, moedas, prêmio diário, loja e envio pro ranking |
 | Servidor | `api/server.mjs` (VPS, 127.0.0.1:5190, pelo túnel Cloudflare) | Ranking com limites contra trapaça. É aqui que entram contas e benefícios |
 | Cartório | `bot/` (VPS) | Lê comentários do Instagram, cadastra moradores e visuais, e publica a cidade |
@@ -17,7 +18,8 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 ## Loop de retenção
 
 1. **Todo dia:** prêmio por sequência de dias (50 → 400 🪙), 3 missões sorteadas iguais pra todos e a rotina dos moradores, que muda com o horário.
-2. **Sessão:** conversar (álbum), pescar (o Marlim é raro), frescobol (recorde), conchas, explorar bairros e casas.
+2. **Sessão:** plantar e voltar pra colher, atender pedidos, cavar os pontos do dia, pescar e cozinhar pra vender, conversar e presentear (corações), frescobol, conchas, explorar bairros e casas.
+   Desempenho: modo leve automático em celular fraco (resolução limitada, sem nuvens, brilhos e vinheta, 30 fps).
 3. **Longo prazo:** nível e título, ranking, coleção (álbum, balde, conchas) e um visual raro para exibir.
 4. **Social:** o visual público vai por comentário no Instagram, o boneco aparece nos vídeos e a foto vira Stories.
 

@@ -28,11 +28,13 @@ function entrada(ui, cb) {
   return () => removeEventListener('keydown', key, true);
 }
 
-export function pescar(som = () => {}) {
+export function pescar(som = () => {}, op = {}) {
   return new Promise(resolve => {
     const ui = overlay('🎣 Pescaria');
-    let tot = 0; PEIXES.forEach(p => (tot += p.peso));
-    let r = Math.random() * tot, peixe = PEIXES[0]; for (const p of PEIXES) { if ((r -= p.peso) < 0) { peixe = p; break; } }
+    const peso = p => p.peso * (op.vara && p.raro !== 'comum' ? 1.7 : 1);
+    let tot = 0; PEIXES.forEach(p => (tot += peso(p)));
+    let r = Math.random() * tot, peixe = PEIXES[0]; for (const p of PEIXES) { if ((r -= peso(p)) < 0) { peixe = p; break; } }
+    if (op.vara) peixe = { ...peixe, zona: Math.min(0.5, peixe.zona * 1.35) };
     let fase = 'espera', t0 = performance.now(), espera = 1200 + Math.random() * 2600, acertos = 0, erros = 0, zona0 = Math.random() * (1 - peixe.zona), raf;
     const fim = (ok) => { fase = 'fim'; setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? peixe : null); }, ok ? 2200 : 1500); };
     ui.el.querySelector('.mgx').onclick = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve(null); };

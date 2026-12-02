@@ -9,6 +9,7 @@ import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
 import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, PEIXES } from './minigames.js';
+import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -17,6 +18,9 @@ const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const VIDEO = params.has('video');            // ?video  (sem interface)   ?video=manual (quadro a quadro via GP.render)
 const MANUAL = params.get('video') === 'manual';
+// modo leve: celular fraco (pouca memória/poucos núcleos), ou escolhido no perfil
+const QUAL = (() => { try { return localStorage.getItem('gp_qualidade'); } catch { return null; } })();
+const LEVE = params.has('leve') || QUAL === 'leve' || (!QUAL && ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4));
 let forcedHour = params.has('hora') ? Number(params.get('hora')) : null;
 if (VIDEO) document.body.classList.add('video');
 
@@ -47,7 +51,7 @@ function resize() {
     Object.assign(cv.style, { width: W * k + 'px', height: H * k + 'px', left: (innerWidth - W * k) / 2 + 'px', top: (innerHeight - H * k) / 2 + 'px' });
     return;
   }
-  DPR = Math.min(3, window.devicePixelRatio || 1);
+  DPR = Math.min(LEVE ? 1.5 : 3, window.devicePixelRatio || 1);
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   cam.z = snapZ(cam.z); clampCam();
@@ -260,7 +264,7 @@ function render(tMs) {
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
-  if (!VIDEO) vinheta();
+  if (!VIDEO && !LEVE) vinheta();
 }
 let lastT = null, VIN = null;
 function vinheta() { // bordas levemente escuras: dá profundidade e foco no centro
@@ -277,7 +281,8 @@ function seguirJogador() {
   const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * 0.48 / cam.z;
   cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; clampCam();
 }
-function loop(now) { stepFly(now); render(now); requestAnimationFrame(loop); }
+let ultimoQuadro = 0;
+function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro < 31) return; ultimoQuadro = now; stepFly(now); render(now); }
 
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
@@ -303,6 +308,7 @@ addEventListener('keydown', e => {
   if (k === 'f') tirarFoto();
   if (k === 'h' && jogo.p.modo === 'carro') jogo.som('buzina');
   if (k === 'm') openMissoes();
+  if (k === 'i' || k === 'b') openMochila();
 });
 addEventListener('keyup', e => { if (jogo) { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; jogo.keys.delete(k); } });
 addEventListener('blur', () => jogo?.keys.clear());
@@ -589,6 +595,7 @@ function montar() {
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
   ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO ? 1 : 2 }));
   live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
+  if (LEVE) { live.nuvens = false; live.leve = true; }
   if (!VIDEO) {
     gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v);
     if (novos) gente.novos = novos;
@@ -632,6 +639,13 @@ const jogoUI = {
     b.hidden = false; b.textContent = p.label;
   },
   falar: m => falarCom(m),
+  escolherSemente(c) {
+    const s = jogo.eco.lista('semente');
+    if (!s.length) return toast('🌱 Sem sementes! Compre na Casa da Lavoura, ao lado da horta.');
+    openSheet(`<h2>🌱 O que plantar?</h2>${s.map(it => `<button class="row" data-id="${it.id}"><span style="font-size:26px">${it.e}</span><span><b>${esc(it.n)}</b> × ${it.qtd}<br><small>Fica pronto em ${PLANTAS[it.planta].min} min · rende ${esc(ITENS[it.planta].n)} (${ITENS[it.planta].v} 🪙)</small></span></button>`).join('')}`, 'plantar');
+    body.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { if (jogo.eco.plantar(c, b.dataset.id)) { closeSheet(); jogo.som('oi'); prog.ganhar(5, 0, '🌱 Plantado'); jogo.evento('plantar'); toast('🌱 Plantado! Rega pra crescer mais rápido e render o dobro.'); } });
+  },
+  lavoura() { openLavoura(); }, mercado() { openMercado(); }, pedidos() { openPedidos(); }, museu() { openMuseu(); }, cozinha() { openCozinha(); },
   shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); },
   zoom(d) { const nz = stepZ(d); cam.z = nz; clampCam(); },
   monazito() { jogo.som('oi'); toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); },
@@ -649,7 +663,7 @@ const jogoUI = {
   async minigame(tipo) {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 };
     if (tipo === 'pescar') {
-      const pe = await pescar(t => jogo.som(t));
+      const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara') });
       if (pe) toast(`🐟 ${pe.nome} pro balde! Peixes pescados: ${Object.values(jogo.peixes).reduce((a, b) => a + b, 0) + 1}`);
       return pe;
     }
@@ -726,11 +740,15 @@ function openAlbum() {
     <div class="bar"><i style="width:${conhecidos.length / Math.max(1, ativos.length) * 100}%"></i></div>
     <p class="hint">Converse com um morador para colar a figurinha dele aqui.</p>
     <div class="album">${ativos.map(m => jogo.album.has(m.u)
-      ? `<div class="fig" title="@${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="32" height="48" alt=""><small>${esc(m.n.split(' ')[0])}</small></div>`
+      ? `<div class="fig" title="@${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="32" height="48" alt=""><small>${esc(m.n.split(' ')[0])}</small><small class="cor">${jogo.eco.coracoes(m.u) ? '❤️' + jogo.eco.coracoes(m.u) : ''}</small></div>`
       : `<div class="fig nao"><span>?</span><small>${m.fundador ? '⭐' : ''}</small></div>`).join('')}</div>`, 'album');
 }
 function openViajar() {
+  const lg = jogo.eco.lg;
   const lugares = [
+    { nome: '🌱 Horta Comunitária', x: lg.horta.x + 48, y: lg.horta.y + lg.horta.h + 6 }, { nome: '🐟 Mercado do Peixe', x: lg.mercado.x, y: lg.mercado.y + 6 },
+    { nome: '📋 Quadro de Pedidos (Câmara)', x: lg.quadro.x, y: lg.quadro.y + 6 }, { nome: '🏛️ Museu do Radium', x: lg.museu.x, y: lg.museu.y + 6 },
+    { nome: '🍲 Panela de Meaípe', x: lg.cozinha.x, y: lg.cozinha.y + 6 }, { nome: '🐴 Haras', x: 38 * TS, y: 48 * TS },
     ...BAIRROS.filter(b => b.id !== 'outros' && b.bx0 != null).map(b => ({ nome: '🏘️ ' + b.nome, x: b.lx * TS, y: (b.by1 + 0.6) * TS })),
     ...LANDMARKS.filter(l => l.id !== 'placa').map(l => ({ nome: '📍 ' + l.nome, x: (l.x + l.w / 2) * TS, y: (l.y + l.h + 1) * TS })),
     ...AREAS_INFO.filter(a => ['marlim', 'areia-preta', 'siribeira'].includes(a.id)).map(a => ({ nome: '🏖️ ' + a.nome, x: (a.x - 0.5) * TS, y: (a.y + a.h / 2) * TS })),
@@ -754,7 +772,8 @@ function falarCom(m) {
   dlg = { ...c, i: 0 };
   $('#dlgAv').src = avatarImg(m, 3);
   $('#dlgNome').textContent = '@' + m.u;
-  $('#dlgSub').textContent = `${profOf(m).emoji} ${profOf(m).nome}${m.fundador ? ' · ⭐ Fundador nº ' + m.fundador : ''}`;
+  $('#dlgSub').textContent = `${profOf(m).emoji} ${profOf(m).nome}${m.fundador ? ' · ⭐ Fundador nº ' + m.fundador : ''} · ${'❤️'.repeat(Math.max(0, c.coracoes || 0)) || '🤍'}`;
+  $('#dlgGift').onclick = e => { e.stopPropagation(); fecharDlg(); openPresente(m); };
   $('#dlg').hidden = false;
   mostrarFala();
   if (c.novo) setTimeout(() => toast(`📒 Figurinha nova no álbum! (${c.total})`), 400);
@@ -789,9 +808,11 @@ function openEu() {
     <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🔥 ${prog.streak.n || 0} dia(s) seguido(s)</span>
       <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
+    <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
-  $('#eRank').onclick = openRanking; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
+  $('#eRank').onclick = openRanking;
+  $('#eQual').onclick = () => { try { localStorage.setItem('gp_qualidade', LEVE ? 'alta' : 'leve'); } catch {} location.reload(); }; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
 }
 const CATS = [['xp', '⭐ Nível'], ['peixes', '🎣 Pescador'], ['fresco', '🏓 Frescobol'], ['album', '📒 Amigos']];
 async function openRanking(cat = 'xp') {
@@ -808,6 +829,74 @@ async function openRanking(cat = 'xp') {
   el.innerHTML = `${r.top.map((x, i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i + 1}</span><span class="nm">${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
     ${r.voce && r.voce.pos > r.top.length ? `<div class="rank eu"><span class="pos">${r.voce.pos}</span><span class="nm">${esc(r.voce.nome)} (você)</span><span class="ct">${val(r.voce)}</span></div>` : ''}
     <p class="hint">${r.total.toLocaleString('pt-BR')} jogadores</p>`;
+}
+const nomeTipo = k => ITENS[k]?.n || { peixe: 'peixe (qualquer)', artefato: 'artefato (qualquer)', prato: 'prato pronto (qualquer)' }[k] || k;
+const emojiTipo = k => ITENS[k]?.e || { peixe: '🐟', artefato: '🏺', prato: '🍲' }[k] || '📦';
+function openMochila() {
+  const it = jogo.eco.lista(), tot = it.reduce((a, b) => a + b.qtd * b.v, 0);
+  openSheet(`<h2>🎒 Mochila <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>
+    ${it.length ? `<div class="inv">${it.map(x => `<div class="slot" title="${esc(x.n)}"><span>${x.e}</span><b>${x.qtd}</b><small>${esc(x.n)}</small></div>`).join('')}</div>
+      <p class="hint">Vale ${tot.toLocaleString('pt-BR')} 🪙 no Mercado do Peixe (Praia do Morro).</p>`
+      : `<p class="empty">Mochila vazia. Pesque, sacuda coqueiros, cave os pontos brilhando e plante na horta!</p>`}
+    <div class="acts"><button id="mbCol">🎒 Coleções</button><button id="mbEu">⭐ Perfil</button></div>`, 'mochila');
+  $('#mbCol').onclick = openColecao; $('#mbEu').onclick = openEu;
+}
+function openLavoura() {
+  const sem = Object.entries(ITENS).filter(([, x]) => x.t === 'semente');
+  openSheet(`<h2>🏪 Casa da Lavoura <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>
+    <p class="hint">Plante na Horta Comunitária ao lado. As plantas crescem no tempo real, até com o site fechado.</p>
+    ${sem.map(([id, x]) => `<div class="loja"><span style="font-size:24px">${x.e}</span><span class="nm"><b>${esc(x.n)}</b><br><small>${PLANTAS[x.planta].min} min · vira ${esc(ITENS[x.planta].n)} (${ITENS[x.planta].v} 🪙, o dobro se regar)</small></span>
+      <button class="tag" data-c="${id}" data-q="1">1 · ${x.c}🪙</button><button class="tag" data-c="${id}" data-q="5">5 · ${x.c * 5}🪙</button></div>`).join('')}
+    <h3>🧰 Ferramentas</h3>
+    ${Object.entries(UPGRADES).map(([id, u]) => `<div class="loja"><span style="font-size:24px">${u.e}</span><span class="nm"><b>${esc(u.n)}</b><br><small>${esc(u.d)}</small></span>
+      ${jogo.eco.upg.has(id) ? '<span class="tag on">✓ Seu</span>' : `<button class="tag" data-u="${id}">${u.c}🪙</button>`}</div>`).join('')}`, 'lavoura');
+  body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const x = ITENS[b.dataset.c], q = +b.dataset.q, c = x.c * q;
+    if (prog.moedas < c) return toast(`Faltam ${c - prog.moedas} 🪙.`); prog.moedas -= c; prog.salvar(); jogo.eco.add(b.dataset.c, q); jogo.som('oi'); toast(`🛍️ ${q}× ${x.n}`); openLavoura(); jogoUI.hud(); });
+  body.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const u = UPGRADES[b.dataset.u];
+    if (prog.moedas < u.c) return toast(`Faltam ${u.c - prog.moedas} 🪙.`); prog.moedas -= u.c; prog.salvar(); jogo.eco.upg.add(b.dataset.u); jogo.eco.salvar(); jogo.som('missao'); toast(`🧰 ${u.n} é seu!`); openLavoura(); jogoUI.hud(); });
+}
+function openMercado() {
+  const it = jogo.eco.lista().filter(x => x.t !== 'semente');
+  openSheet(`<h2>🐟 Mercado do Peixe <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>
+    <p class="hint">Compro peixe, coco, colheita, artefato e prato pronto. Preço justo, palavra de pescador.</p>
+    ${it.length ? it.map(x => `<div class="loja"><span style="font-size:24px">${x.e}</span><span class="nm"><b>${esc(x.n)}</b> × ${jogo.eco.inv[x.id]}<br><small>${x.v} 🪙 cada</small></span>
+      <button class="tag" data-v="${x.id}" data-q="1">Vender 1</button><button class="tag" data-v="${x.id}" data-q="all">Tudo · ${x.v * jogo.eco.inv[x.id]}🪙</button></div>`).join('')
+      : '<p class="empty">Nada pra vender ainda. Vai pescar!</p>'}`, 'mercado');
+  body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const id = b.dataset.v, q = b.dataset.q === 'all' ? jogo.eco.inv[id] : 1, v = ITENS[id].v * q;
+    if (!jogo.eco.tirar(id, q)) return; jogo.som('concha'); prog.ganhar(Math.max(1, Math.round(v / 20)), v, `💰 Vendeu ${q}× ${ITENS[id].n}`); jogo.evento('vender'); openMercado(); });
+}
+function openPedidos() {
+  const ps = jogo.eco.pedidos(city.moradores);
+  openSheet(`<h2>📋 Quadro de Pedidos</h2><p class="hint">Os moradores (gente de verdade!) pedem coisas todo dia. Entregar dá moedas, XP e amizade.</p>
+    ${ps.map(p => `<div class="pedido ${p.feito ? 'ok' : ''}"><img src="${avatarImg(p.m, 2)}" width="33" height="48" alt=""><span class="nm"><b>@${esc(p.m.u)}</b><br>precisa de <b>${p.n}× ${emojiTipo(p.k)} ${esc(nomeTipo(p.k))}</b><br><small>Paga ${p.moedas} 🪙 · ${p.xp} XP · ❤️ amizade</small></span>
+      ${p.feito ? '<span class="tag on">✓ Entregue</span>' : `<button class="tag ${jogo.eco.temPedido(p) ? 'on' : ''}" data-p="${p.id}">${jogo.eco.temPedido(p) ? 'Entregar' : 'Falta'}</button>`}</div>`).join('')}
+    <p class="hint small">Pedidos novos todo dia. Dica: peixe na beira do mar, coco nos coqueiros, milho e mandioca na horta, artefato cavando, prato na Panela de Meaípe.</p>`, 'pedidos');
+  body.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const p = ps.find(x => x.id === +b.dataset.p);
+    if (!jogo.eco.temPedido(p)) return toast(`Você ainda não tem ${p.n}× ${nomeTipo(p.k)}.`);
+    if (jogo.eco.entregar(p)) { jogo.som('missao'); prog.ganhar(p.xp, p.moedas, `📋 Pedido de @${p.m.u}`); jogo.evento('pedido'); openPedidos(); } });
+}
+function openMuseu() {
+  const arts = Object.entries(ITENS).filter(([, x]) => x.t === 'artefato'), feitos = arts.filter(([id]) => jogo.eco.museu.has(id)).length;
+  openSheet(`<h2>🏛️ Museu do Radium</h2><p class="big">${feitos}<small>/${arts.length} artefatos</small></p>
+    <p class="hint">A história de Guarapari enterrada na areia. Cave os pontos brilhando (mudam todo dia) e doe aqui. Coleção completa = prêmio grande.</p>
+    ${arts.map(([id, x]) => `<div class="loja ${jogo.eco.museu.has(id) ? '' : 'nao'}"><span style="font-size:24px">${jogo.eco.museu.has(id) || jogo.eco.tem(id) ? x.e : '❔'}</span><span class="nm"><b>${jogo.eco.museu.has(id) || jogo.eco.tem(id) ? esc(x.n) : '???'}</b></span>
+      ${jogo.eco.museu.has(id) ? '<span class="tag on">✓ Exposto</span>' : jogo.eco.tem(id) ? `<button class="tag" data-d="${id}">Doar</button>` : ''}</div>`).join('')}`, 'museu');
+  body.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!jogo.eco.doar(b.dataset.d)) return; jogo.som('missao'); prog.ganhar(50, 100, `🏛️ ${ITENS[b.dataset.d].n} no museu`); jogo.evento('doar');
+    if (jogo.eco.museu.size === arts.length) { prog.ganhar(500, 3000, '🏛️ COLEÇÃO COMPLETA'); jogoUI.banner('🏛️ Museu completo!', 'Você é o(a) historiador(a) oficial de Guarapari Pixel'); } openMuseu(); });
+}
+function openCozinha() {
+  openSheet(`<h2>🍲 Panela de Meaípe</h2><p class="hint">Capital da moqueca. Prato pronto vale muito mais que os ingredientes, e os moradores amam ganhar.</p>
+    ${Object.entries(RECEITAS).map(([id, r]) => `<div class="loja"><span style="font-size:24px">${ITENS[id].e}</span><span class="nm"><b>${esc(r.n)}</b> · vale ${ITENS[id].v}🪙<br><small>${Object.entries(r.precisa).map(([k, n]) => `${n}× ${emojiTipo(k)} ${esc(nomeTipo(k))}`).join(' + ')}</small></span>
+      <button class="tag ${jogo.eco.temReceita(id) ? 'on' : ''}" data-r="${id}">Cozinhar</button></div>`).join('')}`, 'cozinha');
+  body.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { if (!jogo.eco.cozinhar(b.dataset.r)) return toast('Faltam ingredientes.'); jogo.som('missao'); prog.ganhar(40, 0, `🍲 ${ITENS[b.dataset.r].n}`); jogo.evento('cozinhar'); openCozinha(); });
+}
+function openPresente(m) {
+  const it = jogo.eco.lista().filter(x => x.t !== 'semente');
+  if (jogo.eco.diario.presentes.includes(m.u)) return toast(`Você já presenteou @${m.u} hoje. Volta amanhã!`);
+  openSheet(`<h2>🎁 Presente pra @${esc(m.u)}</h2><p class="hint">Cada um tem seu gosto (dica: tem a ver com a profissão). Presente certo vale muito mais amizade.</p>
+    ${it.length ? `<div class="inv">${it.map(x => `<button class="slot" data-g="${x.id}"><span>${x.e}</span><b>${jogo.eco.inv[x.id]}</b><small>${esc(x.n)}</small></button>`).join('')}</div>` : '<p class="empty">Nada na mochila pra dar.</p>'}`, 'presente');
+  body.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const r = jogo.eco.presentear(m, b.dataset.g); if (!r) return; closeSheet(); jogo.som(r.gosta ? 'missao' : 'oi');
+    prog.ganhar(10, 0, ''); jogo.evento('presente'); toast(r.gosta ? `😍 @${m.u} AMOU o presente! ❤️❤️` : `😊 @${m.u} agradeceu o presente! ❤️`); if (r.subiu) setTimeout(() => toast(`❤️ Amizade com @${m.u}: ${jogo.eco.coracoes(m.u)} corações`), 1500); });
 }
 function openColecao() {
   const tot = Object.values(jogo.peixes).reduce((a, b) => a + b, 0);
@@ -897,7 +986,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#bJogar').onclick = openQuem;
     $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
-    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
+    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();

@@ -229,12 +229,12 @@ export class Live {
     }
     if (light.night > 0.3) {
       // luz quente das janelas e dos postes, somando (fica bonito no escuro)
-      const gl = glow(), ka = Math.min(1, (light.night - 0.3) / 0.5);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 * ka; ctx.imageSmoothingEnabled = true;
+      const gl = glow(), ka = this.leve ? 0 : Math.min(1, (light.night - 0.3) / 0.5);
+      if (ka) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 * ka; ctx.imageSmoothingEnabled = true;
       for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) ctx.drawImage(gl, x - 5, y - 5, 12, 12);
       ctx.globalAlpha = 0.5 * ka;
       for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) ctx.drawImage(gl, (w.coast[y] - 1) * TS - 6, y * TS - 8, 20, 18);
-      ctx.restore();
+      ctx.restore(); }
       for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) P(x, y, 2, 2, '#FFD166');
       for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) {
         const lx = (w.coast[y] - 1) * TS + 4, ly = y * TS;
