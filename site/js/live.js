@@ -62,6 +62,23 @@ export class Live {
     this.crab = { x: 0, y: 0 };
   }
 
+  // noite de verdade: escuro com "buracos" de luz nos postes, janelas, carros e no jogador (camada em 1/3 da resolução)
+  escuro(ctx, view, light, t, y0, y1) {
+    const W2 = ctx.canvas.width, H2 = ctx.canvas.height, k = 3, lw = Math.ceil(W2 / k), lh = Math.ceil(H2 / k);
+    if (!this._lc || this._lc.width !== lw || this._lc.height !== lh) { this._lc = document.createElement('canvas'); this._lc.width = lw; this._lc.height = lh; }
+    const c = this._lc.getContext('2d'), s = W2 / view.w / k, w = this.w;
+    c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, lw, lh);
+    c.fillStyle = `rgba(6,16,46,${(0.7 * light.night).toFixed(3)})`; c.fillRect(0, 0, lw, lh);
+    c.globalCompositeOperation = 'destination-out';
+    const furo = (wx, wy, r, forca = 1) => { const x = (wx - view.x) * s, y = (wy - view.y) * s, rr = r * s; if (x < -rr || y < -rr || x > lw + rr || y > lh + rr) return;
+      const g = c.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, `rgba(0,0,0,${forca})`); g.addColorStop(0.55, `rgba(0,0,0,${(forca * 0.55).toFixed(2)})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.fillRect(x - rr, y - rr, rr * 2, rr * 2); };
+    for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) furo((w.coast[y] - 1) * TS + 4, y * TS, 22, 0.95); // postes da orla
+    let n = 0; for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && y > view.y - 20 && y < view.y + view.h + 20 && n++ < 160) furo(x + 1, y + 3, 9, 0.7); // janelas
+    for (const cr of this.cars) { const yy = wrap(cr.y0 + (cr.lane ? -1 : 1) * cr.v * t, MAP_H), py = yy * TS; if (py < view.y - 30 || py > view.y + view.h + 30) continue; furo((rodoviaX(Math.floor(yy)) + cr.lane) * TS + 4, py + (cr.lane ? -8 : 14), 14, 0.8); }
+    for (const f of this.focos || []) furo(f.x, f.y, f.r || 26, f.f ?? 0.9); // jogador, fogueira, etc.
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(this._lc, 0, 0, W2, H2); ctx.restore();
+  }
   draw(ctx, t, view, light, highlight) {
     const { w } = this;
     const P = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), ww, hh); };
@@ -224,8 +241,18 @@ export class Live {
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = `rgba(255,120,90,${(0.08 * g).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, H);
       }
-      if (light.night > 0) { ctx.fillStyle = `rgba(11,26,58,${(0.58 * light.night).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+      if (light.night > 0) {
+        if (this.leve) { ctx.fillStyle = `rgba(11,26,58,${(0.58 * light.night).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+        else this.escuro(ctx, view, light, t, y0, y1);
+      }
       ctx.restore();
+    }
+    // de dia: luz do sol suave vindo de cima-esquerda (quente) e sombra fria no canto oposto
+    if (!this.leve && light.night < 0.6) {
+      const a = 1 - light.night / 0.6, W2 = ctx.canvas.width, H2 = ctx.canvas.height;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'soft-light';
+      const sol = ctx.createLinearGradient(0, 0, W2, H2); sol.addColorStop(0, `rgba(255,236,170,${(0.22 * a).toFixed(3)})`); sol.addColorStop(0.55, 'rgba(255,255,255,0)'); sol.addColorStop(1, `rgba(60,110,190,${(0.16 * a).toFixed(3)})`);
+      ctx.fillStyle = sol; ctx.fillRect(0, 0, W2, H2); ctx.restore();
     }
     if (light.night > 0.3) {
       // luz quente das janelas e dos postes, somando (fica bonito no escuro)

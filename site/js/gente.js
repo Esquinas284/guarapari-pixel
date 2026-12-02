@@ -2,7 +2,7 @@
 // Cada um tem rotina pelo relógio real de Guarapari: casa -> trabalho -> almoço -> praia -> casa -> dormir.
 // A posição é função só do horário (e do @), então todo mundo que abre o site vê a mesma pessoa no mesmo lugar.
 import { TS, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
-import { rodoviaX, isRocky, SAND_W } from './world.js';
+import { rodoviaX, isRocky, SAND_W, T } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
 import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
 
@@ -139,11 +139,30 @@ export class Gente {
   }
 
   placeOf(p, k) { return k === 'dorme' ? p.places.casa : p.places[k]; }
-  legs(a, b) { // caminho: a pé no bairro; longe = pega a Rodovia do Sol
-    const ty = Math.abs(a.y - b.y) / TS;
-    if (ty < 14) return [{ a, b, v: WALK }];
-    const ra = { x: rodoviaX(Math.floor(a.y / TS)) * TS + 4, y: a.y }, rb = { x: rodoviaX(Math.floor(b.y / TS)) * TS + 4, y: b.y };
-    return [{ a, b: ra, v: WALK }, { a: ra, b: rb, v: CAR, car: true }, { a: rb, b, v: WALK }];
+  // rua mais perto (coluna ou linha de calçamento/orla/praça) a partir de um ponto
+  rua(p, eixo) {
+    const tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS), ok = v => v === T.STREET || v === T.ORLA || v === T.PLAZA || v === T.ROAD;
+    for (let d = 0; d <= 6; d++) for (const sgn of d ? [1, -1] : [1]) {
+      const x = eixo === 'x' ? tx + d * sgn : tx, y = eixo === 'y' ? ty + d * sgn : ty;
+      if (ok(this.w.get(x, y))) return eixo === 'x' ? x * TS + 4 : y * TS + 4;
+    }
+    return eixo === 'x' ? p.x : p.y;
+  }
+  legs(a, b) { // caminho: a pé pelas ruas do bairro; longe = pega a Rodovia do Sol
+    const k = (a.x | 0) + ',' + (a.y | 0) + '>' + (b.x | 0) + ',' + (b.y | 0);
+    if ((this._legs ||= new Map()).has(k)) return this._legs.get(k);
+    const ty = Math.abs(a.y - b.y) / TS, W = (p, q) => ({ a: p, b: q, v: WALK });
+    let out;
+    if (ty < 14) { // sai pra rua (coluna), anda nela e entra no destino
+      const cx = this.rua(a, 'x'), p1 = { x: cx, y: a.y }, p2 = { x: cx, y: b.y };
+      out = [W(a, p1), W(p1, p2), W(p2, b)].filter(l => Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) > 0.5);
+    } else { // até a linha de rua, por ela até a Rodovia, de carro, e o mesmo do outro lado
+      const ya = this.rua(a, 'y'), yb = this.rua(b, 'y');
+      const ra = { x: rodoviaX(Math.floor(ya / TS)) * TS + 4, y: ya }, rb = { x: rodoviaX(Math.floor(yb / TS)) * TS + 4, y: yb };
+      out = [W(a, { x: a.x, y: ya }), W({ x: a.x, y: ya }, ra), { a: ra, b: rb, v: CAR, car: true }, W(rb, { x: b.x, y: yb }), W({ x: b.x, y: yb }, b)].filter(l => Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) > 0.5);
+    }
+    if (!out.length) out = [W(a, b)];
+    this._legs.set(k, out); return out;
   }
 
   // estado de uma pessoa no instante s (segundos do dia), t = tempo de animação
@@ -176,8 +195,10 @@ export class Gente {
     } else if (pl.drive && k === 'trabalho') {
       y = wrap(pl.y + dt * CAR * 0.8, MAP_H * TS); x = rodoviaX(Math.floor(y / TS)) * TS + 4; car = true; moving = true;
     } else if (pl.r) {
-      const a = t * 0.35 + ph * 7, sx = Math.sin(a), sy = Math.sin(a * 0.7 + ph);
-      x += sx * pl.r; y += sy * pl.r * 0.4; moving = Math.abs(Math.cos(a)) > 0.35;
+      const ciclo = 6 + (ph % 1) * 5, q = t / ciclo + ph * 3, n = Math.floor(q), f = q - n;
+      const ponto = j => ({ x: (hash2(p.i, j, 71) - 0.5) * 2 * pl.r, y: (hash2(p.i, j, 72) - 0.5) * pl.r * 0.8 });
+      const A = ponto(n), B = ponto(n + 1), anda = f > 0.72, k2 = anda ? (f - 0.72) / 0.28 : 0;
+      x += A.x + (B.x - A.x) * k2; y += A.y + (B.y - A.y) * k2; moving = anda; dir = B.x >= A.x ? 1 : -1;
     }
     if (pl.water) y += Math.round(Math.sin(t * 2 + ph));
     const sleeping = k === 'dorme';
@@ -217,6 +238,21 @@ export class Gente {
       P(J.x, J.y, J.w, 7, '#5A5560'); pixelText(ctx, 'CADEIA', J.x + 6, J.y + 1, '#FFD166');
       for (let bx = J.x + 1; bx < J.x + J.w; bx += 3) P(bx, J.y + 7, 1, J.h - 7, '#9A9AA6');
       P(J.x, J.y + 7, J.w, 1, '#9A9AA6'); P(J.x, J.y + J.h - 1, J.w, 1, '#9A9AA6');
+    }
+    // balõezinhos de quem tá parado (conversa, risada, música…), sem custar quase nada
+    const EMO = ['fala', 'fala', 'risada', 'nota', 'coracao', 'ideia', 'zzz'];
+    for (const [m, st] of ord) {
+      if (st.moving || st.car || st.water) continue;
+      const h = hashStr(m.u), jan = Math.floor((t + (h % 97)) / 7); if (hash2(h, jan, 9) > 0.22) continue;
+      const fase = ((t + (h % 97)) % 7) / 7; if (fase > 0.4) continue;
+      const e = EMO[Math.floor(hash2(h, jan, 10) * EMO.length)], bx = Math.round(st.x + 2), by = Math.round(st.y - 13 - fase * 3);
+      P(bx, by, 7, 5, '#FFFFFF'); P(bx + 1, by + 5, 1, 1, '#FFFFFF'); P(bx, by - 0.5, 7, 0.5, 'rgba(0,0,0,.15)');
+      if (e === 'fala') { P(bx + 1, by + 2, 1, 1, '#3B3A40'); P(bx + 3, by + 2, 1, 1, '#3B3A40'); P(bx + 5, by + 2, 1, 1, '#3B3A40'); }
+      else if (e === 'risada') { P(bx + 1, by + 1, 5, 1, '#E8A33D'); P(bx + 2, by + 3, 3, 1, '#E63946'); }
+      else if (e === 'nota') { P(bx + 4, by + 1, 1, 3, '#8E6CCF'); P(bx + 2, by + 3, 2, 1, '#8E6CCF'); P(bx + 4, by + 1, 2, 1, '#8E6CCF'); }
+      else if (e === 'coracao') { P(bx + 2, by + 1, 1, 1, '#E63946'); P(bx + 4, by + 1, 1, 1, '#E63946'); P(bx + 1, by + 2, 5, 1, '#E63946'); P(bx + 2, by + 3, 3, 1, '#E63946'); P(bx + 3, by + 4, 1, 0.5, '#E63946'); }
+      else if (e === 'ideia') { P(bx + 3, by + 1, 1, 2, '#FFD166'); P(bx + 3, by + 3.5, 1, 0.5, '#FFD166'); }
+      else { P(bx + 1, by + 1, 2, 0.5, '#2E86C1'); P(bx + 2, by + 1.5, 1, 1, '#2E86C1'); P(bx + 1, by + 2.5, 2, 0.5, '#2E86C1'); P(bx + 4, by + 2, 2, 0.5, '#2E86C1'); P(bx + 4, by + 3, 2, 0.5, '#2E86C1'); }
     }
     // quem acabou de chegar: brilho dourado por 8 s
     for (const [m, st] of ord) {

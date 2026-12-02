@@ -269,6 +269,7 @@ function render(tMs) {
   ctx.setTransform(s, 0, 0, s, -ox, -oy);
   const R = staticCv.R || 1;
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
+  live.focos = jogando() && !jogo.dentro && !jogo.ilha ? [{ x: jogo.p.x, y: jogo.p.y - 4, r: 30 }, ...multiplayer.presence().players.map(q => ({ x: q.x, y: q.y - 4, r: 22, f: 0.7 }))] : [];
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
   if (!VIDEO && !LEVE) vinheta();

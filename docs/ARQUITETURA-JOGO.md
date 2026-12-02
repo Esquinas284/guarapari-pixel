@@ -53,3 +53,11 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 - **Seta azul de missão** (`alvoMissao`): aponta pro lugar da 1ª missão que falta; tocar numa missão escolhe qual guiar. Amarela continua sendo bico/corrida.
 - Celular: botão "Falar com…" centralizado (`translate` não briga com a animação), chip da eleição some durante o jogo, toast abaixo da barra, 1ª entrada mostra uma coisa de cada vez.
 - Praia: moradores de folga se espalham pela areia larga em vez de fazer fila no calçadão.
+
+## Profundidade do jogo (dez/2026, 2ª rodada)
+- **Entrar com o @** (`api/multiplayer.mjs` /api/login, /api/pin; `online.js` entrarComArroba): o @ precisa ser morador (lista lida de `site/data/cidade.json`). 1ª vez entra direto; outro celular cai no mesmo progresso; PIN de 4–6 números é opcional (Perfil). Teste: `cd api && npm test`. Publicar o servidor: `sudo bash tools/atualizar-online.sh` no VPS.
+- **Quests** (`quests.js`): doador fixo por filtro (morador ou personagem npc:*), ❗ pra pegar, 💬 pista, ❓ pra entregar. Passos por evento do jogo (`jogo.evento`). Diário no botão 📜, seta só na quest rastreada ou missão escolhida. Títulos aparecem em cima do nome.
+- **Profissões do jogador** (`Carreira` em `quests.js`): 11 profissões, cada uma com lugar de trabalho, jogo próprio (`trabalhos.js`: consulta, suspeito, resgate, quiz, receita, fogo, obra, troco, ritmo + pesca e surf), salário por qualidade e nível, 4 turnos pagos/dia, promoção Estagiário → Lenda de Guarapari. Troca na Agência do Trabalhador (ao lado da Câmara). Morador começa na profissão que comentou.
+- **Posto de Saúde por dentro** (`casa.js` gerarPosto): recepção (check-up), consultório (turno de médico), vacina, farmacinha (protetor = +30% surf/frescobol no dia), equipe real.
+- **Tesouro de 1677** (`tesouro.js`): Seu Zé Mergulhador, Dona Cida Pescadora e Tito do Barco dão pistas; mapa em 3 pedaços (X na Praia do Morro, Areia Preta e Peracanga); depois barco → farol → baú na Escalvada.
+- **Luz**: à noite, camada de escuro com furos de luz (postes, janelas, faróis, jogadores); de dia, sol suave. **NPCs**: andam pelas ruas (sem atravessar casas), param e andam, balõezinhos de conversa/emoção.
