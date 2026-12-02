@@ -68,6 +68,15 @@ export async function start(GP) {
   const semCampanha = () => { for (const [m, st] of gente.cur) if (st.sign && !candU.has(m.u)) st.hidden = true; };
 
   const ARTES = [
+    { id: 'story03-00-saiu', f() { // saiu episódio novo (quando não dá pra repostar o Reels)
+      cena({ x: camara.x + camara.w / 2, y: camara.y + camara.h - 0.4, z: 12, patch() { for (const [m, st] of gente.cur) if (st.sign && !candU.has(m.u)) st.hidden = true; } });
+      escurecer(0.3); vinheta();
+      pill('NOVO EPISÓDIO', W / 2, 250, '#E63946', '#FFFFFF', 46);
+      outlined('EP. 03', W / 2, 400, T(90), '#FFD166');
+      outlined('ESSA CIDADE', W / 2, 540, T(52), '#FFFFFF'); outlined('NÃO TEM PREFEITO.', W / 2, 630, T(52), '#FFFFFF');
+      linhas('5 candidatos · só morador vota · urna fecha sexta 22h', W / 2, 1180, F(36, 800), '#FFFFFF', 940, 50);
+      pill('Assiste no perfil 👆', W / 2, 1320, '#FFD166', '#0B1730', 46);
+      marca(); } },
     { id: 'story03-01-posto', f() { // vocês pediram, tá pronto
       cena({ x: posto.x + posto.w / 2, y: posto.y + posto.h - 0.6, z: 11 }); vinheta();
       etiquetas(m => PROF[m.p]?.setor === 'saude', 5);
