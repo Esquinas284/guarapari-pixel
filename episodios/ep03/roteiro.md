@@ -27,7 +27,7 @@ Gere **tudo numa faixa só**. As reticências criam a pausa curta. Os números j
 Essa cidade tem quase quinhentos moradores... e todos são de verdade.
 Cada um comentou o nome... e virou um bonequinho, com casa e com o próprio arroba.
 Teve gente que pediu pra ser bandido. Foi preso na hora.
-Aqui você pesca um marlim de três metros... e acha um tesouro enterrado em mil seiscentos e setenta e sete.
+E não é só pra olhar: você entra e joga. Tem até um tesouro escondido numa ilha.
 Os moradores pediram um posto de saúde. A gente construiu.
 Mas essa cidade tem um problema... ela não tem prefeito.
 Cinco moradores querem o cargo. Um prometeu um aeroporto internacional. Outro, um shopping pra quem votar nele.
@@ -46,8 +46,8 @@ Se a entonação do "de..." sair final demais (descendo), gere só essa fala de 
 | **1,0–2,2** | "…e todos são de verdade." | Chuva de @ reais aparecendo sobre as casas | **DE VERDADE** (amarelo) | "Plim" em cada @ | Choque: "como assim de verdade?" |
 | **2,2–4,6** | "Cada um comentou o nome… e virou um bonequinho, com casa e com o próprio arroba." | Print de um comentário real; a casa brota do chão e o boneco sai andando com o @ | **COMENTOU → VIROU MORADOR** | Pop da casa | Prova e o desejo "quero o meu" |
 | **4,6–6,6** | "Teve gente que pediu pra ser bandido. Foi preso na hora." | Boneco de máscara e corte seco para as grades descendo na Ilha Rasa | **PRESO NA HORA** 🚔 | Sirene curta e "clang" da grade | Risada: faz marcar o amigo |
-| **6,6–7,8** | "Aqui você pesca um marlim de três metros…" | Pesca: linha tensa e marlim saltando, com zoom punch | **MARLIM DE 3 M** | Splash | Novidade a cada segundo |
-| **7,8–9,4** | "…e acha um tesouro enterrado em mil seiscentos e setenta e sete." | X na ilha, pá cavando, baú abrindo com brilho | **TESOURO DE 1677** | Moedas tilintando | Curiosidade: "tem jogo nisso?" |
+| **6,6–7,8** | "E não é só pra olhar: você entra e joga." | Corte rápido: o boneco é controlado pelo dedo, sai correndo, sobe na bike, pesca, surfa (um plano de 0,3 s cada) | **VOCÊ JOGA** 🎮 | Um "tic" em cada corte | Virada: não é só um vídeo, é um jogo |
+| **7,8–9,4** | "Tem até um tesouro escondido numa ilha." | Barco chegando na ilha, um X na areia e o baú abrindo com brilho | **ACHA O TESOURO?** | Moedas tilintando | Desafio: a pessoa quer tentar |
 | **9,4–11,2** | "Os moradores pediram um posto de saúde. A gente construiu." | Print da enquete dos Stories e corte para o Posto de Saúde já pronto, com médicos na porta | **VOCÊS PEDIRAM → CONSTRUÍMOS** | "Ding" de conquista | Poder do público: comentar muda a cidade |
 | **11,2–13,0** | "Mas essa cidade tem um problema… ela não tem prefeito." | Câmara vazia, cadeira com placa **VAGO**, câmera parando | **SEM PREFEITO** | **Trilha corta por 0,4 s** (silêncio) | Quebra de padrão: o silêncio segura o polegar |
 | **13,0–14,2** | "Cinco moradores querem o cargo." | Os 5 candidatos lado a lado com plaquinhas 10 a 50 | **5 CANDIDATOS** | Trilha volta mais forte | Personagens reais com @ |
