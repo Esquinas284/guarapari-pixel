@@ -33,6 +33,10 @@ export function exportSite(db, file, dia) {
   const out = { ...base, demo: false, dia, populacao: db.d.seguidores, atualizado_em: new Date().toISOString(),
     moradores: db.d.moradores.map(({ u, n, p, pt, b, bt, d, o, s, ep }) => ({ u, n, p, pt, b, bt, d, o, s, ep })) };
   delete out.demo_moradores;
+  // só grava (e muda atualizado_em) quando algo mudou de verdade: evita commit à toa a cada ciclo
+  const semData = o => JSON.stringify({ ...o, atualizado_em: null });
+  if (semData(out) === semData({ ...base, demo: false, demo_moradores: undefined })) return false;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(out)); fs.renameSync(tmp, file);
+  return true;
 }

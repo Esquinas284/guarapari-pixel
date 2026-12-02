@@ -9,6 +9,7 @@ import { IG, MockIG } from './ig.mjs';
 import { parseComment } from './parse.mjs';
 import { pickReply } from './replies.mjs';
 import { DB, exportSite } from './db.mjs';
+import { criarPublicador } from './publicar.mjs';
 import { PROF, BAIRRO } from '../../site/js/config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,9 +31,11 @@ const CFG = {
   once: E.ONCE === '1',
 };
 const logFile = path.join(botDir, 'logs/bot.log');
+let publicar = null; // definido abaixo, depois do log
 fs.mkdirSync(path.dirname(logFile), { recursive: true });
 const log = (...a) => { const s = `[${new Date().toISOString()}] ${a.join(' ')}`; console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 
+if (E.PUBLICAR_GIT === '1') publicar = criarPublicador({ repoDir: path.resolve(botDir, '..'), arquivo: CFG.siteData, intervaloS: Number(E.PUBLICAR_INTERVALO_S || 90), log });
 const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN);
 if (!E.MOCK_FILE && !ig.token) {
   // sem token ainda: espera quieto e tenta de novo depois (o serviço reinicia sozinho)
@@ -136,6 +139,7 @@ async function ciclo() {
     db.save();
     await enviar();
     exportSite(db, CFG.siteData, diaAtual());
+    if (publicar) publicar(`${db.d.moradores.length} moradores${n ? `, +${n} comentário(s)` : ''}`);
     if (n) log(`ciclo: ${n} comentário(s) novo(s) · ${db.d.moradores.length} moradores · ${db.d.seguidores} seguidores · fila ${db.d.fila.length}`);
   } catch (e) { log('erro no ciclo:', e.message); }
 }

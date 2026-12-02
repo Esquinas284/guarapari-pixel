@@ -74,6 +74,7 @@ export class Gente {
     this.list = [];
     this.presos = city.moradores.filter(m => m.s === 'ilha_rasa');
     this.focus = null;
+    this.novos = new Map(); // @ -> instante (s) em que chegou, para o brilho de boas-vindas
     const ativos = city.moradores.filter(m => m.s === 'ativo' && m.home);
     for (const [i, m] of ativos.entries()) {
       m.look = outfitOf(m);
@@ -225,6 +226,13 @@ export class Gente {
       for (let bx = J.x + 1; bx < J.x + J.w; bx += 3) P(bx, J.y + 7, 1, J.h - 7, '#9A9AA6');
       P(J.x, J.y + 7, J.w, 1, '#9A9AA6'); P(J.x, J.y + J.h - 1, J.w, 1, '#9A9AA6');
     }
+    // quem acabou de chegar: brilho dourado por 8 s
+    for (const [m, st] of ord) {
+      const t0 = this.novos.get(m.u); if (t0 == null) continue;
+      const k = t - t0; if (k < 0 || k > 8) continue;
+      for (let j = 0; j < 8; j++) { const a = j * 0.785 + t * 2, r = 6 + Math.sin(t * 5 + j) * 2;
+        P(st.x + Math.cos(a) * r, st.y - 4 + Math.sin(a) * r, 1, 1, j % 2 ? '#FFD166' : '#FFFFFF'); }
+    }
     // quem está sendo seguido: seta piscando
     const f = this.focus && this.cur.get(this.focus);
     if (f) {
@@ -265,9 +273,10 @@ export class Gente {
     for (const it of items) {
       const isF = it.m === f;
       if (it.st.hidden && !isF) continue;
-      if (!isF && z < 4) continue;
       const sub = isF || z >= 6.5 ? `${it.st.emoji} ${profTxt(it.m)}` : null;
-      tag('@' + it.m.u, it.sx, it.sy - 6, isF ? 13 : size, isF ? '#FFD166' : it.m.fundador ? '#FFE08A' : '#FFFFFF', sub);
+      const novo = this.novos.has(it.m.u) && this.t - this.novos.get(it.m.u) < 20;
+      if (!isF && !novo && z < 4) continue;
+      tag((novo ? '✨ NOVO · @' : '@') + it.m.u, it.sx, it.sy - 6, isF || novo ? 13 : size, isF || novo ? '#FFD166' : it.m.fundador ? '#FFE08A' : '#FFFFFF', sub);
     }
     // balões de fala: uns poucos por vez, sorteados a cada 6 s (iguais pra todo mundo)
     if (z < 4) return;

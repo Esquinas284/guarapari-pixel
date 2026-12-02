@@ -9,14 +9,14 @@ const VAZIA = {
   profissoes_em_falta: [], anuncios: [], moradores: [],
 };
 
-export async function loadCity() {
+export async function loadCity(opts = {}) {
   let d;
   try {
     const alt = new URLSearchParams(location.search).get('dados'); // ?dados=ep02 -> data/ep02.json (vídeos)
-    const r = await fetch(`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json`, { cache: 'no-store' });
+    const r = await fetch(`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json?v=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error(r.status);
     d = { ...VAZIA, ...(await r.json()) };
-  } catch { d = { ...VAZIA }; }
+  } catch { if (opts.refresh) return null; d = { ...VAZIA }; }
   // ?vazia = pré-visualizar o Dia 1 (cidade com 0 moradores)
   if (new URLSearchParams(location.search).has('vazia')) d = { ...VAZIA, anuncios: ['Atenção, Guarapari Pixel! Tá aberta a mudança!'] };
   if (d.demo) gerarDemo(d);

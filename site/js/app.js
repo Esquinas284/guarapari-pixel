@@ -199,6 +199,23 @@ function drawLabels() {
     if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 20) continue;
     label(l.nome, sx, sy + 10, 8, '#FFE8D6');
   }
+  if (z >= 3.5 && info.fundadoresSlots) { // Placa dos Fundadores: nomes em letra nítida, com número
+    const fund = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador);
+    const [px0, py0] = toScreen(info.fundadoresSlots[0][0], info.fundadoresSlots[0][1]);
+    if (px0 > -400 && px0 < W + 50 && py0 > -500 && py0 < H + 50) {
+      const fs = Math.max(9, Math.min(22, Math.floor(z * 3.6)));
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      info.fundadoresSlots.forEach(([wx, wy], i) => {
+        const [sx, sy] = toScreen(wx - 2, wy - 1), [ex, ey] = toScreen(wx + 38, wy + 5);
+        ctx.fillStyle = '#2B2A31'; ctx.fillRect(sx, sy, ex - sx, ey - sy);
+        const m = fund[i]; if (!m) return;
+        ctx.font = `600 ${fs}px "Pixelify Sans", sans-serif`;
+        let txt = `${i + 1}. ${m.n}`; while (ctx.measureText(txt).width > ex - sx - 4 && txt.length > 4) txt = txt.slice(0, -2) + '…';
+        ctx.fillStyle = i === 0 ? '#FFD166' : '#FFFFFF'; ctx.fillText(txt, sx + 2, (sy + ey) / 2 + 1);
+      });
+      ctx.textAlign = 'center';
+    }
+  }
   if (gente) gente.labels(ctx, toScreen, z, W, H);
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
@@ -444,6 +461,10 @@ function openLandmark(l) {
     const v = city.moradores.filter(m => m.s === 'ilha_rasa');
     extra = v.length ? `<h3>Na cadeia agora</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
   }
+  if (l.id === 'fundadores') {
+    const f = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador);
+    extra = f.length ? `<h3>Os ${f.length} fundadores</h3>${f.map(m => linhaMorador(m, `<span class="andar">${m.fundador}º</span>`)).join('')}` : '<p class="empty">20 vagas. Os 20 primeiros moradores entram aqui.</p>';
+  }
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
   openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
@@ -469,18 +490,21 @@ function tick() {
   const s = Math.max(0, Math.floor((end - n) / 1000));
   $('#cd').textContent = `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
+let tickerT;
+function tickerShow(m) {
+  const el = $('#ticker'), p = profOf(m);
+  el.innerHTML = `<img src="${avatarImg(m, 1)}" width="16" height="24" alt=""><span><b>${esc(m.n)}</b> chegou · ${p.emoji} ${esc(BAIRRO[m.b]?.nome || '')}</span>`;
+  el.onclick = () => openPerfil(m);
+  el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+}
 function ticker() {
+  clearInterval(tickerT);
   const ult = city.moradores.slice(-15).reverse();
   const el = $('#ticker');
   if (!ult.length) { el.textContent = '🦀 População: 0. Seja o primeiro!'; el.onclick = openEntrar; return; }
   let i = 0;
-  const show = () => {
-    const m = ult[i++ % ult.length], p = profOf(m);
-    el.innerHTML = `<img src="${avatarImg(m, 1)}" width="16" height="24" alt=""><span><b>${esc(m.n)}</b> chegou · ${p.emoji} ${esc(BAIRRO[m.b]?.nome || '')}</span>`;
-    el.onclick = () => openPerfil(m);
-    el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
-  };
-  show(); setInterval(show, 4500);
+  const show = () => tickerShow(ult[i++ % ult.length]);
+  show(); tickerT = setInterval(show, 4500);
 }
 function route() {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -511,23 +535,57 @@ window.GP = {
 };
 
 // ---------- boot ----------
-async function boot() {
-  resize(); addEventListener('resize', () => { resize(); });
-  try { await document.fonts.load('10px "Press Start 2P"'); } catch {}
-  city = await loadCity();
+function montar() {
+  const focoU = gente?.focus?.u, seguirU = follow?.u, novos = gente?.novos;
   byU = new Map(city.moradores.map(m => [m.u, m]));
   world = buildWorld();
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
   ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO }));
   live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
-  if (!VIDEO) { gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v); const c = clockNow(); gente.update(c.s, c.fds, 0); }
+  if (!VIDEO) {
+    gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v);
+    if (novos) gente.novos = novos;
+    const c = clockNow(); gente.update(c.s, c.fds, performance.now() / 1000);
+    gente.focus = focoU ? byU.get(focoU) || null : null; follow = seguirU ? byU.get(seguirU) || null : null;
+  }
+}
+
+// ---------- tempo real: busca a cidade de novo a cada 30 s e mostra quem chegou ----------
+const assinatura = c => `${c.atualizado_em}|${c.populacao}|${c.moradores.length}|${c.moradores.map(m => m.u + m.s + m.b + (m.pt || '')).join(',').length}`;
+let atualizando = false;
+async function atualizar() {
+  if (atualizando || document.hidden) return; atualizando = true;
+  try {
+    const n = await loadCity({ refresh: true });
+    if (!n || assinatura(n) === assinatura(city)) return;
+    const antes = new Set(city.moradores.map(m => m.u));
+    city = n; montar(); hud(); ticker();
+    const chegaram = city.moradores.filter(m => !antes.has(m.u));
+    const t = performance.now() / 1000;
+    chegaram.forEach((m, i) => gente.novos.set(m.u, t + i * 1.5));
+    chegaram.slice(0, 6).forEach((m, i) => setTimeout(() => {
+      const p = profOf(m);
+      toast(`🏠 @${m.u} acabou de se mudar! ${p.emoji} ${p.nome} · ${BAIRRO[m.b]?.nome || ''}`);
+      tickerShow(m);
+    }, i * 3500));
+    if (chegaram.length > 6) setTimeout(() => toast(`🏘️ +${chegaram.length - 6} moradores novos chegaram`), 6 * 3500);
+  } finally { atualizando = false; }
+}
+
+async function boot() {
+  resize(); addEventListener('resize', () => { resize(); });
+  try { await document.fonts.load('10px "Press Start 2P"'); } catch {}
+  city = await loadCity();
+  montar();
   // câmera inicial: a orla da Praia do Morro ao Centro
   const zTarget = snapZ(W < 760 ? 2.6 : 3);
   if (VIDEO) { GP.camera(52, 132, zTarget); }
   else {
     hud(); tick(); setInterval(tick, 1000); ticker();
     updAgoraChip(); setInterval(updAgoraChip, 2000);
+    setInterval(atualizar, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
     $('#agoraChip').onclick = openAgora;
     $('#seguindo button').onclick = () => { stopFollow(); gente.focus = null; };
     document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());

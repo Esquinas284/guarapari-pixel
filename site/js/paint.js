@@ -206,20 +206,21 @@ function drawLandmarks(ctx, info) {
     info.panela = [x + 16, y + 6];
   }
   { const l = L.fundadores; const x = l.x * TS, y = l.y * TS;
-    // monumento de pedra com 20 vagas (2 colunas x 10)
-    P(ctx, x + 2, y + 70, 84, 2, 'rgba(0,0,0,.25)');
-    P(ctx, x, y + 64, 88, 7, '#6E6A74'); P(ctx, x, y + 64, 88, 1, '#8F8A96');
-    P(ctx, x + 3, y, 82, 65, '#3B3A40'); P(ctx, x + 4, y + 1, 80, 63, '#4A4850');
-    P(ctx, x + 3, y, 82, 1, '#8F8A96'); P(ctx, x + 84, y, 1, 65, '#2B2A30');
-    pixelText(ctx, 'FUNDADORES', x + 44 - Math.floor(pixelTextWidth('FUNDADORES') / 2), y + 3, '#FFD166');
-    P(ctx, x + 8, y + 10, 72, 1, '#FFD166');
+    // monumento de pedra com 20 vagas (2 colunas x 10), uma linha de folga entre os nomes
+    P(ctx, x + 2, y + 79, 84, 2, 'rgba(0,0,0,.25)');
+    P(ctx, x, y + 73, 88, 7, '#6E6A74'); P(ctx, x, y + 73, 88, 1, '#8F8A96');
+    P(ctx, x + 2, y, 84, 74, '#1E1D22'); P(ctx, x + 3, y + 1, 82, 72, '#2B2A31');
+    P(ctx, x + 2, y, 84, 1, '#8F8A96'); P(ctx, x + 85, y, 1, 74, '#141317');
+    P(ctx, x + 3, y + 1, 82, 10, '#8E3B46');
+    pixelText(ctx, 'FUNDADORES', x + 44 - Math.floor(pixelTextWidth('FUNDADORES') / 2), y + 4, '#FFD166');
+    P(ctx, x + 44, y + 14, 1, 57, '#4A4850');
     info.fundadoresSlots = [];
     for (let i = 0; i < 20; i++) {
-      const cx = x + 7 + (i >= 10 ? 40 : 0), cy = y + 14 + (i % 10) * 5;
+      const cx = x + 5 + (i >= 10 ? 41 : 0), cy = y + 14 + (i % 10) * 6;
       info.fundadoresSlots.push([cx, cy]);
       const nome = info.fundadores?.[i];
-      if (nome) pixelText(ctx, nome.slice(0, 9), cx, cy, '#FFFFFF');
-      else P(ctx, cx, cy + 4, 34, 1, '#6E6A74');
+      if (nome) pixelText(ctx, nome.slice(0, 9), cx, cy, i === 0 ? '#FFD166' : '#FFFFFF');
+      else P(ctx, cx, cy + 4, 34, 1, '#4A4850');
     }
   }
   { const l = L.placa; const x = l.x * TS, y = l.y * TS;
@@ -259,8 +260,39 @@ function drawBeach(ctx, world, pop) {
       P(ctx, x, py, 5, 2, c); P(ctx, x + 1, py - 1, 3, 1, c); P(ctx, x + 2, py, 1, 2, '#FFFFFF'); P(ctx, x + 2, py + 2, 1, 3, '#6B4423');
     } else P(ctx, x, py, 2, 4, c);
   }
+  drawMarlim(ctx, world);
   // cadeia da Ilha Rasa (base de concreto; grades e presos ficam na camada viva)
   P(ctx, 77 * TS + 2, 126 * TS, 40, 26, '#8A8A8A'); P(ctx, 77 * TS + 3, 126 * TS + 24, 38, 2, 'rgba(0,0,0,.25)');
+}
+
+const MARLIM = [ // marlim azul saltando: bico pra cima, vela nas costas, rabo em meia-lua
+  '...................S',
+  '..................S.',
+  '.................S..',
+  '...............BBS..',
+  '..............BKBB..',
+  '......DD.....BBBB...',
+  '.....DDDD...BBBL....',
+  '.....DDDDD.BBBL.....',
+  '......DDDDBBBL......',
+  '.......DDBBBL.......',
+  '........BBBL........',
+  '.......BBBL.........',
+  '.......BBL..........',
+  '.......BBL..........',
+  '........BL..........',
+  '........BB..........',
+  '.......DBBD.........',
+  '......DD..DD........',
+  '.....DD....DD.......',
+];
+function drawMarlim(ctx, world) {
+  const y = 120, x = world.coast[y] * TS + 1, py = y * TS - 4;
+  const C = { B: '#1F5FA8', D: '#163F73', L: '#9CCBF2', S: '#C9D1D9', K: '#0B1730' };
+  P(ctx, x + 1, py + 26, 20, 2, 'rgba(0,0,0,.25)');
+  P(ctx, x + 2, py + 19, 16, 7, '#B5ADA0'); P(ctx, x + 2, py + 19, 16, 1, '#D8D1C4'); P(ctx, x + 3, py + 25, 14, 1, '#8F877A');
+  P(ctx, x + 5, py + 21, 10, 2, '#9A9284');
+  MARLIM.forEach((row, j) => [...row].forEach((ch, i) => { if (C[ch]) P(ctx, x + i, py + j, 1, 1, C[ch]); }));
 }
 
 function drawFence(ctx, b, count) {
