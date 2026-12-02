@@ -49,7 +49,7 @@ const PROF_SYN = {
 const PROF_INDEX = Object.entries(PROF_SYN).flatMap(([id, list]) => list.split('|').map(s => [norm(s).split(' '), id]))
   .sort((a, b) => b[0].length - a[0].length);
 
-const CRIME = ['traficante', 'trafico', 'ladrao', 'ladra', 'bandido', 'bandida', 'assaltante', 'miliciano', 'golpista', 'estelionatario', '171', 'pistoleiro', 'matador', 'contrabandista', 'agiota', 'sequestrador', 'assassino'];
+const CRIME = ['droga', 'drogas', 'maconha', 'traficante', 'trafico', 'ladrao', 'ladra', 'bandido', 'bandida', 'assaltante', 'miliciano', 'golpista', 'estelionatario', '171', 'pistoleiro', 'matador', 'contrabandista', 'agiota', 'sequestrador', 'assassino'];
 // pesado (ódio, sexual, ataque): oculta e não responde
 const PESADO = ['buceta', 'viado', 'fdp', 'filho da puta', 'arrombado', 'vagabunda', 'macaco', 'nazista', 'estupr', 'pedofil', 'piranha', 'corno', 'retardado', 'xereca'];
 // leve (gíria comum): não oculta, só não repete a palavra
@@ -143,6 +143,8 @@ export function parseComment(raw, username = '') {
   // cidade de fora: última parte que não é nome nem profissão nem bairro
   let fora = null;
   if (!bairro && parts.length >= 3) { const last = parts[parts.length - 1]; if (!prof || words[prof.i].part !== parts.length - 1) fora = keepCase(last.replace(/[^\p{L} ]/gu, '').trim()).slice(0, 24) || null; }
+  // "moro perto da praia", "mora na orla", "Guarapari", "ES": não é cidade de fora
+  if (fora && /^(moro|mora|perto|aqui|na|no|em|pert)|praia|orla|guarapari|^es$|espirito santo/.test(norm(fora))) fora = null;
 
   if (crime) return { kind: 'crime', nome };
   if (!prof) {
