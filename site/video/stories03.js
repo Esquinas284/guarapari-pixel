@@ -95,7 +95,7 @@ export async function start(GP) {
       ctx.fillStyle = '#000'; ctx.fillRect(cx - 5.5 * s, top + 8 * s, 11 * s, 5 * s); ctx.fillStyle = '#E63946'; ctx.fillRect(cx - 5 * s, top + 8.5 * s, 10 * s, 4 * s);
       ctx.font = PX(62); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#FFFFFF'; ctx.fillText('VAGO', cx, top + 10.6 * s);
       outlined('ESSA CIDADE', W / 2, 280, T(52), '#FFFFFF'); outlined('TEM UM PROBLEMA.', W / 2, 370, T(52), '#FFD166');
-      pill('Hoje às 19h vocês descobrem', W / 2, 1300, '#0B2545', '#FFFFFF', 42);
+      pill('Saiu o Ep. 03: assiste até o final', W / 2, 1300, '#0B2545', '#FFFFFF', 40);
       marca(); } },
     { id: 'story03-04-quiz-promessas', f() { // fundo do quiz
       cena({ x: camara.x + camara.w / 2, y: camara.y + camara.h + 0.6, z: 11, patch: semCampanha }); escurecer(0.55);
@@ -107,7 +107,7 @@ export async function start(GP) {
         ctx.font = PX(34); ctx.fillStyle = '#0B1730'; ctx.fillText(String(c.num), x + (cw - 16) / 2, y + 206);
         ctx.font = F(28, 800); ctx.fillStyle = '#FFFFFF'; ctx.fillText(c.n.length > 9 ? c.n.slice(0, 8) + '…' : c.n, x + (cw - 16) / 2, y + 262); });
       linhas('Qual dessas é promessa REAL? 👇', W / 2, 920, F(46, 800), '#FFFFFF', 940, 60);
-      linhas('A resposta sai no episódio das 19h', W / 2, 1500, F(34, 700), '#B8E0D2', 940, 46);
+      linhas('A resposta tá no episódio novo 👀', W / 2, 1500, F(34, 700), '#B8E0D2', 940, 46);
       marca(); } },
     { id: 'story03-06-candidatos', f() { // quem é quem
       cena({ x: camara.x + camara.w / 2, y: camara.y + camara.h + 0.4, z: 13, patch: semCampanha }); escurecer(0.6);
