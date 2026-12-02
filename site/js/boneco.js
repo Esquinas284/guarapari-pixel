@@ -53,9 +53,33 @@ export function lerCodigo(cod) {
   return n === 0 ? { ...o, ph: 0 } : null;
 }
 
+// ---------- individualidade: objeto na mão e acessório pelo que a pessoa escreveu ----------
+const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const REGRAS = [ // [regex, objeto na mão, ajustes no visual]
+  [/tequila/, 'tequila'], [/cachac|pinga|pingu|bebad|mendigo/, 'cachaca'], [/cervej/, 'cerveja'],
+  [/futebol|gabigol|jogador|jogadora|estadio/, 'bola'], [/mecanic/, 'chave'], [/muay|lutador|boxe/, 'luvas'],
+  [/presidente|ministro|vereador|candidat|politic/, 'microfone', { fantasia: 'prefeito' }], [/trapper|rapper|cantor|cantora|funk/, 'microfone', { acc: 'colar' }],
+  [/roqueiro|musico|guitarr|banda/, 'guitarra'], [/dentista/, 'escova'], [/radiolog|cirurg|doutor|medic/, 'prancheta'],
+  [/veterin|cachorro|cachoro/, 'filhote'], [/biolog/, 'lupa'], [/detetive/, 'lupa', { hatT: 'palha', hatColor: '#5D4037' }], [/barman|bartender|drink/, 'drink'],
+  [/designer|artista|pintor/, 'pincel'], [/estudante|professor|fisico|matematic/, 'livro'], [/engenheiro(?! espacial)|arquitet/, 'planta', { hatT: 'capacete', hatColor: '#FFFFFF' }],
+  [/banqueiro|bilionari|trilionari|milionari|ferrari|concession|gerente|empresa|dono de uma/, 'dinheiro', { oculos: 'escuros' }],
+  [/sorvet|acai/, 'sorvete'], [/coco|suco|quiosque/, 'coco'], [/loja de roupa|roupa|moda|boutique/, 'bolsa'], [/milho/, 'milho'], [/feirante|agricult|fazendeir|agropecu|agricola|lavoura/, 'cesta', { hatT: 'palha', hatColor: '#E8C9A0' }],
+  [/cabeleir|barbeir/, 'tesoura'], [/youtuber|blogueir|influenc|marketing|tiktok|social media/, 'celular'], [/churrasq/, 'espeto'],
+  [/marinheir/, null, { hatT: 'gorro', hatColor: '#FFFFFF' }], [/piloto/, null, { hatT: 'bone', hatColor: '#1A3A6B', oculos: 'escuros' }],
+  [/entregador|ifood|logistic|operador|clt|mercadinho|industrial/, 'caixa'], [/advogad|sindico|administrador/, 'pasta'],
+  [/pedreiro|construt|construcao/, 'martelo'], [/salva/, 'boia'], [/guia/, 'bandeira'], [/turista/, 'camera', { hatT: 'palha', hatColor: '#E8C9A0' }],
+  [/modelo/, 'bolsa', { oculos: 'escuros' }], [/chef|cozinh/, 'concha'], [/cabare/, 'leque'], [/guarda/, 'apito'], [/cavalo/, 'cenoura'],
+];
+export function individualidade(m) {
+  const pt = semAc(m.pt || m.p);
+  for (const [re, mao, ajuste] of REGRAS) if (re.test(pt)) return { mao, ajuste: ajuste ? { ...ajuste } : null };
+  return { mao: null, ajuste: null };
+}
+
 // ---------- visual padrão de cada morador (pela profissão, com cabelo e pele sorteados pelo @) ----------
 export function visualDoMorador(m) {
-  if (m.v) { const o = lerCodigo(m.v); if (o) return { ...o, ph: (hashStr(m.u) % 600) / 100 }; }
+  const ind = individualidade(m);
+  if (m.v) { const o = lerCodigo(m.v); if (o) return { ...o, mao: ind.mao, ph: (hashStr(m.u) % 600) / 100 }; }
   const r = rng(hashStr(m.u)), prof = PROF[m.p] || PROF['faz-tudo'], pt = (m.pt || '').toLowerCase();
   const o = { ...lookPadrao(), skin: pick(r, OPC.skin), hair: pick(r, OPC.hair.slice(0, 6)), hs: pick(r, ['curto', 'curto', 'longo', 'coque', 'cacheado', 'careca', 'blackpower', 'trancas', 'moicano']),
     barba: r() < 0.25 ? pick(r, ['bigode', 'barba']) : 'nenhuma', shirt: SETORES[prof.setor].cor, estampa: pick(r, ['lisa', 'lisa', 'listrada', 'florida', 'regata']),
@@ -69,7 +93,9 @@ export function visualDoMorador(m) {
   o.fantasia = f;
   if (m.p === 'surfista') o.acc = 'prancha';
   if (m.p === 'estudante') o.acc = 'mochila';
-  if (m.s === 'ilha_rasa') o.fantasia = 'preso';
+  if (ind.ajuste) { if (ind.ajuste.fantasia && o.fantasia !== 'nenhuma') delete ind.ajuste.fantasia; Object.assign(o, ind.ajuste); }
+  o.mao = ind.mao;
+  if (m.s === 'ilha_rasa') { o.fantasia = 'preso'; o.mao = null; }
   return o;
 }
 
@@ -122,6 +148,7 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   // braços (balançam) e mãos
   const ba = step > 0 ? 1 : 0, bb2 = step < 0 ? 1 : 0, manga = f === 'nenhuma' && o.estampa === 'regata' ? skin : shirt;
   p(0, 6 + ba, 1, 3, manga); p(8, 6 + bb2, 1, 3, tom(manga, -0.2)); p(0, 9 + ba, 1, 1, skin); p(8, 9 + bb2, 1, 1, sk2);
+  if (o.mao) desenharMao(p, o.mao, ba, bb2);
   // detalhes de uniforme/fantasia no peito
   if (f === 'batman') { p(3, 7, 3, 1, '#FFD166'); p(2, 7, 1, 1, '#FFD166'); p(6, 7, 1, 1, '#FFD166'); p(4, 8, 1, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
   if (f === 'policial') { p(2, 7, 1, 1, '#FFD166'); p(4, 6, 1, 5, '#1A2A4A'); p(2, 10, 5, 1, '#1B1B1B'); }
@@ -175,11 +202,55 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   }
 }
 
+// objetos na mão (pixels finos; a mão direita fica em x=8, y=9)
+function desenharMao(p0, it, ba, bb) {
+  const y = 9 + bb, yl = 9 + ba, fora = !['luvas', 'guitarra', 'apito'].includes(it);
+  const p = fora ? (cx, cy, w, h, c) => p0(cx + 1, cy, w, h, c) : p0; // segura afastado do corpo: o objeto ganha contorno próprio
+  if (fora) p0(9, y, 1, 1, '#00000000');
+  switch (it) {
+    case 'tequila': p(8, y - 7, 1, 1, '#C0392B'); p(8, y - 6, 1, 2, '#E8D9A0'); p(8, y - 4, 2, 5, '#E0A030'); p(8, y - 4, 1, 5, '#F7C95A'); p(8, y - 2, 2, 2, '#F2F2F2'); p(9, y - 2, 1, 1, '#27AE60'); p(8, y - 1, 1, 1, '#E63946'); break;
+    case 'cachaca': p(8, y - 7, 1, 1, '#8A5A35'); p(8, y - 6, 1, 2, '#DDEFE8'); p(8, y - 4, 2, 5, '#D6EEE6'); p(9, y - 4, 1, 5, '#A9CFC3'); p(8, y - 2, 2, 2, '#F2E2C4'); break;
+    case 'cerveja': p(8, y - 6, 1, 1, '#FFD166'); p(8, y - 5, 1, 1, '#6B4423'); p(8, y - 4, 2, 5, '#6B4423'); p(8, y - 4, 1, 5, '#8A5A35'); p(8, y - 2, 2, 1, '#F2F2F2'); break;
+    case 'bola': p(8, y, 2, 2, '#F4F4F4'); p(9, y, 1, 1, '#1B1B1B'); p(8, y + 1, 1, 1, '#1B1B1B'); break;
+    case 'chave': p(9, y - 4, 1, 5, '#9AA3AD'); p(8, y - 4, 1, 1, '#9AA3AD'); p(10, y - 4, 1, 1, '#9AA3AD'); break;
+    case 'microfone': p(9, y - 2, 1, 3, '#1B1B1B'); p(9, y - 3, 1, 1, '#9AA3AD'); p(10, y - 3, 1, 1, '#C9D1D9'); break;
+    case 'guitarra': p(2, 9, 4, 2, '#C0392B'); p(3, 10, 2, 1, '#8E1F27'); p(6, 7, 1, 1, '#8A5A35'); p(7, 6, 1, 1, '#8A5A35'); p(8, 5, 1, 1, '#5A3A22'); break;
+    case 'escova': p(9, y - 4, 1, 4, '#F4F4F4'); p(9, y - 5, 1, 1, '#2EC4B6'); break;
+    case 'prancheta': p(8, y - 3, 2, 3, '#A0703F'); p(8, y - 2, 2, 2, '#F4F4F4'); break;
+    case 'filhote': p(8, y - 2, 2, 2, '#D9A05B'); p(8, y - 3, 1, 1, '#B07A3A'); p(9, y - 1, 1, 1, '#1B1B1B'); break;
+    case 'lupa': p(8, y - 3, 2, 2, '#8ECAE6'); p(8, y - 3, 2, 1, '#3B3A40'); p(9, y - 1, 1, 2, '#5A3A22'); break;
+    case 'drink': p(8, y - 2, 2, 2, '#FF8C42'); p(8, y - 2, 2, 1, '#FFD166'); p(10, y - 4, 1, 2, '#E63946'); break;
+    case 'pincel': p(9, y - 4, 1, 4, '#8A5A35'); p(9, y - 5, 1, 1, '#E63946'); break;
+    case 'livro': p(8, y - 2, 2, 3, '#2E86C1'); p(8, y - 2, 1, 3, '#1A5276'); break;
+    case 'planta': p(8, y - 4, 1, 5, '#8ECAE6'); p(9, y - 4, 1, 5, '#5DADE2'); break;
+    case 'dinheiro': p(8, y - 1, 2, 1, '#27AE60'); p(9, y - 2, 2, 1, '#2ECC71'); p(8, y, 2, 1, '#1E8449'); break;
+    case 'sorvete': p(9, y - 1, 1, 2, '#E8C9A0'); p(8, y - 3, 2, 2, '#F7B2AD'); p(8, y - 3, 1, 1, '#FFFFFF'); break;
+    case 'coco': p(8, y - 2, 2, 2, '#4C9A2A'); p(8, y - 2, 1, 1, '#7CC04A'); p(9, y - 4, 1, 2, '#E63946'); break;
+    case 'milho': p(9, y - 4, 1, 4, '#FFD166'); p(8, y - 3, 1, 2, '#5AA832'); break;
+    case 'cesta': p(8, y - 1, 3, 2, '#A0703F'); p(8, y - 2, 1, 1, '#E63946'); p(9, y - 2, 1, 1, '#FF8C42'); p(10, y - 2, 1, 1, '#5AA832'); break;
+    case 'tesoura': p(8, y - 3, 1, 1, '#C9D1D9'); p(10, y - 3, 1, 1, '#C9D1D9'); p(9, y - 2, 1, 1, '#9AA3AD'); p(8, y - 1, 1, 1, '#E63946'); p(10, y - 1, 1, 1, '#E63946'); break;
+    case 'celular': p(8, y - 3, 1, 3, '#1B1B1B'); p(8, y - 2, 1, 1, '#5DADE2'); break;
+    case 'espeto': p(9, y - 5, 1, 6, '#9AA3AD'); p(9, y - 4, 1, 1, '#8A3B1E'); p(9, y - 2, 1, 1, '#A0522D'); break;
+    case 'luvas': p(-1, yl - 1, 2, 2, '#E63946'); p(8, y - 1, 2, 2, '#E63946'); break;
+    case 'caixa': p(7, y - 2, 3, 3, '#C9A271'); p(7, y - 1, 3, 1, '#A0703F'); break;
+    case 'pasta': p(8, y, 2, 2, '#5A3A22'); p(8, y - 1, 1, 1, '#3B2A1E'); break;
+    case 'martelo': p(9, y - 3, 1, 4, '#8A5A35'); p(8, y - 4, 3, 1, '#6E6A74'); break;
+    case 'boia': p(8, y - 4, 1, 5, '#E63946'); p(8, y - 2, 1, 1, '#FFFFFF'); break;
+    case 'bandeira': p(9, y - 6, 1, 7, '#8A5A35'); p(10, y - 6, 1, 2, '#FFD166'); break;
+    case 'camera': p(8, y - 1, 2, 2, '#1B1B1B'); p(9, y - 1, 1, 1, '#5DADE2'); break;
+    case 'bolsa': p(8, y, 2, 2, '#F7B2AD'); p(8, y - 1, 1, 1, '#C2185B'); break;
+    case 'concha': p(9, y - 4, 1, 4, '#9AA3AD'); p(8, y, 2, 1, '#9AA3AD'); break;
+    case 'leque': p(8, y - 3, 3, 2, '#C2185B'); p(9, y - 1, 1, 1, '#8A5A35'); break;
+    case 'apito': p(8, y - 1, 1, 1, '#FFD166'); p(4, 6, 1, 3, '#1B1B1B'); break;
+    case 'cenoura': p(9, y - 3, 1, 3, '#FF8C42'); p(9, y - 4, 1, 1, '#5AA832'); break;
+  }
+}
+
 // ---------- cache em alta: contorno, luz e sombra ----------
-const SC = 3, PADX = 2, PADY = 6, LW = BW + 4, LH = BH + PADY + 1; // canvas em pixels finos (com folga pro cabelo/chapéu)
+const SC = 3, PADX = 2, PADY = 6, LW = BW + 5, LH = BH + PADY + 1; // canvas em pixels finos (com folga pro cabelo/chapéu)
 const PIX = 0.5; // 1 pixel fino = meio pixel do mapa
 const CACHE = new Map();
-const chave = o => ORDEM.map(k => o[k]).join('|');
+const chave = o => ORDEM.map(k => o[k]).join('|') + '|' + (o.mao || '');
 function ajusta(r, g, b, k) { return k > 0 ? [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k] : [r * (1 + k), g * (1 + k), b * (1 + k)]; }
 function quadroHD(o, step, bob) {
   const key = chave(o) + step + bob;
