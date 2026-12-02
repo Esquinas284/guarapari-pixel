@@ -2,6 +2,7 @@ import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, F
 import { buildWorld } from './world.js';
 import { PATRIMONIO } from './balanco.js';
 import { metas, recomendar, etapaInicial } from './guia.js';
+import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos } from './campo.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
@@ -221,8 +222,8 @@ function openPoint(id){
 }
 function openPointList(){
  const list=jogo.pontosGuia().sort((a,b)=>Math.hypot(a.x-jogo.p.x,a.y-jogo.p.y)-Math.hypot(b.x-jogo.p.x,b.y-jogo.p.y));
- openSheet(`<h2>📍 Locais da cidade</h2><p class="hint">Escolha um local para ver o que fazer e traçar a rota.</p>${list.map(p=>`<button class="activity" data-poi="${p.id}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)} · ${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')}`,'point');
- body.querySelectorAll('[data-poi]').forEach(b=>b.onclick=()=>openPoint(b.dataset.poi));
+ openSheet('<h2>📍 Locais da cidade</h2><p class="hint">Busque um local ou atividade. Os mais próximos aparecem primeiro.</p><input id="poiSearch" type="search" autocomplete="off" placeholder="Ex.: mercado, trabalho, casa" aria-label="Buscar local ou atividade"><div id="poiResults"></div>','point');
+ const render=()=>{const el=$('#poiResults');if(!el)return;el.innerHTML=filtrarPontos(list,$('#poiSearch').value).map(p=>`<button class="activity" data-poi="${esc(p.id)}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)} · ${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')||'<p class="hint">Nenhum local encontrado. Experimente outro termo.</p>';el.querySelectorAll('[data-poi]').forEach(b=>b.onclick=()=>openPoint(b.dataset.poi));};$('#poiSearch').oninput=render;render();
 }
 function drawLabels() {
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
@@ -618,7 +619,7 @@ function openAgencia() {
     if (custo && prog.moedas < custo) return toast(`Faltam ${custo - prog.moedas} 🪙 pra trocar de profissão.`);
     if (custo && !confirm(`Trocar pra ${TRABALHOS[id].nome} por ${custo} 🪙? Teu nível nas outras profissões fica guardado.`)) return;
     if (custo) { prog.moedas -= custo; prog.salvar(); }
-    c.trocar(id); jogo.som('missao'); jogoUI.banner(`${TRABALHOS[id].emoji} Agora você é ${TRABALHOS[id].nome}!`, `Trabalho em: ${TRABALHOS[id].lugar}`); jogoUI.hud();
+    c.trocar(id);campoCancelarRota();jogo.som('missao'); jogoUI.banner(`${TRABALHOS[id].emoji} Agora você é ${TRABALHOS[id].nome}!`, `Trabalho em: ${TRABALHOS[id].lugar}`); jogoUI.hud();
     navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar);
   });
   body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar); });
@@ -834,7 +835,7 @@ prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
 const jogoUI = {
   toast: m => toast(m),
   marcoInicial:key=>markStarter(key),
-  chegou(d){if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt(jogo.perto());}},
+  chegou(d){if(d.campo)toast('📍 Chegou à parada! Abra Roteiros profissionais para registrar a visita a pé.');if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt(jogo.perto());}},
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
   lugar(l) { toast(`📍 ${l.nome}`); },
   hud() {
@@ -1176,21 +1177,21 @@ function updateExploreHud(t) {
   can.style.opacity=jogo.dentro||jogo.ilha?'.55':'1';
 }
 function navigateTo(target,label='Destino') {
-  if (!target || jogo.dentro || jogo.ilha) {toast('Saia para a cidade antes de navegar.');return;}
+  if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) || jogo.dentro || jogo.ilha) {toast('Saia para a cidade antes de navegar.');return;}
   closeSheet();jogo.alvoFixo={x:target.x,y:target.y,label};const ok=jogo.rotaAte(target.x,target.y);
   if(!ok) {toast('🧭 Destino marcado. Use o joystick para se aproximar.');return;}
   toast('🧭 Rota: '+label);
 }
 function openWorldMap() {
   if(!jogo?.p)return;
-  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota com seu transporte. Branco = você; amarelo = objetivo. Cinza escuro = avenida; vermelho = ciclovia/calçadão.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><p class="hint">● Verde-água: pontos urbanos</p><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
+  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota com seu transporte. Branco = você; amarelo = objetivo. Cinza escuro = avenida; vermelho = ciclovia/calçadão.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><p class="hint">● Verde-água: pontos urbanos</p><button class="btn primary wide" id="mapSearch">🔎 Buscar locais e atividades</button><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
   const el=$('#cityMap'),x=el.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(staticCv,0,0,el.width,el.height);
   function point(p,color){if(!p)return; x.fillStyle=color;x.strokeStyle='#142332';x.lineWidth=2;x.beginPath();x.arc(p.x/WORLD_W*el.width,p.y/WORLD_H*el.height,4,0,Math.PI*2);x.fill();x.stroke();}
   for(const e of world.equipamentos||[])point({x:(e.x+.5)*TS,y:(e.y+.5)*TS},'#64E9D3');point(destinationNow(),'#FFD166');point(jogo.p,'#FFFFFF');
   x.font='10px sans-serif';x.fillStyle='#fff';x.strokeStyle='#0B1730';x.lineWidth=2;
   for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const px=b.lx/MAP_W*el.width,py=b.ly/MAP_H*el.height;x.strokeText(b.nome,px,py);x.fillText(b.nome,px,py);}
   el.onclick=e=>{const r=el.getBoundingClientRect();navigateTo({x:(e.clientX-r.left)/r.width*WORLD_W,y:(e.clientY-r.top)/r.height*WORLD_H},'ponto do mapa');};
-  $('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+  $('#mapSearch').onclick=openPointList;$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
 }
 function openUrban(){
  const list=world.equipamentos||[];
@@ -1222,7 +1223,7 @@ function progressContext(){
 function guideRoute(t,label){if(!t){toast('Destino indisponível agora. Escolha outra atividade.');return;}navigateTo(t,label);}
 function doGuide(g){
  switch(g.choice){
- case 'manual':return guideRoute(jogo.alvoFixo,g.title);
+ case 'manual':return jogo.alvoFixo?.campo?openFieldRoutes():guideRoute(jogo.alvoFixo,g.title);
  case 'historia':{const t=jogo.alvoMissao();return t?guideRoute(t,g.title):openQuests();}
  case 'diaria':case 'pendente':{const m=g.daily||g.pending;if(!m)return openMissoes();jogo.alvoFixo=null;if(jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada);jogo.dia.foco=m.id;jogo.salvarDia();const t=jogo.alvoMissao();return t?guideRoute(t,m.txt):openMissoes();}
  case 'profissao':return openAgencia();
@@ -1281,16 +1282,32 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;$('#achShare').onclick=openShareAchievement;
 }
 function openGameMenu(){
-  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
+// Atividade opcional: a conclusão não chama pagar(), ganhar() ou altera quests.
+function campoRead(){try{const d=JSON.parse(localStorage.getItem('gp_roteiros_campo')||'{}');return d&&typeof d==='object'&&!Array.isArray(d)?d:{};}catch{return {};}}
+function campoSave(d){localStorage.setItem('gp_roteiros_campo',JSON.stringify(d));multiplayer.scheduleSave();}
+function campoAtivo(){const v=campoRead().ativo;return validarRoteiro(v)&&v.job===jogo.carreira.atual?v:null;}
+function campoCancelarRota(){if(jogo.alvoFixo?.campo){jogo.alvoFixo=null;jogo.alvo=null;jogo.rota=[];}}
+function openFieldRoutes(){
+ if(!jogando())return;const job=jogo.carreira.atual,tr=TRABALHOS[job];if(!tr){openAgencia();return;}
+ const d=campoRead(),v=campoAtivo(),p=v?.stops[v.index],count=Number(d.feitos?.[job])||0,near=p&&registrarVisita(v,jogo.p,!jogo.dentro&&!jogo.ilha&&!jogo.corrida);
+ openSheet(`<h2>🧭 Roteiros profissionais</h2><p class="hint">Conheça a cidade a pé ou usando transporte até o local. Visitas são opcionais, sem prazo, moedas ou XP. Não substituem os turnos remunerados.</p><div class="guideAsset"><h3>${tr.emoji} ${esc(ROTEIROS[job]?.[0]||tr.nome)}</h3><p>Roteiros concluídos: ${count}</p>${v?`<small>Parada ${v.index+1} de ${v.stops.length}</small><div class="bar"><i style="width:${v.index/v.stops.length*100}%"></i></div>${v.stops.map((s,i)=>`<p>${i<v.index?'✅':i===v.index?'📍':'○'} ${esc(s.nome)}</p>`).join('')}<button class="btn primary wide" id="fieldGo">${near?'✓ Registrar visita':'🧭 Ir à próxima parada'}</button><button class="btn wide" id="fieldCancel">Cancelar roteiro</button>`:'<button class="btn primary wide" id="fieldStart">▶ Iniciar roteiro</button>'}</div><button class="btn wide" id="fieldBack">💼 Minha profissão</button>`,'fieldroutes');
+ $('#fieldBack').onclick=()=>openCareerGoals();
+ $('#fieldStart')?.addEventListener('click',()=>{const next=construirRoteiro(job,jogo.pontosGuia(),(x,y)=>jogo.livre(x,y,'pe'));if(!next)return toast('Não há um roteiro disponível nesta área agora.');d.ativo=next;campoSave(d);openFieldRoutes();});
+ $('#fieldCancel')?.addEventListener('click',()=>{const d=campoRead();delete d.ativo;campoSave(d);campoCancelarRota();openFieldRoutes();});
+ $('#fieldGo')?.addEventListener('click',()=>{const data=campoRead(),v=campoAtivo();if(!v)return openFieldRoutes();if(jogo.dentro||jogo.ilha||jogo.corrida)return toast('Volte para a cidade antes de continuar.');const next=registrarVisita(v,jogo.p,true);
+ if(next){campoCancelarRota();if(next.index===next.stops.length){const feitos=data.feitos&&typeof data.feitos==='object'?data.feitos:{};feitos[job]=(Number(feitos[job])||0)+1;data.feitos=feitos;delete data.ativo;campoSave(data);toast('✅ Roteiro concluído!');}else{data.ativo=next;campoSave(data);toast('✅ Visita registrada!');}return openFieldRoutes();}
+ const p=v.stops[v.index];if(Math.hypot(jogo.p.x-p.x,jogo.p.y-p.y)<=10&&jogo.p.modo!=='pe')return toast('Desça do veículo para registrar a visita.');navigateTo(p,p.nome);if(jogo.alvoFixo)jogo.alvoFixo.campo=true;});
+}
 function openCareerGoals(id=jogo.carreira.atual){
   const c=jogo.carreira;if(!TRABALHOS[id])return openAgencia();const t=TRABALHOS[id],goals=c.contratos(id);
-  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3><div class="guideAsset"><b>📋 ${esc(CASOS[id]?.nome||'Atendimentos')}</b><p>${c.nivel(id)<2?'Desbloqueia no nível profissional 2.':'Disponível ao iniciar um turno no local de trabalho.'}</p><small>${c.d.atendimentos?.[id]?.total||0} atendimentos · ${c.d.atendimentos?.[id]?.perfeitos||0} perfeitos</small></div>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
+  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3><div class="guideAsset"><b>📋 ${esc(CASOS[id]?.nome||'Atendimentos')}</b><p>${c.nivel(id)<2?'Desbloqueia no nível profissional 2.':'Disponível ao iniciar um turno no local de trabalho.'}</p><small>${c.d.atendimentos?.[id]?.total||0} atendimentos · ${c.d.atendimentos?.[id]?.perfeitos||0} perfeitos</small></div>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn primary wide" id="careerField">🧭 Roteiros profissionais</button><button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
   body.querySelectorAll('[data-career]').forEach(b=>b.onclick=()=>openCareerGoals(b.dataset.career));
   body.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{const n=c.claimContract(id,b.dataset.contract);if(n){prog.ganhar(0,n,'🏅 Contrato concluído');jogo.som('missao');openCareerGoals(id);}});
-  $('#careerBack').onclick=openAgencia;
+  $('#careerBack').onclick=openAgencia;$('#careerField').onclick=openFieldRoutes;
 }
 function openEconomyGuide(){
  const assets=jogo.patrimonio(),owned=(id,x)=>x.base===null?assets.veiculos.includes(id):assets.casa>x.base;
@@ -1507,7 +1524,7 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = ()=>starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = ()=>interagir(jogoUI._poi||null);
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada'); };

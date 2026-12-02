@@ -948,7 +948,7 @@ export class Jogo {
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    if (this.alvoFixo && dist(this.alvoFixo, this.p) < (this.alvoFixo.ponto==='casa'?6:8)) {const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
+    if (!this.ilha && this.alvoFixo && dist(this.alvoFixo, this.p) < (this.alvoFixo.ponto==='casa'?6:8)) {const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
     const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);

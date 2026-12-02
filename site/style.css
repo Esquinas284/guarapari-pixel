@@ -426,3 +426,5 @@ body:has(#mg) :is(#game,#gExplore,#onlineStatus,#chatBox,#gBico,#gFalar){visibil
 #gFalar{animation:none!important;white-space:normal;overflow-wrap:anywhere;text-align:center;max-width:min(78vw,360px);background:#FFD166;color:#0B1730;font-weight:bold;box-shadow:0 3px 0 #6B4D24;padding:9px 12px}body:has(#tut) :is(#game,#gExplore,#onlineStatus){visibility:hidden;pointer-events:none;}
 
 .casosTurno .mgbox{width:min(460px,calc(100vw - 24px));max-height:90dvh;overflow:auto}.caseBody{padding:12px;display:flex;flex-direction:column;gap:10px}.caseBody h3{font:700 18px/1.35 sans-serif;color:#FFD166;margin:3px 0}.caseBody p,.caseBody small{font:14px/1.45 sans-serif;color:#B8E0D2}.caseOption{border:2px solid #000;background:#13315C;color:#fff;text-align:left;font:600 15px/1.35 sans-serif;padding:13px;min-height:48px}.caseOption:disabled{opacity:.6}.caseOption:focus-visible{outline:3px solid #FFD166}
+
+#poiSearch{box-sizing:border-box;width:100%;min-height:44px;margin:8px 0;padding:10px;background:#fff;color:#10253e;border:2px solid #000;font:16px sans-serif;}#poiSearch:focus-visible{outline:2px solid #FFD166}#poiResults{min-height:48px}
