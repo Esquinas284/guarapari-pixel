@@ -1,5 +1,10 @@
 ﻿// Entende comentários no formato livre "Nome, profissão, bairro" (sem custo de IA).
 import { BAIRROS } from '../../site/js/config.js';
+import { hashStr } from '../../site/js/util.js';
+
+// quem não diz o bairro ganha um no sorteio (sempre o mesmo para o mesmo @)
+const SORTEIO = BAIRROS.filter(b => b.id !== 'outros').map(b => b.id);
+export const sortearBairro = u => SORTEIO[hashStr('bairro:' + String(u || '').toLowerCase()) % SORTEIO.length];
 
 export const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -152,10 +157,10 @@ export function parseComment(raw, username = '') {
     // a profissão é a 1ª parte (depois do nome) que não é bairro: "Gabriel, Santa Monica, banqueiro"
     const p2 = parts.slice(1).find(p => !findSpan(norm(p).split(' '), BAIRRO_INDEX)) || null;
     if (p2 && nome && norm(p2).length >= 3 && norm(p2).split(' ').length <= 5 && !temLeve)
-      return { kind: 'cidadao', nome, profId: 'faz-tudo', profTexto: sentence(tiraConectorFim(tiraPrefixo(p2.replace(/[^\p{L}\p{N} '().-]/gu, ' ').trim()))).slice(0, 32), bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
-    if (temLeve && nome) return { kind: 'cidadao', piada: true, nome: nome.split(' ')[0], profId: 'faz-tudo', profTexto: 'Síndico geral (não reconhecido)', bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
+      return { kind: 'cidadao', nome, profId: 'faz-tudo', profTexto: sentence(tiraConectorFim(tiraPrefixo(p2.replace(/[^\p{L}\p{N} '().-]/gu, ' ').trim()))).slice(0, 32), bairroId: bairro?.id || (fora ? 'outros' : sortearBairro(username)), bairroTexto: bairro ? BNAME[bairro.id] : fora, sorteado: !bairro && !fora };
+    if (temLeve && nome) return { kind: 'cidadao', piada: true, nome: nome.split(' ')[0], profId: 'faz-tudo', profTexto: 'Síndico geral (não reconhecido)', bairroId: bairro?.id || (fora ? 'outros' : sortearBairro(username)), bairroTexto: bairro ? BNAME[bairro.id] : fora, sorteado: !bairro && !fora };
     return { kind: 'convite' };
   }
   if (!nome) return { kind: 'convite' };
-  return { kind: 'cidadao', nome, profId: prof.id, profTexto, bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
+  return { kind: 'cidadao', nome, profId: prof.id, profTexto, bairroId: bairro?.id || (fora ? 'outros' : sortearBairro(username)), bairroTexto: bairro ? BNAME[bairro.id] : fora, sorteado: !bairro && !fora };
 }

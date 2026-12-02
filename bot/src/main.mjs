@@ -68,7 +68,7 @@ function decide(c) {
   const pt = p.profTexto || null; // do jeito que a pessoa escreveu (respeita o gênero)
   const { m, novo, atualizado } = db.upsert(u, { n: p.nome, p: p.profId, pt, b: p.bairroId, bt: p.bairroTexto, s: 'ativo' }, diaAtual());
   const nomeProf = (m.pt || prof.nome).replace('(a)', '').replace(/\/.*/, '');
-  const bTxt = m.b !== 'outros' ? ` em ${BAIRRO[m.b]?.nome}` : '';
+  const bTxt = m.b !== 'outros' ? ` em ${BAIRRO[m.b]?.nome}${novo && p.sorteado ? ' (bairro sorteado 🎲)' : ''}` : '';
   const k = db.d.moradores.filter(x => x.s === 'ativo').indexOf(m) + 1; // nº entre os moradores ativos
   const vars = { n: m.n, p: nomeProf.replace(/^\p{Lu}(?!\p{Lu})/u, c => c.toLowerCase()), b: bTxt, k, b0: m.bt, c: db.d.moradores.filter(x => x.p === 'advogado').length };
   if (novo) {
