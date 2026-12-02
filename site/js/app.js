@@ -3,6 +3,7 @@ import { buildWorld } from './world.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
+import { Jogo, N_CONCHAS } from './jogo.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -19,7 +20,8 @@ const cv = $('#map'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const cam = { x: 0, y: 0, z: 2 };   // z = px de tela (CSS) por px do mundo
 let fly = null, highlight = null;
-let city, world, staticCv, live, stats, byU = new Map(), info, gente = null, follow = null;
+let city, world, staticCv, live, stats, byU = new Map(), info, gente = null, follow = null, jogo = null;
+const jogando = () => !!jogo?.on;
 
 // ---------- câmera (zoom em degraus inteiros = pixels sempre nítidos) ----------
 const lvlMin = () => Math.max(1, Math.ceil((W * DPR) / WORLD_W));
@@ -110,7 +112,7 @@ cv.addEventListener('pointermove', e => {
     const [a, b] = [...ptrs.values()];
     zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, false);
     pinch.mx = (a.x + b.x) / 2; pinch.my = (a.y + b.y) / 2;
-  } else if (drag) {
+  } else if (drag && !jogando()) {
     cam.x = drag.cx - (e.clientX - drag.x) / cam.z; cam.y = drag.cy - (e.clientY - drag.y) / cam.z; clampCam();
     if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) { tap = null; stopFollow(); }
   }
@@ -137,6 +139,11 @@ function buildingTop(lot) {
 }
 function onTap(sx, sy) {
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+  if (jogando()) { // no jogo: toque = andar até lá; tocar em alguém perto = conversar
+    const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
+    if (who && Math.hypot(gente.cur.get(who).x - jogo.p.x, gente.cur.get(who).y - jogo.p.y) < 40) return falarCom(who);
+    return jogo.tap(wx, wy);
+  }
   const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
   if (who) return openPerfil(who, true);
   if (Math.hypot(wx - live.crab.x, wy - live.crab.y) < 12) { toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); return; }
@@ -217,6 +224,7 @@ function drawLabels() {
     }
   }
   if (gente) gente.labels(ctx, toScreen, z, W, H);
+  if (jogo) jogo.labels(ctx, toScreen);
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
     if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
@@ -232,6 +240,8 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
+  if (jogando()) { jogo.update(t - (lastT ?? t), t); seguirJogador(); }
+  lastT = t;
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -242,6 +252,12 @@ function render(tMs) {
   ctx.drawImage(staticCv, sx, sy, sw, sh, sx, sy, sw, sh);
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
+}
+let lastT = null;
+function seguirJogador() {
+  if (fly) return;
+  const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * 0.48 / cam.z;
+  cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; clampCam();
 }
 function loop(now) { stepFly(now); render(now); requestAnimationFrame(loop); }
 
@@ -259,7 +275,18 @@ function closeSheet() {
   document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on'));
 }
 $('#sheetClose').onclick = closeSheet;
-addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
+  if (e.key === 'Escape') { if (!$('#dlg').hidden) return fecharDlg(); if (sheetOpen()) return closeSheet(); if (jogando()) return sairJogo(); }
+  if (!jogando() || typing) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
+  if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
+  if (k === 'f') tirarFoto();
+  if (k === 'm') openMissoes();
+});
+addEventListener('keyup', e => { if (jogo) { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; jogo.keys.delete(k); } });
+addEventListener('blur', () => jogo?.keys.clear());
 
 let toastT;
 function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200); }
@@ -531,7 +558,7 @@ window.GP = {
   view: () => ({ W, H, cam: { ...cam }, s: cam.z * DPR }),
   /** troca a camada estática (ex.: cidade vazia -> cidade cheia num vídeo) */
   setStatic(c) { staticCv = c; },
-  state: () => ({ city, stats, staticCanvas: staticCv, world, live, info, ctx, canvas: cv, gente }),
+  state: () => ({ city, stats, staticCanvas: staticCv, world, live, info, ctx, canvas: cv, gente, jogo }),
 };
 
 // ---------- boot ----------
@@ -548,7 +575,174 @@ function montar() {
     if (novos) gente.novos = novos;
     const c = clockNow(); gente.update(c.s, c.fds, performance.now() / 1000);
     gente.focus = focoU ? byU.get(focoU) || null : null; follow = seguirU ? byU.get(seguirU) || null : null;
+    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo?.draw(c, t, P, v); };
+    if (jogo) { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
   }
+}
+
+// ---------- JOGAR ----------
+const jogoUI = {
+  toast: m => toast(m),
+  banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
+  lugar(l) { toast(`📍 ${l.nome}`); },
+  hud() {
+    if (!jogo) return;
+    const ms = jogo.missoes(), feitas = ms.filter(m => m.ok).length;
+    $('#gMissN').textContent = `${feitas}/${ms.length}`;
+    $('#gAlbumN').textContent = `${jogo.album.size}`;
+    $('#gConchasN').textContent = `${jogo.conchasPegas.size}/${N_CONCHAS}`;
+  },
+  prompt(p) {
+    const key = p ? (p.tipo === 'npc' ? p.m.u : p.tipo) : '';
+    if (key === jogoUI._k) return; jogoUI._k = key;
+    const b = $('#gFalar');
+    if (!p) { b.hidden = true; return; }
+    b.hidden = false; b.innerHTML = p.tipo === 'npc' ? `💬 Falar com <b>@${esc(p.m.u)}</b>` : '🦀 Falar com o <b>Monazito</b>';
+  },
+};
+function iniciarJogo(eu) {
+  if (!jogo) { jogo = new Jogo({ world, gente, live, city }, jogoUI); live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); }; }
+  closeSheet(); stopFollow(); if (gente) gente.focus = null;
+  jogo.start(eu);
+  document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
+  const z = snapZ(W < 760 ? 5 : 6);
+  flyTo(jogo.p.x, jogo.p.y, z, 900);
+  jogoUI._k = null; jogoUI.hud();
+  const primeira = !localStorage.getItem('gp_jogou');
+  if (primeira) { try { localStorage.setItem('gp_jogou', '1'); } catch {} setTimeout(() => openMissoes(true), 1100); }
+  else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
+}
+function sairJogo() {
+  if (!jogo) return;
+  jogo.stop(); fecharDlg(); closeSheet();
+  document.body.classList.remove('jogando'); $('#game').hidden = true;
+  zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
+}
+function openQuem() {
+  const salvo = (() => { try { return JSON.parse(localStorage.getItem('gp_eu')); } catch { return null; } })();
+  openSheet(`<h2>🎮 Quem vai passear?</h2>
+    ${salvo ? `<button class="btn primary wide" id="qVoltar">▶ Continuar como ${esc(salvo.u ? '@' + salvo.u : salvo.nome)}</button>` : ''}
+    <h3>Já mora aqui? Jogue com o seu bonequinho</h3>
+    <input id="qBusca" type="search" placeholder="Seu @ do Instagram" autocomplete="off" enterkeyhint="search">
+    <div id="qRes"></div>
+    <h3>Ou entre como visitante</h3>
+    <input id="qNome" type="text" maxlength="16" placeholder="Seu nome" autocomplete="off">
+    <button class="btn wide" id="qVis">🧳 Entrar como visitante</button>
+    <p class="hint small">Andar: setas/WASD, joystick ou toque no mapa · Conversar: E ou o botão 💬 · Correr: Shift</p>`, 'jogar');
+  $('#qVoltar')?.addEventListener('click', () => iniciarJogo(salvo));
+  $('#qVis').onclick = () => iniciarJogo({ nome: ($('#qNome').value.trim() || 'Visitante').slice(0, 16), v: Math.floor(Math.random() * 1e6) });
+  const run = () => {
+    const t = semAcento($('#qBusca').value.trim().toLowerCase().replace(/^@/, ''));
+    if (t.length < 2) { $('#qRes').innerHTML = ''; return; }
+    const list = city.moradores.filter(m => m.s === 'ativo' && semAcento(`${m.u} ${m.n}`.toLowerCase()).includes(t)).slice(0, 6);
+    $('#qRes').innerHTML = list.length ? list.map(m => linhaMorador(m)).join('') : '<p class="empty">Não achei. Comenta no Instagram que você ganha casa!</p>';
+    $('#qRes').querySelectorAll('.row[data-u]').forEach(el => el.onclick = () => iniciarJogo({ u: el.dataset.u }));
+  };
+  $('#qBusca').oninput = run;
+}
+function openMissoes(boasVindas = false) {
+  if (!jogo) return;
+  const ms = jogo.missoes();
+  openSheet(`<h2>${boasVindas ? '🎮 Bem-vindo(a) a Guarapari Pixel!' : '🎯 Missões de hoje'}</h2>
+    ${boasVindas ? `<p>Ande pela cidade, converse com os moradores (cada um é um seguidor de verdade!) e cumpra as missões do dia.</p>` : ''}
+    ${ms.map(m => `<div class="miss ${m.ok ? 'ok' : ''}"><span>${m.ok ? '✅' : '⬜'} ${esc(m.txt)}</span><span class="ct">${m.n}/${m.meta}</span>
+      <div class="bar"><i style="width:${m.n / m.meta * 100}%"></i></div></div>`).join('')}
+    <p class="hint">Novas missões todo dia. São as mesmas pra todo mundo: desafia teus amigos!</p>
+    <div class="acts"><button id="mAlbum">📒 Álbum ${jogo.album.size}/${city.moradores.filter(m => m.s === 'ativo').length}</button><button id="mConchas">🐚 Conchas ${jogo.conchasPegas.size}/${N_CONCHAS}</button></div>
+    ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
+    <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
+  $('#mAlbum').onclick = openAlbum;
+  $('#mConchas').onclick = () => toast(`🐚 ${jogo.conchasPegas.size}/${N_CONCHAS} conchas. Elas brilham na areia de todas as praias!`);
+  $('#mBora')?.addEventListener('click', closeSheet);
+}
+function openAlbum() {
+  const ativos = city.moradores.filter(m => m.s === 'ativo');
+  const conhecidos = ativos.filter(m => jogo.album.has(m.u));
+  openSheet(`<h2>📒 Álbum de moradores</h2>
+    <p class="big">${conhecidos.length}<small>/${ativos.length} conhecidos</small></p>
+    <div class="bar"><i style="width:${conhecidos.length / Math.max(1, ativos.length) * 100}%"></i></div>
+    <p class="hint">Converse com um morador para colar a figurinha dele aqui.</p>
+    <div class="album">${ativos.map(m => jogo.album.has(m.u)
+      ? `<div class="fig" title="@${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="32" height="48" alt=""><small>${esc(m.n.split(' ')[0])}</small></div>`
+      : `<div class="fig nao"><span>?</span><small>${m.fundador ? '⭐' : ''}</small></div>`).join('')}</div>`, 'album');
+}
+function openViajar() {
+  const lugares = [
+    ...BAIRROS.filter(b => b.id !== 'outros' && b.bx0 != null).map(b => ({ nome: '🏘️ ' + b.nome, x: b.lx * TS, y: (b.by1 + 0.6) * TS })),
+    ...LANDMARKS.filter(l => l.id !== 'placa').map(l => ({ nome: '📍 ' + l.nome, x: (l.x + l.w / 2) * TS, y: (l.y + l.h + 1) * TS })),
+    ...AREAS_INFO.filter(a => ['marlim', 'areia-preta', 'siribeira'].includes(a.id)).map(a => ({ nome: '🏖️ ' + a.nome, x: (a.x - 0.5) * TS, y: (a.y + a.h / 2) * TS })),
+  ];
+  openSheet(`<h2>🚌 Pegar o ônibus</h2><p class="hint">Pra onde você quer ir?</p>
+    <div class="fund">${lugares.map((l, i) => `<button class="tag" data-i="${i}">${esc(l.nome)}</button>`).join('')}</div>`, 'viajar');
+  body.querySelectorAll('[data-i]').forEach(el => el.onclick = () => {
+    const l = lugares[+el.dataset.i];
+    // acha um ponto livre perto do destino
+    let px = l.x, py = l.y;
+    outer: for (let r = 0; r < 60; r += 2) for (let a = 0; a < 6.28; a += 0.5) { const x = l.x + Math.cos(a) * r, y = l.y + Math.sin(a) * r; if (jogo.livre(x, y)) { px = x; py = y; break outer; } }
+    closeSheet(); jogo.p.x = px; jogo.p.y = py; jogo.alvo = null;
+    cam.x = px - W / 2 / cam.z; cam.y = py - H * 0.48 / cam.z; clampCam();
+    toast(`🚌 Chegou: ${l.nome.slice(2).trim()}`);
+  });
+}
+// conversa
+let dlg = null;
+function falarCom(m) {
+  const c = jogo.conversar(m);
+  dlg = { ...c, i: 0 };
+  $('#dlgAv').src = avatarImg(m, 3);
+  $('#dlgNome').textContent = '@' + m.u;
+  $('#dlgSub').textContent = `${profOf(m).emoji} ${profOf(m).nome}${m.fundador ? ' · ⭐ Fundador nº ' + m.fundador : ''}`;
+  $('#dlg').hidden = false;
+  mostrarFala();
+  if (c.novo) setTimeout(() => toast(`📒 Figurinha nova no álbum! (${c.total})`), 400);
+}
+function mostrarFala() { $('#dlgTxt').textContent = dlg.linhas[dlg.i]; $('#dlgNext').textContent = dlg.i < dlg.linhas.length - 1 ? '▶' : '✕'; }
+function proximaFala() { if (!dlg) return; if (dlg.i < dlg.linhas.length - 1) { dlg.i++; mostrarFala(); } else fecharDlg(); }
+function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
+function interagir() {
+  const p = jogo.perto(); if (!p) return;
+  if (p.tipo === 'npc') return falarCom(p.m);
+  if (p.tipo === 'monazito') { jogo.som('oi'); toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); }
+}
+// foto pros Stories: o que está na tela em volta do personagem + moldura da cidade
+async function tirarFoto() {
+  if (!jogo) return;
+  const onde = jogo.ondeEstou();
+  jogo.evento('foto'); jogo.evento('foto:' + onde.id);
+  const flash = $('#flash'); flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); jogo.som('concha');
+  try { await document.fonts.load('40px "Press Start 2P"'); } catch {}
+  const Wc = 1080, Hc = 1920, c = document.createElement('canvas'); c.width = Wc; c.height = Hc;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  ['#0B2545', '#13315C', '#8E3B46', '#FF3C38', '#FF8C42', '#FFD166'].forEach((col, i) => { x.fillStyle = col; x.fillRect(0, i * 40, Wc, 40); });
+  x.fillStyle = '#0B2545'; x.fillRect(0, 240, Wc, Hc - 240);
+  x.textAlign = 'center'; x.font = '34px "Press Start 2P"'; x.fillStyle = '#0B2545'; x.fillText('PASSEANDO EM', Wc / 2 + 3, 113); x.fillStyle = '#FFFFFF'; x.fillText('PASSEANDO EM', Wc / 2, 110);
+  x.font = '60px "Press Start 2P"'; x.fillStyle = '#0B2545'; x.fillText('GUARAPARI PIXEL', Wc / 2 + 5, 205); x.fillStyle = '#FFD166'; x.fillText('GUARAPARI PIXEL', Wc / 2, 200);
+  // recorte da tela centrado no personagem
+  const s = cam.z * DPR, px = (jogo.p.x - cam.x) * s, py = (jogo.p.y - cam.y) * s;
+  const ch = Math.min(cv.height, cv.width * 1.25), cw = ch * 0.8;
+  const sx = Math.max(0, Math.min(cv.width - cw, px - cw / 2)), sy = Math.max(0, Math.min(cv.height - ch, py - ch / 2));
+  const fx = 70, fy = 290, fw = 940, fh = 1175;
+  x.fillStyle = '#FFFFFF'; x.fillRect(fx - 14, fy - 14, fw + 28, fh + 28);
+  x.drawImage(cv, sx, sy, cw, ch, fx, fy, fw, fh);
+  x.fillStyle = '#FFFFFF'; x.font = '600 52px "Pixelify Sans", sans-serif'; x.fillText('📍 ' + onde.nome, Wc / 2, 1580);
+  x.fillStyle = '#FFD166'; x.font = '600 44px "Pixelify Sans", sans-serif'; x.fillText(jogo.p.nome, Wc / 2, 1650);
+  x.fillStyle = '#B8E0D2'; x.font = '30px "Pixelify Sans", sans-serif'; x.fillText(`🎯 ${jogo.missoes().filter(m => m.ok).length}/3 missões · 📒 ${jogo.album.size} amigos · 🐚 ${jogo.conchasPegas.size} conchas`, Wc / 2, 1712);
+  x.fillStyle = '#FFD166'; x.font = '34px "Press Start 2P"'; x.fillText('@' + SITE.instagram, Wc / 2, 1812);
+  x.fillStyle = '#8ECAE6'; x.font = '18px "Press Start 2P"'; x.fillText('COMENTA NOME + PROFISSÃO E GANHA CASA', Wc / 2, 1866);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const file = new File([blob], `guarapari-pixel-${Date.now()}.png`, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ files: [file] }); } catch {} }
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('📸 Foto salva! Posta nos Stories e marca @' + SITE.instagram); }
+}
+// joystick (celular)
+function ligarJoystick() {
+  const j = $('#joy'), knob = j.querySelector('i'); let id = null, c0 = null;
+  const set = (e) => { const R = 44; let dx = e.clientX - c0.x, dy = e.clientY - c0.y; const d = Math.hypot(dx, dy); if (d > R) { dx = dx / d * R; dy = dy / d * R; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`; jogo.joy = { x: dx / R, y: dy / R }; };
+  j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); const r = j.getBoundingClientRect(); c0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; set(e); e.preventDefault(); });
+  j.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; if (jogo) jogo.joy = { x: 0, y: 0 }; };
+  j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end);
 }
 
 // ---------- tempo real: busca a cidade de novo a cada 30 s e mostra quem chegou ----------
@@ -587,6 +781,13 @@ async function boot() {
     setInterval(atualizar, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
     $('#agoraChip').onclick = openAgora;
+    $('#bJogar').onclick = openQuem;
+    $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum;
+    $('#gFoto').onclick = tirarFoto; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
+    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
+    $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
+    ligarJoystick();
+    if (params.has('jogar')) setTimeout(openQuem, 600);
     $('#seguindo button').onclick = () => { stopFollow(); gente.focus = null; };
     document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());
     $('#zIn').onclick = () => zoomAt(W / 2, H / 2, stepZ(1));

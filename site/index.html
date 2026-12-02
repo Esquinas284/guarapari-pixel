@@ -39,7 +39,26 @@
 
 <div id="seguindo" class="ui" hidden><span></span><button aria-label="Parar de seguir">✕</button></div>
 <div id="ticker" class="ui" role="status"></div>
-<div id="hint" class="ui" hidden>🦀 Já mora aqui? Toque em <b>Minha casa</b> 👇</div>
+<div id="hint" class="ui" hidden>🎮 Toque em <b>JOGAR</b> e passeie pela cidade!</div>
+<button id="bJogar" class="ui">🎮 JOGAR</button>
+<div id="game" class="ui" hidden>
+  <div id="gTop">
+    <button id="gMiss" aria-label="Missões">🎯 <b id="gMissN">0/3</b></button>
+    <button id="gAlbum" aria-label="Álbum">📒 <b id="gAlbumN">0</b></button>
+    <span>🐚 <b id="gConchasN">0</b></span>
+  </div>
+  <div id="joy" aria-hidden="true"><i></i></div>
+  <button id="gFalar" hidden></button>
+  <div id="gActs">
+    <button id="gFoto" aria-label="Tirar foto">📸</button>
+    <button id="gViajar" aria-label="Pegar o ônibus">🚌</button>
+    <button id="gCorrer" aria-label="Correr">🏃</button>
+    <button id="gSair" aria-label="Sair do jogo">✕</button>
+  </div>
+</div>
+<div id="dlg" class="ui" hidden><img id="dlgAv" alt="" width="48" height="72"><div><b id="dlgNome"></b><small id="dlgSub"></small><p id="dlgTxt"></p></div><button id="dlgNext">▶</button></div>
+<div id="banner" class="ui"></div>
+<div id="flash"></div>
 
 <nav id="dock" class="ui">
   <button data-p="busca"><span>🔎</span>Minha casa</button>
