@@ -103,8 +103,12 @@ function findSpan(nwords, index, skip = new Set()) {
  */
 export function parseComment(raw, username = '') {
   let text = String(raw || '').replace(/@[\w.]+/g, ' ').replace(/https?:\/\/\S+/g, ' ');
-  // "Felipe quero trabalhar de entregador", "Ana queria ser médica": o desejo vira separador entre nome e profissão
-  text = text.replace(/(^|\s)(?:eu\s+)?(?:quero|queria|gostaria\s+de|vou|posso|quer)\s+(?:ser|trabalhar|virar|atuar)(?:\s+(?:de|como|um|uma|o|a))?(?=\s)/giu, ', ');
+  // "Felipe quero trabalhar de entregador", "Ana queria ser médica": o desejo vira separador entre nome e profissão,
+  // mas só quando antes dele vem um nome de verdade (1 a 3 palavras com inicial maiúscula, fora "eu", "meu nome é"...)
+  text = text.replace(/(^|\s)(?:eu\s+)?(?:quero|queria|gostaria\s+de|vou|posso|quer)\s+(?:ser|trabalhar|virar|atuar)(?:\s+(?:de|como|um|uma|o|a))?(?=\s)/giu, (m, pre, off, all) => {
+    const antes = all.slice(0, off).split(/[\s:,]+/).filter(Boolean).filter(w => !isFiller(norm(w)));
+    return antes.length >= 1 && antes.length <= 3 && antes.every(w => /^\p{Lu}/u.test(w)) && !/[,;/|]/.test(all.slice(0, off)) ? ', ' : m;
+  });
   const nAll = norm(text);
   if (!nAll) return { kind: 'ignorar' };
   if (PESADO.some(w => (' ' + nAll + ' ').includes(' ' + w) )) return { kind: 'ofensa' };
