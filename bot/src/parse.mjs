@@ -67,7 +67,13 @@ const BAIRRO_ALIAS = {
 const BAIRRO_INDEX = Object.entries(BAIRRO_ALIAS).flatMap(([id, al]) => al.map(a => [a.split(' '), id])).sort((a, b) => b[0].length - a[0].length);
 const BNAME = Object.fromEntries(BAIRROS.map(b => [b.id, b.nome]));
 
-const FILLER = new Set(['eu', 'sou', 'a', 'o', 'me', 'chamo', 'meu', 'nome', 'e', 'aqui', 'dr', 'dra', 'doutor', 'doutora', 'prazer', 'oi', 'ola', 'opa', 'salve', 'bom', 'dia', 'boa', 'tarde', 'noite']);
+const FILLER = new Set(['eu', 'sou', 'a', 'o', 'me', 'chamo', 'meu', 'nome', 'e', 'aqui', 'dr', 'dra', 'doutor', 'doutora', 'prazer', 'oi', 'ola', 'opa', 'salve', 'bom', 'dia', 'boa', 'tarde', 'noite',
+  'minha', 'profissao', 'trabalho', 'como', 'quero', 'ser', 'sou']);
+const isFiller = n => FILLER.has(n) || /^eu+$/.test(n);
+// "profissão: jogador", "minha profissão é", "sou", "trabalho como" no começo da profissão
+const tiraPrefixo = t => t.replace(/^\s*((minha\s+)?profiss[aã]o\s*(é|e|:)?|sou|eu\s+sou|trabalho\s+(como|de)|quero\s+ser)\s+/iu, '');
+// "mecânico e", "pedreiro de" -> sem o conector solto no fim
+const tiraConectorFim = t => t.replace(/(\s+(e|ou|de|do|da|dos|das|em|no|na|a|o))+\s*$/iu, '');
 const CONNECT = new Set(['em', 'no', 'na', 'do', 'da', 'de', 'moro', 'morador', 'moradora', 'bairro']);
 const LAUGH = /^(k{2,}|(ha){2,}h?|(he){2,}|rs+|kk)$/i;
 
@@ -117,9 +123,9 @@ export function parseComment(raw, username = '') {
 
   // nome: palavras da 1ª parte que não são profissão/bairro/enchimento, antes do primeiro termo usado
   const firstUsed = Math.min(...[...used].filter(i => words[i].part === 0), Infinity);
-  let nomeWords = words.filter((x, i) => x.part === 0 && i < firstUsed && x.w && !FILLER.has(x.n));
-  if (!nomeWords.length) nomeWords = words.filter((x, i) => x.part === 0 && !used.has(i) && x.w && !FILLER.has(x.n) && !CONNECT.has(x.n));
-  let nome = capName(nomeWords.slice(0, 3).map(x => x.w).join(' ').replace(/[^\p{L}\p{N} '.-]/gu, '').trim());
+  let nomeWords = words.filter((x, i) => x.part === 0 && i < firstUsed && x.w && !isFiller(x.n));
+  if (!nomeWords.length) nomeWords = words.filter((x, i) => x.part === 0 && !used.has(i) && x.w && !isFiller(x.n) && !CONNECT.has(x.n));
+  let nome = capName(nomeWords.slice(0, 3).map(x => x.w).join(' ').replace(/[^\p{L}\p{N} '.-]/gu, '').replace(/['.-]+(?=\s|$)/g, '').trim());
   if (nome.length > 22) nome = nome.split(' ').slice(0, 2).join(' ');
   if (!nome || norm(nome).length < 2) nome = username ? capName(username.replace(/[._\d]+/g, ' ').trim()).slice(0, 18) : '';
 
@@ -129,8 +135,10 @@ export function parseComment(raw, username = '') {
     const pi = words[prof.i].part;
     const span = words.map((x, i) => ({ ...x, i })).filter(x => x.part === pi && x.i >= prof.i && !(bairro && x.i >= bairro.i && x.i < bairro.j) && !LEVE.some(l => x.n.startsWith(l)));
     // termina antes de "em/no/na + bairro"
-    const cut = span.findIndex(x => x.i > prof.j - 1 && (CONNECT.has(x.n) || (bairro && x.i >= bairro.i)));
-    profTexto = sentence(span.slice(0, cut < 0 ? undefined : cut).map(x => x.w).filter(Boolean).join(' ')).replace(/[^\p{L}\p{N} '().-]/gu, '').slice(0, 32);
+    // corta em "em/no/na", "moro", ou "de/do/da" quando logo depois vem o bairro ("vendedora de água de coco" fica inteiro)
+    const cut = span.findIndex((x, k) => x.i > prof.j - 1 && ((bairro && x.i >= bairro.i) || ['em', 'no', 'na', 'moro', 'morador', 'moradora', 'bairro'].includes(x.n)
+      || (['de', 'do', 'da'].includes(x.n) && bairro && span[k + 1]?.i === bairro.i)));
+    profTexto = sentence(tiraConectorFim(tiraPrefixo(span.slice(0, cut < 0 ? undefined : cut).map(x => x.w).filter(Boolean).join(' ')))).replace(/[^\p{L}\p{N} '().-]/gu, '').slice(0, 32);
   }
   // cidade de fora: última parte que não é nome nem profissão nem bairro
   let fora = null;
@@ -142,10 +150,10 @@ export function parseComment(raw, username = '') {
     // a profissão é a 1ª parte (depois do nome) que não é bairro: "Gabriel, Santa Monica, banqueiro"
     const p2 = parts.slice(1).find(p => !findSpan(norm(p).split(' '), BAIRRO_INDEX)) || null;
     if (p2 && nome && norm(p2).length >= 3 && norm(p2).split(' ').length <= 5 && !temLeve)
-      return { kind: 'cidadao', nome, profId: 'faz-tudo', profTexto: sentence(p2.replace(/[^\p{L}\p{N} '().-]/gu, '')).slice(0, 32), bairroId: bairro?.id || 'outros', bairroTexto: bairro ? BNAME[bairro.id] : fora };
-    if (temLeve && nome) return { kind: 'cidadao', piada: true, nome: nome.split(' ')[0], profId: 'faz-tudo', profTexto: 'Síndico geral (não reconhecido)', bairroId: bairro?.id || 'outros', bairroTexto: bairro ? BNAME[bairro.id] : fora };
+      return { kind: 'cidadao', nome, profId: 'faz-tudo', profTexto: sentence(tiraConectorFim(tiraPrefixo(p2.replace(/[^\p{L}\p{N} '().-]/gu, ' ').trim()))).slice(0, 32), bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
+    if (temLeve && nome) return { kind: 'cidadao', piada: true, nome: nome.split(' ')[0], profId: 'faz-tudo', profTexto: 'Síndico geral (não reconhecido)', bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
     return { kind: 'convite' };
   }
   if (!nome) return { kind: 'convite' };
-  return { kind: 'cidadao', nome, profId: prof.id, profTexto, bairroId: bairro?.id || 'outros', bairroTexto: bairro ? BNAME[bairro.id] : fora };
+  return { kind: 'cidadao', nome, profId: prof.id, profTexto, bairroId: bairro?.id || (fora ? 'outros' : 'praia-do-morro'), bairroTexto: bairro ? BNAME[bairro.id] : fora };
 }
