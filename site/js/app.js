@@ -4,6 +4,8 @@ import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
+import { montarEditor } from './avatar.js';
+import { pescar, frescobol, PEIXES } from './minigames.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -139,6 +141,7 @@ function buildingTop(lot) {
 }
 function onTap(sx, sy) {
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+  if (jogando() && jogo.dentro) return jogo.tapDentro(sx * DPR, sy * DPR);
   if (jogando()) { // no jogo: toque = andar até lá; tocar em alguém perto = conversar
     const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
     if (who && Math.hypot(gente.cur.get(who).x - jogo.p.x, gente.cur.get(who).y - jogo.p.y) < 40) return falarCom(who);
@@ -240,8 +243,9 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { jogo.update(t - (lastT ?? t), t); seguirJogador(); }
+  if (jogando()) { jogo.update(t - (lastT ?? t), t); if (!jogo.dentro) seguirJogador(); }
   lastT = t;
+  if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -283,6 +287,7 @@ addEventListener('keydown', e => {
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
   if (k === 'f') tirarFoto();
+  if (k === 'h' && jogo.p.modo === 'carro') jogo.som('buzina');
   if (k === 'm') openMissoes();
 });
 addEventListener('keyup', e => { if (jogo) { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; jogo.keys.delete(k); } });
@@ -575,8 +580,9 @@ function montar() {
     if (novos) gente.novos = novos;
     const c = clockNow(); gente.update(c.s, c.fds, performance.now() / 1000);
     gente.focus = focoU ? byU.get(focoU) || null : null; follow = seguirU ? byU.get(seguirU) || null : null;
-    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo?.draw(c, t, P, v); };
-    if (jogo) { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
+    if (!jogo) jogo = new Jogo({ world, gente, live, city }, jogoUI);
+    else { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
+    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); };
   }
 }
 
@@ -593,15 +599,37 @@ const jogoUI = {
     $('#gConchasN').textContent = `${jogo.conchasPegas.size}/${N_CONCHAS}`;
   },
   prompt(p) {
-    const key = p ? (p.tipo === 'npc' ? p.m.u : p.tipo) : '';
+    const key = p ? p.label : '';
     if (key === jogoUI._k) return; jogoUI._k = key;
     const b = $('#gFalar');
     if (!p) { b.hidden = true; return; }
-    b.hidden = false; b.innerHTML = p.tipo === 'npc' ? `💬 Falar com <b>@${esc(p.m.u)}</b>` : '🦀 Falar com o <b>Monazito</b>';
+    b.hidden = false; b.textContent = p.label;
+  },
+  falar: m => falarCom(m),
+  shake() { document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake'); },
+  zoom(d) { const nz = stepZ(d); cam.z = nz; clampCam(); },
+  monazito() { jogo.som('oi'); toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); },
+  escolherApto(lot, cb) {
+    openSheet(`<h2>🏢 Prédio em ${esc(BAIRRO[lot.b].nome)}</h2><p class="hint">Qual apartamento você quer visitar?</p>
+      ${lot.moradores.map((m, i) => linhaMorador(m, `<span class="andar">${i + 1}º</span>`)).reverse().join('')}`, 'apto');
+    body.querySelectorAll('.row[data-u]').forEach(el => el.onclick = () => { closeSheet(); cb(byU.get(el.dataset.u)); });
+  },
+  entrou(D, fora) {
+    closeSheet(); document.body.classList.add('dentro');
+    toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
+  },
+  saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
+  async minigame(tipo) {
+    jogo.keys.clear(); jogo.joy = { x: 0, y: 0 };
+    if (tipo === 'pescar') {
+      const pe = await pescar(t => jogo.som(t));
+      if (pe) toast(`🐟 ${pe.nome} pro balde! Peixes pescados: ${Object.values(jogo.peixes).reduce((a, b) => a + b, 0) + 1}`);
+      return pe;
+    }
+    return frescobol(t => jogo.som(t));
   },
 };
 function iniciarJogo(eu) {
-  if (!jogo) { jogo = new Jogo({ world, gente, live, city }, jogoUI); live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); }; }
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
   jogo.start(eu);
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
@@ -615,7 +643,8 @@ function iniciarJogo(eu) {
 function sairJogo() {
   if (!jogo) return;
   jogo.stop(); fecharDlg(); closeSheet();
-  document.body.classList.remove('jogando'); $('#game').hidden = true;
+  if (jogo.p?.modo === 'carro') zoomAt(W / 2, H / 2, stepZ(1));
+  document.body.classList.remove('jogando', 'dentro'); $('#game').hidden = true;
   zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
 }
 function openQuem() {
@@ -648,11 +677,13 @@ function openMissoes(boasVindas = false) {
     ${ms.map(m => `<div class="miss ${m.ok ? 'ok' : ''}"><span>${m.ok ? '✅' : '⬜'} ${esc(m.txt)}</span><span class="ct">${m.n}/${m.meta}</span>
       <div class="bar"><i style="width:${m.n / m.meta * 100}%"></i></div></div>`).join('')}
     <p class="hint">Novas missões todo dia. São as mesmas pra todo mundo: desafia teus amigos!</p>
-    <div class="acts"><button id="mAlbum">📒 Álbum ${jogo.album.size}/${city.moradores.filter(m => m.s === 'ativo').length}</button><button id="mConchas">🐚 Conchas ${jogo.conchasPegas.size}/${N_CONCHAS}</button></div>
+    <div class="acts"><button id="mAlbum">📒 Álbum ${jogo.album.size}/${city.moradores.filter(m => m.s === 'ativo').length}</button><button id="mConchas">🎒 Minhas coisas</button></div>
+    <button class="btn wide" id="mVisual">🎨 Mudar meu visual</button>
+    ${boasVindas ? `<p class="hint">Dá pra pegar bike na orla, dirigir os carros, cavalgar no Haras, adotar um caramelo, entrar nas casas, pescar e jogar frescobol na areia!</p>` : ''}
     ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
     <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
   $('#mAlbum').onclick = openAlbum;
-  $('#mConchas').onclick = () => toast(`🐚 ${jogo.conchasPegas.size}/${N_CONCHAS} conchas. Elas brilham na areia de todas as praias!`);
+  $('#mConchas').onclick = openColecao; $('#mVisual').onclick = openVisual;
   $('#mBora')?.addEventListener('click', closeSheet);
 }
 function openAlbum() {
@@ -699,10 +730,22 @@ function falarCom(m) {
 function mostrarFala() { $('#dlgTxt').textContent = dlg.linhas[dlg.i]; $('#dlgNext').textContent = dlg.i < dlg.linhas.length - 1 ? '▶' : '✕'; }
 function proximaFala() { if (!dlg) return; if (dlg.i < dlg.linhas.length - 1) { dlg.i++; mostrarFala(); } else fecharDlg(); }
 function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
-function interagir() {
-  const p = jogo.perto(); if (!p) return;
-  if (p.tipo === 'npc') return falarCom(p.m);
-  if (p.tipo === 'monazito') { jogo.som('oi'); toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); }
+function interagir() { if (jogando()) jogo.agir(); }
+function openVisual() {
+  openSheet(`<h2>🎨 Meu visual</h2><div id="avEd"></div>
+    <button class="btn primary wide" id="avOk">Pronto!</button>
+    <p class="hint small">Fica salvo neste aparelho.</p>`, 'visual');
+  montarEditor($('#avEd'), jogo.p.look, l => jogo.setLook(l));
+  $('#avOk').onclick = closeSheet;
+}
+function openColecao() {
+  const tot = Object.values(jogo.peixes).reduce((a, b) => a + b, 0);
+  openSheet(`<h2>🎒 Minhas coisas</h2>
+    <h3>🐟 Balde de peixes (${tot})</h3>
+    <div class="fund">${PEIXES.map(p => `<span class="tag" style="${jogo.peixes[p.id] ? '' : 'opacity:.4'}">${jogo.peixes[p.id] ? '🐟' : '❔'} ${esc(p.nome)} ${jogo.peixes[p.id] ? '× ' + jogo.peixes[p.id] : ''}</span>`).join('')}</div>
+    <h3>🏓 Recorde no frescobol</h3><p class="big">${jogo.frescoBest}<small> rebatidas</small></p>
+    <h3>🐶 Pet</h3><p>${jogo.pet ? `${esc(jogo.pet.nome)}, seu vira-lata caramelo, vai com você pra todo lado.` : 'Ainda sem pet. Tem caramelo solto pela orla procurando dono!'}</p>
+    <h3>🐚 Conchas</h3><p class="big">${jogo.conchasPegas.size}<small>/${N_CONCHAS}</small></p>`, 'colecao');
 }
 // foto pros Stories: o que está na tela em volta do personagem + moldura da cidade
 async function tirarFoto() {
@@ -783,7 +826,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#bJogar').onclick = openQuem;
     $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum;
-    $('#gFoto').onclick = tirarFoto; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
+    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
