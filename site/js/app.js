@@ -1,7 +1,7 @@
 import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
 import { buildWorld } from './world.js';
 import { PATRIMONIO } from './balanco.js';
-import { metas, recomendar } from './guia.js';
+import { metas, recomendar, etapaInicial } from './guia.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
@@ -154,11 +154,12 @@ function buildingTop(lot) {
   return f <= 1 ? bottom - 17 : f === 2 ? bottom - 20 : bottom - (4 * Math.min(f, 14) + 3) - 4;
 }
 function onTap(sx, sy) {
-  if (jogando() && (sheetOpen() || !$('#dlg').hidden || !$('#chatBox').hidden || $('#mg') || $('#accountDialog')?.open)) return;
+  if (jogando() && (sheetOpen() || !$('#dlg').hidden || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open)) return;
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
   if (jogando() && jogo.dentro) return jogo.tapDentro(sx * DPR, sy * DPR);
   if (jogando() && jogo.ilha) return jogo.tapIlha(sx * DPR, sy * DPR);
-  if (jogando()) { // no jogo: toque = andar até lá; tocar em alguém perto = conversar
+  if (jogando()) {
+    const marker=poiHits.find(p=>Math.hypot(sx-p.sx,sy-p.sy)<p.r);if(marker)return openPoint(marker.id);
     const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
     if (who && Math.hypot(gente.cur.get(who).x - jogo.p.x, gente.cur.get(who).y - jogo.p.y) < 40) return falarCom(who);
     return jogo.tap(wx, wy);
@@ -201,6 +202,27 @@ function clockNow() { // segundos do dia em Guarapari (contínuo) + fim de seman
 function hourNow() { if (forcedHour != null) return forcedHour; const d = brtNow(); return d.getHours() + d.getMinutes() / 60; }
 
 // ---------- renderização ----------
+let poiHits=[],poiCache=[],poiTime=0;
+function drawPoints(toScreen){
+ poiHits=[];if(!jogo?.on||jogo.dentro||jogo.ilha||jogo.corrida||sheetOpen()||!$('#chatBox').hidden||$('#mg')||$('#tut')||$('#accountDialog')?.open)return;
+ if(performance.now()-poiTime>500||!poiCache.length){poiCache=jogo.pontosGuia();poiTime=performance.now();}
+ const candidates=poiCache.map(p=>{const [sx,sy]=toScreen(p.x,p.y-10);return {...p,sx,sy,d:Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)};}).filter(p=>p.sx>20&&p.sx<W-20&&p.sy>Math.min(205,H*.32)&&p.sy<H-126).sort((a,b)=>Number(b.id==='trabalho'||b.id==='casa')-Number(a.id==='trabalho'||a.id==='casa')||a.d-b.d);
+ ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const p of candidates){if(poiHits.length>=6||poiHits.some(q=>Math.hypot(p.sx-q.sx,p.sy-q.sy)<48))continue;poiHits.push({...p,r:20});const near=p.d<p.limite&&jogo.p.modo==='pe';ctx.fillStyle='#0B1730';ctx.fillRect(p.sx-16,p.sy-16,32,32);ctx.fillStyle=near?'#FFD166':'#13315C';ctx.fillRect(p.sx-13,p.sy-13,26,26);ctx.font='17px sans-serif';ctx.fillText(p.emoji,p.sx,p.sy+1);if(near){ctx.font='bold 12px sans-serif';const w=ctx.measureText(p.nome).width+12;ctx.fillStyle='#0B1730';ctx.fillRect(p.sx-w/2,p.sy+18,w,19);ctx.fillStyle='#FFD166';ctx.fillText(p.nome,p.sx,p.sy+27);}}
+ ctx.restore();
+}
+function openPoint(id){
+ const p=jogo.pontosGuia().find(x=>x.id===id);if(!p)return;
+ const near=!!jogo.acaoPonto(id);
+ openSheet(`<h2>${p.emoji} ${esc(p.nome)}</h2><p>${esc(p.label)}</p><p class="hint">${near?'Você está no local.':jogo.p.modo!=='pe'?'Desça do veículo ao chegar para interagir.':'Trace a rota e aproxime-se do marcador.'}</p><button class="btn primary wide" id="poiGo">${near?'▶ '+esc(p.label):'🧭 Ir até aqui'}</button><button class="btn wide" id="poiAll">📍 Outros locais</button>`,'point');
+ $('#poiGo').onclick=()=>{if(jogo.acaoPonto(id)){closeSheet();interagir(id);}else{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');navigateTo(p,p.nome);if(jogo.alvoFixo)jogo.alvoFixo.ponto=id;}};
+ $('#poiAll').onclick=openPointList;
+}
+function openPointList(){
+ const list=jogo.pontosGuia().sort((a,b)=>Math.hypot(a.x-jogo.p.x,a.y-jogo.p.y)-Math.hypot(b.x-jogo.p.x,b.y-jogo.p.y));
+ openSheet(`<h2>📍 Locais da cidade</h2><p class="hint">Escolha um local para ver o que fazer e traçar a rota.</p>${list.map(p=>`<button class="activity" data-poi="${p.id}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)} · ${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')}`,'point');
+ body.querySelectorAll('[data-poi]').forEach(b=>b.onclick=()=>openPoint(b.dataset.poi));
+}
 function drawLabels() {
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   const toScreen = (wx, wy) => [(wx * s - ox) / DPR, (wy * s - oy) / DPR];
@@ -244,6 +266,7 @@ function drawLabels() {
   }
   if (gente) gente.labels(ctx, toScreen, z, W, H);
   if (jogo) { jogo.labels(ctx, toScreen); multiplayer.labels(ctx, toScreen); multiplayer.baloes(ctx, toScreen); }
+  if(jogando()&&!VIDEO)drawPoints(toScreen);
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
     if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
@@ -259,7 +282,8 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
+  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#tut') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
+  if(jogando())trackStarter();
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
   if (jogo?.ilha) { jogo.renderIlha(ctx, cv.width, cv.height, t, DPR, W < 760 ? 5 : 6); return; }
@@ -325,7 +349,7 @@ $('#sheetClose').onclick = closeSheet;
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (e.key === 'Escape') { if ($('#mg')) { $('#mg .mgx')?.click(); return; } if ($('#accountDialog')?.open) return; if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
-  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#accountDialog')?.open) return;
+  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
@@ -608,9 +632,9 @@ async function fazerTurno(como = null) {
   const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
   jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
   if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
-  jogo.evento(`turno:${id}:${res.estrelas || 0}`);
+  jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
-  jogoUI.hud();
+  jogoUI.hud();showShiftResult(tr,pg,res);
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -800,6 +824,8 @@ prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
   n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
 const jogoUI = {
   toast: m => toast(m),
+  marcoInicial:key=>markStarter(key),
+  chegou(d){if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt(jogo.perto());}},
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
   lugar(l) { toast(`📍 ${l.nome}`); },
   hud() {
@@ -813,11 +839,12 @@ const jogoUI = {
     $('#gXpBar').style.width = Math.round(fx.de / fx.ate * 100) + '%';
   },
   prompt(p) {
-    const key = p ? p.label : '';
+    const id=jogoUI._arrival;const action=id&&jogo.acaoPonto(id);if(action)p=action;else jogoUI._arrival=null;jogoUI._poi=action?id:null;
+    const key = p ? p.label+'|'+(jogoUI._poi||'') : '';
     if (key === jogoUI._k) return; jogoUI._k = key;
     const b = $('#gFalar');
     if (!p) { b.hidden = true; return; }
-    b.hidden = false; b.textContent = p.label;
+    b.hidden = false; b.textContent = p.label;b.dataset.kind=p.tipo;
   },
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
@@ -899,7 +926,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  jogo.start(eu); $('#gCorrer').classList.remove('on');
+  jogo.start(eu); $('#gCorrer').classList.remove('on');jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? 5 : 6);
@@ -908,7 +935,7 @@ function iniciarJogo(eu) {
   if (!prog.apelido) prog.apelido = jogo.p.nome;
   const primeira = !localStorage.getItem('gp_jogou');
   const premio = prog.premioDiario();
-  if (primeira) { try { localStorage.setItem('gp_jogou', '1'); } catch {} setTimeout(()=>{if(jogando()&&!sheetOpen()&&$('#chatBox').hidden&&!$('#mg'))openProgressGuide(true);},1100); }
+  if (primeira) { try { localStorage.setItem('gp_jogou', '1'); } catch {} setTimeout(()=>{if(jogando()&&!sheetOpen()&&$('#chatBox').hidden&&!$('#mg'))openStarter();},1100); }
   else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
   // na 1ª vez o prêmio do dia espera a tela de boas-vindas fechar (uma coisa de cada vez)
   const quandoLivre = f => setTimeout(() => { const k = setInterval(() => { if (sheet.classList.contains('hidden')) { clearInterval(k); setTimeout(f, 500); } }, 400); }, 1600);
@@ -1032,7 +1059,7 @@ function fecharDlg() {
   if (q?.oferta) setTimeout(() => ofertaQuest(q.oferta, m), 150);
   if (q?.entregar) setTimeout(() => entregarQuest(q.entregar, m), 150);
 }
-let interacting=false;async function interagir() { if(!jogando()||sheetOpen()||interacting)return;interacting=true;try{await jogo.agir();}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
+let interacting=false;async function interagir(id=null) { if(!jogando()||sheetOpen()||interacting||$('#tut')||$('#mg')||!$('#chatBox').hidden)return;interacting=true;try{await jogo.agir(typeof id==='string'?id:null);}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
 async function openVisual() {
   await tutorial('visual');
   const m = jogo.morador;
@@ -1129,9 +1156,9 @@ function updateExploreHud(t) {
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
   const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
   $('#gPlace').textContent=place?.nome||'Guarapari';$('#gMini').title='Mapa · clima do jogo: '+weatherNow();
-  const g=progressContext(),label=target&&jogo.alvoFixo?(jogo.alvoFixo.label||'Destino marcado'):q?(step?.txt||'Entregue a história'):daily?.txt||g.title;
+  const g=progressContext(),intro=starterState().ativo?starterStep():'livre',hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro],label=target&&jogo.alvoFixo?(jogo.alvoFixo.label||'Destino marcado'):q?(step?.txt||'Entregue a história'):daily?.txt||hint||g.title;
   $('#gTargetText').textContent=label;
-  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos · toque para ajuda':g.short;
+  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos · toque para ajuda':hint?'Toque para continuar o guia':g.short;
   const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
   x.imageSmoothingEnabled=false;x.clearRect(0,0,w,h);x.drawImage(staticCv,left*R,top*R,sw*R,sh*R,0,0,w,h);
@@ -1161,6 +1188,22 @@ function openUrban(){
  openSheet(`<h2>🏙️ Infraestrutura urbana</h2><p class="hint">Explore as novas praças, jardins e equipamentos. Pontos de ônibus são referências; use o menu de viagens para viajar.</p>${list.map((e,i)=>`<button class="activity" data-urban="${i}"><span>${({praca:'⛲',jardim:'🌳',bike:'🚲',feira:'🏪',onibus:'🚌'})[e.tipo]}</span><div><b>${esc(e.nome)}</b><small>Traçar rota</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="urbanMap">🗺️ Voltar ao mapa</button>`,'urban');
  body.querySelectorAll('[data-urban]').forEach(b=>b.onclick=()=>{const e=list[+b.dataset.urban];navigateTo({x:(e.x+.5)*TS,y:(e.y+.5)*TS},e.nome);});$('#urbanMap').onclick=openWorldMap;
 }
+let starterPos=null,starterDistance=0,starterCache=null;
+function starterState(){if(starterCache)return starterCache;try{starterCache=JSON.parse(localStorage.getItem('gp_primeiros_passos')||'{}')||{};}catch{starterCache={};}return starterCache;}
+function markStarter(k){const s=starterState();if(s[k]||s.skip)return;s[k]=true;localStorage.setItem('gp_primeiros_passos',JSON.stringify(s));multiplayer.scheduleSave();}
+function starterStep(){return etapaInicial(starterState(),{temCasa:!!jogo.morador?.home,profissao:!!jogo.carreira.atual,trabalhou:jogo.carreira.turnosHoje()>0||Object.values(jogo.carreira.d.xp||{}).some(v=>v>0)});}
+function trackStarter(){if(!jogo?.p||jogo.dentro||jogo.ilha||!starterState().ativo||starterState().moveu||starterState().skip){starterPos=null;return;}const pos={x:jogo.p.x,y:jogo.p.y};if(starterPos){const d=Math.hypot(pos.x-starterPos.x,pos.y-starterPos.y);if(d<8)starterDistance+=d;}starterPos=pos;if(starterDistance>=16){markStarter('moveu');toast('✅ Movimento aprendido! Toque em Próximo passo.');}}
+function openStarter(){
+ markStarter('ativo');const step=starterStep(),names=[['movimento','🕹️','Aprenda a andar','Use o joystick ou toque no chão. Ande um pouco para concluir.'],['casa','🏠','Conheça sua casa','Siga a rota e entre na sua casa.'],['profissao','💼','Escolha uma profissão','Escolha a carreira que combina com você.'],['turno','🪙','Faça seu primeiro turno','Vá ao trabalho e complete a atividade.'],['meta','🎯','Escolha uma conquista','Escolha um bem e acompanhe o progresso.']];
+ if(step==='livre')return openProgressGuide();
+ const k=names.findIndex(x=>x[0]===step),x=names[k];
+ openSheet(`<h2>🎮 Primeiros passos</h2><p class="hint">Guia opcional. Aprenda jogando, sem gastar moedas extras.</p><div class="guideNext"><small>ETAPA ${k+1} DE 5</small><h3>${x[1]} ${x[2]}</h3><p>${x[3]}</p><button class="btn primary wide" id="starterGo">▶ Começar</button></div><button class="btn wide" id="starterLater">Jogar livremente</button>`,'progressguide');
+ $('#starterGo').onclick=()=>{if(step==='movimento'){closeSheet();toast('🕹️ Arraste o joystick ou toque no chão.');}else if(step==='casa')openPoint('casa');else if(step==='profissao')openAgencia();else if(step==='turno')openPoint('trabalho');else{if(!progressContext().list.length){markStarter('meta');return openProgressGuide();}openGoalChooser();}};
+ $('#starterLater').onclick=()=>{markStarter('skip');closeSheet();};
+}
+function showShiftResult(tr,pg,res){
+ if(!jogando())return;const stars=Math.max(0,Math.min(3,Math.floor(res.estrelas||0)));openSheet(`<h2>💼 Turno concluído</h2><div class="guideNext"><h3>${tr.emoji} ${esc(tr.nome)}</h3><p>${'⭐'.repeat(stars)}${'☆'.repeat(3-stars)} · ${Math.round(res.pontos||0)} pontos</p><p>🪙 +${pg.moedas} moedas · ⭐ +${pg.xp} XP</p><small>${pg.extra?'Rendimento reduzido por repetição.':'Turno dentro da faixa integral.'}</small></div><button class="btn primary wide" id="shiftNext">⭐ Ver minha evolução</button><button class="btn wide" id="shiftClose">Continuar na cidade</button>`,'shiftresult');$('#shiftNext').onclick=()=>openProgressGuide();$('#shiftClose').onclick=closeSheet;
+}
 function progressContext(){
  const c=jogo.carreira, list=metas(PATRIMONIO,jogo.patrimonio(),prog.nivel,prog.moedas,!!jogo.morador?.home),meta=list.find(x=>x.id===localStorage.getItem('gp_meta_bem'))||list[0],q=QID[jogo.quests.d.rastreada],st=q&&jogo.quests.d.ativas[q.id],step=q&&jogo.quests.passoAtual(q.id),ms=jogo.missoes(),daily=ms.find(m=>m.id===jogo.dia.foco&&!m.ok),pending=ms.find(m=>!m.ok),turnos=c.turnosHoje(),tr=TRABALHOS[c.atual];
  const choice=recomendar({manual:!!jogo.alvoFixo,historia:!!st,diaria:!!daily,pronta:meta&&!meta.falta&&!meta.nivelFalta,profissao:!!tr,turnos,pendente:!!pending,meta:!!meta,venda:jogo.eco.lista().some(x=>x.t!=='semente')});
@@ -1174,9 +1217,9 @@ function doGuide(g){
  case 'historia':{const t=jogo.alvoMissao();return t?guideRoute(t,g.title):openQuests();}
  case 'diaria':case 'pendente':{const m=g.daily||g.pending;if(!m)return openMissoes();jogo.alvoFixo=null;if(jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada);jogo.dia.foco=m.id;jogo.salvarDia();const t=jogo.alvoMissao();return t?guideRoute(t,m.txt):openMissoes();}
  case 'profissao':return openAgencia();
- case 'trabalho':return guideRoute(jogo.localTrabalho(),g.tr?.lugar||'trabalho');
+ case 'trabalho':return openPoint('trabalho');
  case 'comprar':return openPatrimonio();
- case 'mercado':return guideRoute(jogo.eco.lg.mercado,'Mercado do Peixe');
+ case 'mercado':return openPoint('mercado');
  case 'ganhar':return openIncomeGuide();
  default:return openAdventure();
  }
@@ -1188,17 +1231,17 @@ function openIncomeGuide(){
 function openProgressGuide(first=false){
  if(!jogo?.p)return;const g=progressContext(),fx=prog.faixa(),m=g.meta,p=jogo.patrimonio(),done=g.ms.filter(x=>x.ok).length;
  const milestones=[['💼','Ter uma profissão',!!g.tr],['🚲','Comprar bicicleta',p.veiculos.includes('bike')],['🏡','Reformar a casa',p.casa>=1],['🚙','Comprar carro',p.veiculos.includes('popular')],['⭐','Chegar ao nível 20',prog.nivel>=20]].filter((x,i)=>i!==2||jogo.morador?.home);
- openSheet(`<h2>${first?'🎮 Comece sua vida na cidade':'⭐ Minha evolução'}</h2><p class="hint">Trabalhe, explore e conquiste seus bens. Siga a sugestão ou escolha seu próprio caminho.</p><div class="guideStats"><div><small>Nível</small><b>⭐ ${fx.n}</b></div><div><small>Saldo</small><b>🪙 ${prog.moedas.toLocaleString('pt-BR')}</b></div><div><small>Missões hoje</small><b>${done}/${g.ms.length}</b></div></div><div class="guideXP"><div class="bar"><i style="width:${Math.max(0,Math.min(100,fx.de/fx.ate*100))}%"></i></div><small>Faltam ${Math.max(0,fx.ate-fx.de).toLocaleString('pt-BR')} XP para o nível ${fx.n+1}</small></div><div class="guideNext"><small>PRÓXIMO PASSO SUGERIDO</small><h3>${esc(g.title)}</h3><p>${esc(g.short)}</p><button class="btn primary wide" id="guideGo">▶ ${esc(g.button)}</button>${['manual','historia','diaria'].includes(g.choice)?'<button class="btn wide" id="guideClear">Parar de seguir objetivo</button>':''}</div>${m?`<div class="guideAsset"><small>META DE PATRIMÔNIO</small><h3>${m.emoji} ${esc(m.nome)}</h3><p>${prog.moedas.toLocaleString('pt-BR')} / ${m.preco.toLocaleString('pt-BR')} 🪙</p><div class="bar"><i style="width:${Math.min(100,prog.moedas/m.preco*100)}%"></i></div><p class="hint">${m.falta?'Faltam '+m.falta.toLocaleString('pt-BR')+' moedas':'Saldo suficiente'} · ${m.nivelFalta?'Libera no nível '+m.nivel:'Nível liberado'}</p><button class="btn wide" id="guideGoal">🎯 Escolher outra meta</button></div>`:''}<h3>Seu caminho</h3><div class="guideMilestones">${milestones.map(([ic,n,ok])=>`<div><span>${ok?'✅':ic}</span><b>${n}</b><small>${ok?'Concluído':'A conquistar'}</small></div>`).join('')}</div><div class="gameMenu guideLinks"><button id="guideIncome"><span>🪙</span><b>Ganhar moedas</b></button><button id="guideJobs"><span>💼</span><b>Profissões</b></button><button id="guideDaily"><span>🎯</span><b>Missões</b></button><button id="guideStories"><span>📜</span><b>Histórias</b></button><button id="guideAssets"><span>🏡</span><b>Patrimônio</b></button><button id="guideExplore"><span>🗺️</span><b>Explorar livremente</b></button></div>`,'progressguide');
- $('#guideGo').onclick=()=>doGuide(progressContext());$('#guideClear')?.addEventListener('click',()=>{jogo.alvoFixo=null;jogo.alvo=null;jogo.rota=[];if(jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada);jogo.dia.foco=null;jogo.salvarDia();openProgressGuide();});$('#guideGoal')?.addEventListener('click',openGoalChooser);$('#guideIncome').onclick=openIncomeGuide;$('#guideJobs').onclick=openAgencia;$('#guideDaily').onclick=()=>openMissoes();$('#guideStories').onclick=openQuests;$('#guideAssets').onclick=openPatrimonio;$('#guideExplore').onclick=openAdventure;
+ openSheet(`<h2>${first?'🎮 Comece sua vida na cidade':'⭐ Minha evolução'}</h2><p class="hint">Trabalhe, explore e conquiste seus bens. Siga a sugestão ou escolha seu próprio caminho.</p><div class="guideStats"><div><small>Nível</small><b>⭐ ${fx.n}</b></div><div><small>Saldo</small><b>🪙 ${prog.moedas.toLocaleString('pt-BR')}</b></div><div><small>Missões hoje</small><b>${done}/${g.ms.length}</b></div></div><div class="guideXP"><div class="bar"><i style="width:${Math.max(0,Math.min(100,fx.de/fx.ate*100))}%"></i></div><small>Faltam ${Math.max(0,fx.ate-fx.de).toLocaleString('pt-BR')} XP para o nível ${fx.n+1}</small></div><div class="guideNext"><small>PRÓXIMO PASSO SUGERIDO</small><h3>${esc(g.title)}</h3><p>${esc(g.short)}</p><button class="btn primary wide" id="guideGo">▶ ${esc(g.button)}</button>${['manual','historia','diaria'].includes(g.choice)?'<button class="btn wide" id="guideClear">Parar de seguir objetivo</button>':''}</div>${m?`<div class="guideAsset"><small>META DE PATRIMÔNIO</small><h3>${m.emoji} ${esc(m.nome)}</h3><p>${prog.moedas.toLocaleString('pt-BR')} / ${m.preco.toLocaleString('pt-BR')} 🪙</p><div class="bar"><i style="width:${Math.min(100,prog.moedas/m.preco*100)}%"></i></div><p class="hint">${m.falta?'Faltam '+m.falta.toLocaleString('pt-BR')+' moedas':'Saldo suficiente'} · ${m.nivelFalta?'Libera no nível '+m.nivel:'Nível liberado'}</p><button class="btn wide" id="guideGoal">🎯 Escolher outra meta</button></div>`:''}${starterStep()!=='livre'?'<button class="btn wide" id="guideStarter">🎮 Primeiros passos</button>':''}<h3>Seu caminho</h3><div class="guideMilestones">${milestones.map(([ic,n,ok])=>`<div><span>${ok?'✅':ic}</span><b>${n}</b><small>${ok?'Concluído':'A conquistar'}</small></div>`).join('')}</div><div class="gameMenu guideLinks"><button id="guideIncome"><span>🪙</span><b>Ganhar moedas</b></button><button id="guideJobs"><span>💼</span><b>Profissões</b></button><button id="guideDaily"><span>🎯</span><b>Missões</b></button><button id="guideStories"><span>📜</span><b>Histórias</b></button><button id="guideAssets"><span>🏡</span><b>Patrimônio</b></button><button id="guideExplore"><span>🗺️</span><b>Explorar livremente</b></button></div>`,'progressguide');
+ $('#guideGo').onclick=()=>doGuide(progressContext());$('#guideStarter')?.addEventListener('click',openStarter);$('#guideClear')?.addEventListener('click',()=>{jogo.alvoFixo=null;jogo.alvo=null;jogo.rota=[];if(jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada);jogo.dia.foco=null;jogo.salvarDia();openProgressGuide();});$('#guideGoal')?.addEventListener('click',openGoalChooser);$('#guideIncome').onclick=openIncomeGuide;$('#guideJobs').onclick=openAgencia;$('#guideDaily').onclick=()=>openMissoes();$('#guideStories').onclick=openQuests;$('#guideAssets').onclick=openPatrimonio;$('#guideExplore').onclick=openAdventure;
 }
 function openGoalChooser(){
  const list=progressContext().list;
- openSheet(`<h2>🎯 Escolha sua próxima conquista</h2><p class="hint">Escolher uma meta não gasta moedas.</p>${list.map(x=>`<button class="activity" data-goal="${x.id}"><span>${x.emoji}</span><div><b>${esc(x.nome)}</b><small>Nível ${x.nivel} · ${x.preco.toLocaleString('pt-BR')} moedas · faltam ${x.falta.toLocaleString('pt-BR')}</small></div><strong>›</strong></button>`).join('')||'<p>Todos os bens disponíveis foram conquistados.</p>'}<button class="btn wide" id="goalAuto">Escolher automaticamente</button>`,'progressguide');body.querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>{localStorage.setItem('gp_meta_bem',b.dataset.goal);multiplayer.scheduleSave();openProgressGuide();});$('#goalAuto').onclick=()=>{localStorage.removeItem('gp_meta_bem');multiplayer.scheduleSave();openProgressGuide();};
+ openSheet(`<h2>🎯 Escolha sua próxima conquista</h2><p class="hint">Escolher uma meta não gasta moedas.</p>${list.map(x=>`<button class="activity" data-goal="${x.id}"><span>${x.emoji}</span><div><b>${esc(x.nome)}</b><small>Nível ${x.nivel} · ${x.preco.toLocaleString('pt-BR')} moedas · faltam ${x.falta.toLocaleString('pt-BR')}</small></div><strong>›</strong></button>`).join('')||'<p>Todos os bens disponíveis foram conquistados.</p>'}<button class="btn wide" id="goalAuto">Escolher automaticamente</button>`,'progressguide');body.querySelectorAll('[data-goal]').forEach(b=>b.onclick=()=>{localStorage.setItem('gp_meta_bem',b.dataset.goal);markStarter('meta');multiplayer.scheduleSave();openProgressGuide();});$('#goalAuto').onclick=()=>{localStorage.removeItem('gp_meta_bem');multiplayer.scheduleSave();openProgressGuide();};
 }
 function openAdventure(){
   if(!jogo?.p)return;
   const target=destinationNow(),q=QID[jogo.quests.d.rastreada],step=q&&jogo.quests.passoAtual(q.id),daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok),lg=jogo.eco.lg;
-  const activities=[['🎣','Pescar no píer','Capture peixes e venda no mercado',jogo.pier?.ponta],['🏄','Surfar','Supere seu recorde na Guaibura',jogo.spotsJogo?.surf],['🏓','Frescobol','Pratique na areia',jogo.beira(false)],['🌱','Horta comunitária','Plante e colha ingredientes',{x:lg.horta.x+lg.horta.w/2,y:lg.horta.y+lg.horta.h+4}],['🏛️','Museu do Radium','Descubra e doe artefatos',lg.museu],['💼','Agência do Trabalhador','Escolha uma profissão',jogo.agencia],['🚌','Explorar bairros','Conheça novos lugares',null]];
+  const activities=[['🎣','Pescar na praia','Capture peixes e venda no mercado',jogo.beira(true)],['🏄','Surfar','Supere seu recorde na Guaibura',jogo.spotsJogo?.surf],['🏓','Frescobol','Pratique na areia',jogo.beira(false)],['🌱','Horta comunitária','Plante e colha ingredientes',{x:lg.horta.x+lg.horta.w/2,y:lg.horta.y+lg.horta.h+4}],['🏛️','Museu do Radium','Descubra e doe artefatos',lg.museu],['💼','Agência do Trabalhador','Escolha uma profissão',jogo.agencia],['🚌','Explorar bairros','Conheça novos lugares',null]];
   openSheet(`<h2>🧭 O que vamos fazer?</h2>${target?`<div class="rkself"><b>${esc(step?.txt||q?.titulo||daily?.txt||'Destino marcado')}</b><button class="btn primary wide" id="goActive">🧭 Traçar rota até o objetivo</button></div>`:''}<div class="acts"><button id="advQuests">📜 Histórias</button><button id="advDaily">🎯 Missões de hoje</button></div><h3>Explore no seu ritmo</h3>${activities.map(([ic,n,d,a],i)=>`<button class="activity" data-activity="${i}"><span>${ic}</span><div><b>${n}</b><small>${d}</small></div><strong>›</strong></button>`).join('')}`,'adventure');
   $('#goActive')?.addEventListener('click',()=>navigateTo(target,'missão ativa'));$('#advQuests').onclick=openQuests;$('#advDaily').onclick=()=>openMissoes();
   body.querySelectorAll('[data-activity]').forEach(b=>b.onclick=()=>{const a=activities[+b.dataset.activity];if(!a[3]){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');return openViajar();}navigateTo(a[3],a[1]);});
@@ -1222,7 +1265,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;
 }
 function openGameMenu(){
-  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
@@ -1448,9 +1491,9 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = ()=>openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = ()=>starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
-    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
+    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = ()=>interagir(jogoUI._poi||null);
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada'); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();

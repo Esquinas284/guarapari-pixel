@@ -1,5 +1,6 @@
 import { scheduleSave } from './online.js';
 import { PATRIMONIO } from './balanco.js';
+import { pontoValido,podeInteragir } from './guia.js';
 // Modo JOGAR: o seu bonequinho em Guarapari Pixel.
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
 // conversa com os moradores, pesca, joga frescobol, acha conchas e cumpre missões do dia.
@@ -423,8 +424,35 @@ export class Jogo {
   }
 
   // executa a ação do botão / tecla E
-  async agir() {
-    const a = this.perto(); if (!a) return;
+  pontosGuia(){
+    const lg=this.eco.lg,sj=this.spotsJogo||{},home=this.morador?.home,tr=TRABALHOS[this.carreira.atual];
+    return [
+      ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
+      ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
+      ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
+      ['quadro','📋','Pedidos','Entregar pedidos',lg.quadro,12,'quadro'],
+      ['museu','🏛️','Museu','Doar artefatos',lg.museu,12,'museu'],
+      ['cozinha','🍲','Cozinha','Preparar refeições',lg.cozinha,12,'cozinha'],
+      ['barco','⛵','Ilhas','Embarcar',this.pier?.ponta,11,'barco'],
+      ['surf','🏄','Surf','Surfar',sj.surf,13,'surf'],
+      ['carang','🦀','Caranguejos','Jogar',sj.carang,13,'carang'],
+      ['corrida','🏁','Corrida','Iniciar corrida',sj.corrida,13,'corrida'],
+      ['mirante','🔭','Mirante','Ver paisagem',this.mirante,11,'mirante'],
+      ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
+      ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,'turno'],
+      ['casa','🏠','Minha casa','Entrar em casa',home?{x:home.x*TS+8,y:home.y*TS+15}:null,7,'casa']
+    ].filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo}));
+  }
+  acaoPonto(id){
+    if(!this.on||this.dentro||this.ilha||this.corrida)return null;
+    const p=this.pontosGuia().find(x=>x.id===id);
+    if(!p||!podeInteragir(p,this.p,this.p.modo,p.limite))return null;
+    if(id==='casa'){const lot=this.portaPerto(7);if(!lot?.moradores?.some(m=>m.u===this.morador?.u))return null;return {tipo:'minhaCasa',lot,label:p.label};}
+    return {tipo:p.tipo,label:p.label};
+  }
+  async agir(pontoId=null) {
+    const a=pontoId?this.acaoPonto(pontoId):this.perto();if(!a)return;
+    if(a.tipo==='minhaCasa')return this.entrarCasa(a.lot,this.morador);
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
@@ -549,7 +577,7 @@ export class Jogo {
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
     this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
-    this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
+    if(minha)this.ui.marcoInicial?.('casa');this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   // conversa com quem dá pista: quest, pista do passo atual ou uma dica da cidade
   conversarNpc(n) {
@@ -920,7 +948,7 @@ export class Jogo {
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    if (this.alvoFixo && dist(this.alvoFixo, this.p) < 8) { this.alvoFixo = null; }
+    if (this.alvoFixo && dist(this.alvoFixo, this.p) < (this.alvoFixo.ponto==='casa'?6:8)) {const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
     const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
