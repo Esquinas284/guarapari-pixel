@@ -31,7 +31,9 @@ export class IG {
   async comments(mediaId) {
     const out = []; let after = null;
     for (let page = 0; page < 20; page++) {
-      const r = await this.call('GET', `/${mediaId}/comments`, { fields: 'id,text,timestamp,username,from', limit: 50, ...(after ? { after } : {}) });
+      const pede = lim => this.call('GET', `/${mediaId}/comments`, { fields: 'id,text,timestamp,username,from', limit: lim, ...(after ? { after } : {}) });
+      // a Meta às vezes pede páginas menores ("reduce the amount of data"): tenta de novo com menos
+      let r; try { r = await pede(50); } catch (e) { if (!/reduce the amount/i.test(e.message)) throw e; r = await pede(15); }
       out.push(...(r.data || []));
       after = r.paging?.cursors?.after; if (!r.paging?.next) break;
     }
