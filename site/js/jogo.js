@@ -607,7 +607,7 @@ export class Jogo {
     const tx = Math.max(0, Math.min(W - 1, Math.floor(wx / S))), ty = Math.max(0, Math.min(H - 1, Math.floor(wy / S)));
     const sx = Math.max(0, Math.min(W - 1, Math.floor(this.p.x / S))), sy = Math.max(0, Math.min(H - 1, Math.floor(this.p.y / S)));
     const idx = (x,y) => y * W + x, pt = k => ({x:(k % W + .5) * S,y:(Math.floor(k / W) + .5) * S});
-    const can = (a,b) => { for(let k=1;k<=4;k++) if(!this.livre(a.x+(b.x-a.x)*k/4,a.y+(b.y-a.y)*k/4,'pe')) return false; return true; };
+    const can = (a,b) => { const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2)); for(let k=1;k<=steps;k++) if(!this.livre(a.x+(b.x-a.x)*k/steps,a.y+(b.y-a.y)*k/steps,'pe')) return false; return true; };
     const start = idx(sx,sy), target = idx(tx,ty), prev = new Int32Array(N).fill(-2), q = new Int32Array(N);
     let read=0, write=0, best=start, bd=Infinity;
     const pos = {x:this.p.x,y:this.p.y};
