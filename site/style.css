@@ -420,3 +420,5 @@ body.chat-open #map{pointer-events:none;}
 
 /* Interfaces exclusivas: nenhum controle de jogo sobre minigames. */
 body:has(#mg) :is(#game,#gExplore,#onlineStatus,#chatBox,#gBico,#gFalar){visibility:hidden;pointer-events:none;}body:has(#mg) #map{pointer-events:none;}
+
+.guideStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.guideStats>div{background:#13315C;border:2px solid #000;padding:8px 5px;text-align:center;overflow-wrap:anywhere}.guideStats small,.guideXP small{display:block;color:#B8E0D2;font-size:11px}.guideStats b{display:block;color:#FFD166;font-size:16px;margin-top:5px}.guideXP{margin:10px 0 14px}.guideNext,.guideAsset{background:#13315C;border:2px solid #000;padding:12px;margin:10px 0}.guideNext{border-left:4px solid #FFD166}.guideNext>small,.guideAsset>small{color:#FFD166;font-size:11px}.guideNext h3,.guideAsset h3{color:#fff;margin:8px 0}.guideNext p,.guideAsset p{margin:7px 0}.guideMilestones>div{display:flex;align-items:center;gap:8px;padding:8px;background:#13315C;border-bottom:1px solid #36516d}.guideMilestones b{flex:1;font-size:13px}.guideMilestones small{color:#B8E0D2;font-size:11px}.guideLinks{margin-top:12px}
