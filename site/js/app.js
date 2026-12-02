@@ -819,7 +819,7 @@ async function openVisual() {
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
-  const loja = { preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
+  const loja = { saldo: () => prog.moedas, preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
     comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); const mo = document.querySelector('#sheetBody .moedas'); if (mo) mo.textContent = '🪙 ' + prog.moedas.toLocaleString('pt-BR'); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };
   const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); }, loja);
   if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + ed.codigo();

@@ -28,7 +28,14 @@ export function previewVisual(canvas, o) {
 
 export function montarEditor(el, look, onChange, loja = null) {
   const o = normalizarLook(look) || lookPadrao();
-  let aba = 0;
+  let aba = 0, pend = null; // pend = item com cadeado sendo provado: { k, v, antes, preco }
+  const desfaz = () => { if (pend) { o[pend.k] = pend.antes; pend = null; } };
+  const barra = () => {
+    if (!pend) return '';
+    const nome = NOME_OPC[pend.k]?.[pend.v] || ROTULO[pend.k], saldo = loja.saldo ? loja.saldo() : Infinity, falta = pend.preco - saldo;
+    return `<div class="avbuy"><span>👀 Provando: <b>${nome}</b><br>${falta > 0 ? `Faltam <b>${falta.toLocaleString('pt-BR')} 🪙</b> (você tem ${saldo.toLocaleString('pt-BR')})` : `Comprar por <b>${pend.preco.toLocaleString('pt-BR')} 🪙</b>?`}</span>
+      <button class="tag" id="avNao">Cancelar</button>${falta > 0 ? '' : `<button class="tag on" id="avSim">Comprar</button>`}</div>`;
+  };
   const item = (k, v) => {
     const on = o[k] === v ? 'on' : '', preco = loja ? loja.preco(k, v) : 0, lock = preco ? ' lock' : '';
     const etiqueta = preco ? `<i>🔒${preco}</i>` : '';
@@ -38,16 +45,25 @@ export function montarEditor(el, look, onChange, loja = null) {
   const render = () => {
     el.innerHTML = `<div class="avedit"><div class="avside"><canvas id="avPrev" width="132" height="192"></canvas>
         <button class="tag" id="avSorte">🎲 Sortear</button></div>
-      <div class="avopts"><div class="avtabs">${GRUPOS.map(([n], i) => `<button class="tag ${i === aba ? 'on' : ''}" data-aba="${i}">${n}</button>`).join('')}</div>
+      <div class="avopts">${barra()}<div class="avtabs">${GRUPOS.map(([n], i) => `<button class="tag ${i === aba ? 'on' : ''}" data-aba="${i}">${n}</button>`).join('')}</div>
       ${GRUPOS[aba][1].map(k => `<div class="avrow"><small>${ROTULO[k]}</small><div>${OPC[k].map(v => item(k, v)).join('')}</div></div>`).join('')}</div></div>`;
     previewVisual(el.querySelector('#avPrev'), o);
     el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k, v = b.dataset.v;
-      if (loja && loja.preco(k, v) && !loja.comprar(k, v)) return;
+      desfaz();
+      const preco = loja ? loja.preco(k, v) : 0;
+      if (preco) { pend = { k, v, antes: o[k], preco }; o[k] = v; render(); return; } // só prova: nada é cobrado sem confirmar
       o[k] = v; onChange({ ...o }); render();
+    });
+    el.querySelector('#avNao')?.addEventListener('click', () => { desfaz(); render(); });
+    el.querySelector('#avSim')?.addEventListener('click', () => {
+      const { k, v } = pend;
+      if (loja.comprar(k, v)) { pend = null; onChange({ ...o }); } else desfaz();
+      render();
     });
     el.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { aba = +b.dataset.aba; render(); });
     el.querySelector('#avSorte').onclick = () => {
+      desfaz();
       for (const k of Object.keys(OPC)) { const livres = OPC[k].filter(v => !loja || !loja.preco(k, v)); o[k] = livres[Math.floor(Math.random() * livres.length)]; }
       if (Math.random() < 0.7) o.fantasia = 'nenhuma';
       onChange({ ...o }); render();
