@@ -332,3 +332,49 @@ body.jogando:has(#sheet:not(.hidden)) #toast { z-index: 24; }
 @media (max-width: 759px) {
   body.jogando #sheet { top: auto; bottom: calc(8px + var(--bot)); max-height: 82vh; max-height: 82dvh; }
 }
+
+/* HUD de exploração compacto; ranking sempre acessível durante a partida. */
+#gRank { background:#FFD166 !important;color:#0B2545 !important;font-weight:bold; }
+#gTop { align-items:stretch; }
+#gTop #gRank { min-width:40px; }
+#gTop button:focus-visible,#gMenu:focus-visible,#gMini:focus-visible,#gTarget:focus-visible { outline:2px solid #FFD166;outline-offset:2px; }
+#gExplore { position:fixed;left:8px;right:8px;top:calc(var(--top) + 135px);display:flex;align-items:flex-start;justify-content:space-between;gap:8px;z-index:6;pointer-events:none; }
+#gExplore button { pointer-events:auto;border:3px solid #000;box-shadow:inset -2px -2px 0 rgba(0,0,0,.35);background:#0B2545; }
+#gTarget { text-align:left;padding:7px 9px;min-width:0;max-width:min(64%,290px);display:flex;flex-direction:column;gap:3px; }
+#gTarget small { color:#FFD166;font-size:10px; }
+#gTarget b { color:#fff;font-size:13px;line-height:1.25;overflow-wrap:anywhere; }
+#gTargetDistance { color:#B8E0D2!important; }
+#gMini { padding:3px;width:88px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px; }
+#gMiniCanvas { width:76px;height:64px;image-rendering:pixelated;display:block;background:#2A8FB0; }
+#gPlace { width:76px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:10px;color:#FFD166; }
+#gMenu { background:#FFD166!important;color:#0B2545;font-size:24px;font-weight:bold; }
+#cityMap { display:block;width:auto;max-width:100%;height:min(52vh,480px);margin:10px auto;image-rendering:pixelated;border:3px solid #000;cursor:crosshair; }
+.rkpodium { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0; }
+.rkpod { display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;background:#13315C;border:2px solid #000;padding:9px 4px;min-width:0;overflow-wrap:anywhere; }
+.rkpod span { font-size:27px; }.rkpod b { font-size:14px; }.rkpod small { color:#B8E0D2;font-size:12px; }.rkpod.p1 { border-color:#FFD166; }
+.rkself { display:flex;flex-direction:column;gap:5px;padding:11px;background:#203d5c;border-left:4px solid #FFD166;margin:10px 0; }.rkself b { color:#FFD166; }.rkself small { color:#B8E0D2; }
+.activity { width:100%;display:flex;align-items:center;text-align:left;gap:10px;background:#13315C;border:2px solid #000;margin:5px 0;padding:10px;min-height:48px; }.activity>span { font-size:23px; }.activity div { flex:1;min-width:0; }.activity small { display:block;color:#B8E0D2;margin-top:4px; }.activity strong { color:#FFD166;font-size:20px; }
+.achievement { background:#13315C;border:2px solid #000;padding:8px;margin:6px 0; }.achievement small { float:right;color:#FFD166; }.achievement .bar { clear:both; }
+.gameMenu { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px; }.gameMenu button { min-height:60px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;background:#13315C;border:2px solid #000;padding:8px;text-align:center; }.gameMenu span { font-size:23px; }.gameMenu b { font-size:13px;overflow-wrap:anywhere; }
+body.jogando:has(#sheet:not(.hidden)) #gExplore { visibility:hidden;pointer-events:none; }
+@media(max-width:759px) {
+ #gTop { right:8px;display:flex;flex-wrap:nowrap;gap:4px;overflow:visible; }
+ #gTop>* { min-width:0;padding:5px 6px;font-size:13px; }
+ #gTop #gEu { flex:1;white-space:nowrap;font-size:12px; }
+ #gTop #gRank,#gTop #gQuest,#gTop #gMiss { flex:none;min-width:36px; }
+ #gTop #gAlbum,#gTop>span { display:none; }
+ #gTop #gRoleta { display:none; }
+ #gActs { grid-template-columns:repeat(2,48px);gap:6px; }
+ #gActs button { width:48px;height:48px;font-size:21px; }
+ #gActs #gVisual,#gActs #gFoto,#gActs #gViajar,#gActs #gSair { display:none; }
+ #gBico { bottom:calc(112px + var(--bot)); }
+ #gFalar { bottom:calc(124px + var(--bot)); }
+ #dlg { bottom:calc(124px + var(--bot)); }
+ #chatBox { bottom:calc(124px + var(--bot));width:min(360px,calc(100vw - 16px)); }
+ body.jogando #toast { top:calc(var(--top) + 235px); }
+ #joy { width:110px;height:110px;left:12px; }
+ #joy i { left:32px;top:32px; }
+}
+@media(min-width:760px){#gExplore{right:15px;top:calc(var(--top) + 100px);}#gMini{width:105px;}#gMiniCanvas{width:96px;height:80px;}}
+@media(max-height:480px) and (orientation:landscape){#gExplore{top:calc(var(--top) + 90px);}#gMiniCanvas{height:44px;}#gTarget{max-width:180px;}}
+@media(prefers-reduced-motion:reduce){#sheet,#gFalar,#bJogar,.crab{animation:none!important;}}
