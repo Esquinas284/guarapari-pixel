@@ -74,7 +74,7 @@ const BNAME = Object.fromEntries(BAIRROS.map(b => [b.id, b.nome]));
 
 const FILLER = new Set(['eu', 'sou', 'a', 'o', 'me', 'chamo', 'meu', 'nome', 'e', 'aqui', 'dr', 'dra', 'doutor', 'doutora', 'prazer', 'oi', 'ola', 'opa', 'salve', 'bom', 'dia', 'boa', 'tarde', 'noite',
   'minha', 'profissao', 'trabalho', 'como', 'quero', 'ser', 'sou']);
-const isFiller = n => FILLER.has(n) || /^eu+$/.test(n);
+const isFiller = n => FILLER.has(n) || /^eu+$/.test(n) || /^o+i+e*$/.test(n) || /^ol+a+$/.test(n);
 // "profissão: jogador", "minha profissão é", "sou", "trabalho como" no começo da profissão
 const tiraPrefixo = t => t.replace(/^\s*((minha\s+)?profiss[aã]o\s*(é|e|:)?|sou|eu\s+sou|trabalho\s+(como|de)|quero\s+ser)\s+/iu, '');
 // "mecânico e", "pedreiro de" -> sem o conector solto no fim

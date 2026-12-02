@@ -57,8 +57,9 @@ for (const [u, p] of pessoas) {
     const b = m.b !== 'outros' && BAIRRO[m.b] ? ` em ${BAIRRO[m.b].nome}` : '';
     texto = pickReply(voto ? 'pendenteVotou' : 'pendenteMorador', { n: m.n, p: prof, b, c: cands.get(voto)?.n || '', num: voto || '' });
   } else texto = pickReply('convite', {});
-  pend.push({ id: c.id, u, texto, em: Date.now(), pendente: true, morador: !!m });
+  pend.push({ id: c.id, u, texto, em: Date.now(), pendente: true, morador: !!m, ts: c.timestamp });
 }
+pend.sort((a, b) => String(b.ts).localeCompare(String(a.ts))); // quem comentou por último recebe primeiro
 const resp = [...pessoas.values()].filter(p => p.respondido).length;
 console.log(`${media.length} posts · ${pessoas.size} pessoas comentaram · ${resp} já tinham resposta · ${naFila.size} já na fila · ${pend.length} sem resposta`);
 console.log(`  sem resposta: ${pend.filter(x => x.morador).length} moradores, ${pend.filter(x => !x.morador).length} ainda não moram (recebem o convite)`);
