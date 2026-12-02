@@ -2,25 +2,33 @@ import { desenharBoneco } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
 const KEY='gp_online', REC='gp_online_recovery';
-let token=localStorage.getItem(KEY),version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
+let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
 const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Conta, recuperação e transferência de progresso';
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'74px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
 let message='Conectando';
 function status(text){if(text)message=text;badge.textContent=`● ${online} online · ${message}`;}
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
 function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
-function apply(b){version=b.version;saved=b.saved;if(Object.keys(b.state||{}).length){localStorage.setItem('guarapari_backup_before_cloud',JSON.stringify(snapshot()));for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}localStorage.setItem('gp_id',JSON.stringify(b.id));last=b.saved?JSON.stringify(snapshot()):'';}
+function apply(b,preservePending=false){
+  accountId=b.id;version=b.version;saved=b.saved;
+  let meta;try{meta=JSON.parse(localStorage.getItem('gp_online_meta'));}catch{}
+  const current=JSON.stringify(snapshot());
+  if(preservePending&&saved&&meta?.id===b.id&&meta.version===b.version&&current!==meta.last){last=meta.last;return;}
+  if(Object.keys(b.state||{}).length){localStorage.setItem('guarapari_backup_before_cloud',current);for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}
+  localStorage.setItem('gp_id',JSON.stringify(b.id));last=b.saved?JSON.stringify(snapshot()):'';
+  localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));
+}
 export async function initialize(){
   try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
     if(!token){b=await request('/api/session',{method:'POST',body:'{}'});token=b.token;localStorage.setItem(KEY,token);localStorage.setItem(REC,b.recovery);}
-    apply(b);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();
+    apply(b,true);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
   if(!ready||busy||conflict)return false;
   if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify({x:game.p.x,y:game.p.y}));
   const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;status('Salvando…');
-  try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});version=b.version;saved=b.saved;last=raw;status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
+  try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});version=b.version;saved=b.saved;last=raw;localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
   catch(e){if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
 }
 let saveTimer;
