@@ -80,17 +80,18 @@ export class Economia {
   cotarVenda(id,n){this.atualizarDia();const it=ITENS[id];if(!it||!Number.isInteger(n)||n<=0||it.t==='semente')return 0;return cotacaoMercado(this.diario.vendas?.[it.t]||0,it.v*n);}
   vender(id,n){const it=ITENS[id];if(!it||it.t==='semente'||!Number.isInteger(n)||n<=0||!this.tem(id,n))return null;const v=this.cotarVenda(id,n);this.tirar(id,n);const sales=this.diario.vendas||={};sales[it.t]=(sales[it.t]||0)+it.v*n;this.salvar();return v;}
   // ---------- mochila ----------
-  tem(id, n = 1) { return (this.inv[id] || 0) >= n; }
-  add(id, n = 1) { this.inv[id] = (this.inv[id] || 0) + n; this.salvar(); this.ui.hud?.(); }
+  tem(id,n=1){return Object.hasOwn(ITENS,id)&&Number.isSafeInteger(n)&&n>0&&(this.inv[id]||0)>=n;}
+  add(id,n=1){if(!Object.hasOwn(ITENS,id)||!Number.isSafeInteger(n)||n<=0)return false;this.inv[id]=(this.inv[id]||0)+n; this.salvar(); this.ui.hud?.(); }
   tirar(id, n = 1) { if (!this.tem(id, n)) return false; this.inv[id] -= n; if (!this.inv[id]) delete this.inv[id]; this.salvar(); return true; }
-  lista(tipo) { return Object.entries(this.inv).filter(([id, n]) => n > 0 && (!tipo || ITENS[id]?.t === tipo)).map(([id, n]) => ({ id, ...ITENS[id], qtd: n })); }
+  lista(tipo) { return Object.entries(this.inv).filter(([id, n]) => Number.isSafeInteger(n)&&n>0&&Object.hasOwn(ITENS,id)&&(!tipo||ITENS[id].t===tipo)).map(([id, n]) => ({ id, ...ITENS[id], qtd: n })); }
   contaTipo(t) { return this.lista(t).reduce((a, b) => a + b.qtd, 0); }
-  tirarTipo(t, n) { // tira n itens de um tipo (os mais baratos primeiro)
+  tirarTipo(t,n){ // operação não consome nada se a quantidade não estiver disponível
+    if(!Number.isSafeInteger(n)||n<=0||this.contaTipo(t)<n)return false;
     const l = this.lista(t).sort((a, b) => a.v - b.v); let falta = n;
     for (const it of l) { const k = Math.min(falta, it.qtd); this.tirar(it.id, k); falta -= k; if (!falta) break; }
     return falta === 0;
   }
-  temReceita(r) { return Object.entries(RECEITAS[r].precisa).every(([k, n]) => (ITENS[k] ? this.tem(k, n) : this.contaTipo(k) >= n)); }
+  temReceita(r) { if(!Object.hasOwn(RECEITAS,r))return false;return Object.entries(RECEITAS[r].precisa).every(([k, n]) => (ITENS[k] ? this.tem(k, n) : this.contaTipo(k) >= n)); }
   cozinhar(r) {
     if (!this.temReceita(r)) return false;
     for (const [k, n] of Object.entries(RECEITAS[r].precisa)) ITENS[k] ? this.tirar(k, n) : this.tirarTipo(k, n);
@@ -100,7 +101,7 @@ export class Economia {
   // ---------- horta ----------
   estado(c, agora = Date.now()) {
     const h = this.horta[c.id]; if (!h) return { fase: 'vazio' };
-    const P = PLANTAS[h.p], tot = P.min * 60e3 * (h.regado ? 0.6 : 1), k = Math.min(1, (agora - h.em) / tot);
+    const P = PLANTAS[h.p];if(!P)return {fase:'vazio'};const tot = P.min * 60e3 * (h.regado ? 0.6 : 1), k = Math.max(0,Math.min(1,(agora-h.em)/tot));
     return { fase: k >= 1 ? 'pronto' : 'crescendo', k, p: h.p, regado: !!h.regado, falta: Math.max(0, tot - (agora - h.em)) };
   }
   plantar(c, semente) { const it = ITENS[semente]; if (this.horta[c.id] || !it?.planta || !this.tirar(semente)) return false; this.horta[c.id] = { p: it.planta, em: Date.now(), regado: false }; this.salvar(); return true; }
@@ -112,7 +113,7 @@ export class Economia {
   pontos(u) { return this.amizade[u]?.p || 0; }
   coracoes(u) { return Math.min(10, Math.floor(this.pontos(u) / 25)); }
   somar(u, n) { const a = this.amizade[u] ||= { p: 0 }, antes = this.coracoes(u); a.p = Math.min(250, a.p + n); this.salvar(); return this.coracoes(u) > antes; }
-  conversouHoje(u) { if (this.diario.conversas.includes(u)) return false; this.diario.conversas.push(u); return this.somar(u, 10); }
+  conversouHoje(u) { this.atualizarDia();if (this.diario.conversas.includes(u)) return false; this.diario.conversas.push(u); return this.somar(u, 10); }
   presentear(m, id) {
     if (this.diario.presentes.includes(m.u) || !this.tirar(id)) return null;
     this.diario.presentes.push(m.u);
@@ -128,12 +129,12 @@ export class Economia {
     for (let i = 0; i < 4 && ativos.length; i++) {
       const m = ativos[Math.floor(r() * ativos.length)], [k, n] = tipos[Math.floor(r() * tipos.length)];
       const valor = (ITENS[k]?.v || { peixe: 25, artefato: 70, prato: 100 }[k] || 50) * n;
-      out.push({ id: i, m, k, n, moedas: Math.round(valor * 1.25 + 15), xp: 20 + Math.round(valor / 15), feito: this.diario.pedidos.includes(i) });
+      out.push({ id: i,d:this.diaK, m, k, n, moedas: Math.round(valor * 1.25 + 15), xp: 20 + Math.round(valor / 15), feito: this.diario.pedidos.includes(i) });
     }
     return out;
   }
   temPedido(p) { return ITENS[p.k] ? this.tem(p.k, p.n) : this.contaTipo(p.k) >= p.n; }
-  entregar(p) { if (p.feito || this.diario.pedidos.includes(p.id) || !this.temPedido(p)) return false; ITENS[p.k] ? this.tirar(p.k, p.n) : this.tirarTipo(p.k, p.n); this.diario.pedidos.push(p.id); this.somar(p.m.u, 40); this.salvar(); return true; }
+  entregar(p) { this.atualizarDia();if (!p||p.d!==this.diaK||p.feito || this.diario.pedidos.includes(p.id) || !this.temPedido(p)) return false; ITENS[p.k] ? this.tirar(p.k, p.n) : this.tirarTipo(p.k, p.n); this.diario.pedidos.push(p.id); this.somar(p.m.u, 40); this.salvar(); return true; }
 
   // ---------- lixo nas praias (novo todo dia): recolher dá moedas ----------
   gerarLixo() {

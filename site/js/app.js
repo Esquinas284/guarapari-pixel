@@ -153,7 +153,7 @@ function buildingTop(lot) {
   return f <= 1 ? bottom - 17 : f === 2 ? bottom - 20 : bottom - (4 * Math.min(f, 14) + 3) - 4;
 }
 function onTap(sx, sy) {
-  if (jogando() && (sheetOpen() || !$('#dlg').hidden)) return;
+  if (jogando() && (sheetOpen() || !$('#dlg').hidden || !$('#chatBox').hidden || $('#mg') || $('#accountDialog')?.open)) return;
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
   if (jogando() && jogo.dentro) return jogo.tapDentro(sx * DPR, sy * DPR);
   if (jogando() && jogo.ilha) return jogo.tapIlha(sx * DPR, sy * DPR);
@@ -258,7 +258,7 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { if (!sheetOpen()) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
+  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
   if (jogo?.ilha) { jogo.renderIlha(ctx, cv.width, cv.height, t, DPR, W < 760 ? 5 : 6); return; }
@@ -323,8 +323,8 @@ function closeSheet() {
 $('#sheetClose').onclick = closeSheet;
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
-  if (e.key === 'Escape') { if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
-  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden) return;
+  if (e.key === 'Escape') { if ($('#mg')) { $('#mg .mgx')?.click(); return; } if ($('#accountDialog')?.open) return; if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
+  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
@@ -569,7 +569,7 @@ function openQuests() {
     ${disp.slice(0, 14).map(({ q, m }) => { const npc = jogo.npcs?.find(n => n.u === m.u), quem = npc ? npc.n : '@' + m.u;
       return `<div class="row" ${npc ? '' : `data-u="${esc(m.u)}"`}><img src="${avatarImg(npc ? { u: npc.u, look: npc.look } : m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com ${esc(quem)}${npc ? '' : ' · ' + esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`; }).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
     <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
-  body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
+  body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; if(jogo.quests.d.rastreada){jogo.dia.foco=null;jogo.salvarDia();} closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
   body.querySelectorAll('[data-larga]').forEach(b => b.onclick = () => { if (confirm('Desistir dessa quest? Dá pra pegar de novo depois.')) { jogo.quests.abandonar(b.dataset.larga); openQuests(); } });
   body.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation();
     const npc = jogo.npcs?.find(n => n.u === b.dataset.ir); if (npc) { jogo.alvoFixo = { x: npc.x, y: npc.y }; closeSheet(); return toast(`🧭 A seta te leva até ${npc.n}`); }
@@ -884,7 +884,7 @@ const jogoUI = {
     setTimeout(() => { flyTo(jogo.p.x, jogo.p.y, z0, 1400); setTimeout(() => (jogo.cinema = false), 1500); }, 3600);
   },
   async minigame(tipo, op = {}) {
-    jogo.keys.clear(); jogo.joy = { x: 0, y: 0 };
+    jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}$('#joy i').style.transform='';
     if (tipo === 'pescar') {
       const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), ...op });
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
@@ -898,7 +898,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  jogo.start(eu);
+  jogo.start(eu); $('#gCorrer').classList.remove('on');
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? 5 : 6);
@@ -951,10 +951,7 @@ function openQuem() {
       $('#qEntrar').disabled = false;
       if (e.data?.naoMora) { msg(`@${esc(u)} ainda não mora na cidade. Comenta <b>NOME + PROFISSÃO</b> no Instagram e em poucos minutos você chega! Enquanto isso, joga como visitante 👇`, true); $('.qvis').open = true; }
       else if (e.data?.precisaPin) { $('#qPin').hidden = false; $('#qPin').focus(); msg(e.data.erro === 'PIN errado' ? '❌ PIN errado. Tenta de novo.' : '🔒 Esse @ tem PIN. Digite o seu PIN.', e.data.erro !== 'Esse @ é protegido por PIN'); }
-      else if (e.status === 404 || e.status === 401) { // servidor antigo, sem entrada pelo @: joga como o morador neste aparelho
-        const m = byU.get(u); if (!m) return msg('Não achei esse @ na cidade.', true);
-        localStorage.setItem('gp_arroba', JSON.stringify({ u })); iniciarJogo({ u });
-      } else msg(esc(e.message || 'Sem conexão. Tenta de novo.'), true);
+      else if (e.status === 404 || e.status === 401) { msg('Não foi possível confirmar esta conta. Tente novamente ou entre como visitante.', true); } else msg(esc(e.message || 'Sem conexão. Tenta de novo.'), true);
     }
   };
   $('#qEntrar').onclick = entrar; $('#qU').onkeydown = $('#qPin').onkeydown = e => { if (e.key === 'Enter') entrar(); };
@@ -973,7 +970,7 @@ function openMissoes(boasVindas = false) {
     ${boasVindas ? `<p class="hint">Dá pra pegar bike na orla, dirigir os carros, cavalgar no Haras, adotar um caramelo, entrar nas casas, pescar e jogar frescobol na areia!</p>` : ''}
     ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
     <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
-  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; const ja = jogo.dia.foco === el.dataset.m; jogo.dia.foco = ja ? null : el.dataset.m; jogo.alvoFixo=null; if(!ja&&jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada); closeSheet(); toast(ja ? '🧭 Seta desligada' : '🎯 Siga a seta azul! (toque de novo na missão pra desligar)'); });
+  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; const ja = jogo.dia.foco === el.dataset.m; jogo.dia.foco = ja ? null : el.dataset.m; jogo.alvoFixo=null; if(!ja&&jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada); jogo.salvarDia(); closeSheet(); toast(ja ? '🧭 Seta desligada' : '🎯 Siga a seta azul! (toque de novo na missão pra desligar)'); });
   $('#mAlbum').onclick = openAlbum;
   $('#mConchas').onclick = openColecao; $('#mVisual').onclick = openVisual;
   $('#mBora')?.addEventListener('click', closeSheet);
@@ -1226,10 +1223,10 @@ function openMyHome(){
 const nomeTipo = k => ITENS[k]?.n || { peixe: 'peixe (qualquer)', artefato: 'artefato (qualquer)', prato: 'prato pronto (qualquer)' }[k] || k;
 const emojiTipo = k => ITENS[k]?.e || { peixe: '🐟', artefato: '🏺', prato: '🍲' }[k] || '📦';
 function openMochila() {
-  const it = jogo.eco.lista(), tot = it.reduce((a, b) => a + b.qtd * b.v, 0);
+  const it = jogo.eco.lista(), tot = it.filter(x=>x.t!=='semente').reduce((a,b)=>a+b.qtd*b.v,0);
   openSheet(`<h2>🎒 Mochila <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>
     ${it.length ? `<div class="inv">${it.map(x => `<div class="slot" title="${esc(x.n)}"><span>${x.e}</span><b>${x.qtd}</b><small>${esc(x.n)}</small></div>`).join('')}</div>
-      <p class="hint">Vale ${tot.toLocaleString('pt-BR')} 🪙 no Mercado do Peixe (Praia do Morro).</p>`
+      <p class="hint">Valor bruto: ${tot.toLocaleString('pt-BR')} 🪙, antes dos descontos do Mercado do Peixe.</p>`
       : `<p class="empty">Mochila vazia. Pesque, sacuda coqueiros, cave os pontos brilhando e plante na horta!</p>`}
     <div class="acts"><button id="mbCol">🎒 Coleções</button><button id="mbEu">⭐ Perfil</button></div>`, 'mochila');
   $('#mbCol').onclick = openColecao; $('#mbEu').onclick = openEu;
@@ -1256,7 +1253,7 @@ function openMercado() {
       <button class="tag" data-v="${x.id}" data-q="1">Vender 1</button><button class="tag" data-v="${x.id}" data-q="all">Tudo · ${jogo.eco.cotarVenda(x.id,jogo.eco.inv[x.id])}🪙</button></div>`).join('')
       : '<p class="empty">Nada pra vender ainda. Vai pescar!</p>'}`, 'mercado');
   body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const id = b.dataset.v, q = b.dataset.q === 'all' ? jogo.eco.inv[id] : 1, v = jogo.eco.vender(id,q);
-    if (v===null) return; jogo.som('concha'); prog.ganhar(Math.max(1, Math.round(v / 20)), v, `💰 Vendeu ${q}× ${ITENS[id].n}`); jogo.evento('vender'); openMercado(); });
+    if (v===null) return; jogo.som('concha'); prog.ganhar(0, v, `💰 Vendeu ${q}× ${ITENS[id].n}`); jogo.evento('vender'); openMercado(); });
 }
 function openPedidos() {
   const ps = jogo.eco.pedidos(city.moradores);
@@ -1306,7 +1303,7 @@ async function girarRoleta() {
 }
 setInterval(updRoleta, 2000);
 function updBicoChip() {
-  const el = $('#gBico'); if (!el || !jogo?.on) return;
+  const el = $('#gBico'); if (!el) return;if(!jogo?.on){el.hidden=true;return;}
   if (jogo.corrida) { const c = jogo.corrida, s = Math.max(0, performance.now() - c.t0) / 1000; el.hidden = false; el.innerHTML = performance.now() < c.t0 ? '🏁 Prepare-se…' : `🚴 Arco ${c.i + 1}/${jogo.cps.length} · <b>${s.toFixed(1)}s</b>${jogo.recordes.corrida ? ` · recorde ${(jogo.recordes.corrida / 1000).toFixed(1)}s` : ''}`; return; }
   const al = jogo.ilha || jogo.dentro ? null : jogo.alvoBico();
   if (!al) { el.hidden = !jogo.bicos.lista.length; if (!el.hidden) el.innerHTML = `📜 ${jogo.bicos.lista.length} bico(s)`; return; }
@@ -1396,7 +1393,7 @@ async function atualizar() {
       tickerShow(m);
     }, i * 3500));
     if (chegaram.length > 6) setTimeout(() => toast(`🏘️ +${chegaram.length - 6} moradores novos chegaram`), 6 * 3500);
-  } finally { atualizando = false; }
+  } catch(e) { console.warn('Atualização da cidade indisponível',e); } finally { atualizando = false; }
 }
 
 async function boot() {

@@ -52,7 +52,7 @@ export const PREMIO_DIA = [15]; // bônus fixo, sem escalada ou perda por ausên
 export class Progresso {
   constructor(ui) {
     this.ui = ui;
-    this.xp = ls.get('gp_xp', 0); this.moedas = ls.get('gp_moedas', 0);
+    const number=(x)=>Number.isFinite(Number(x))?Math.max(0,Math.floor(Number(x))):0;this.xp=number(ls.get('gp_xp',0));this.moedas=number(ls.get('gp_moedas',0));
     this.comprados = new Set(ls.get('gp_comprados', []));
     this.streak = ls.get('gp_streak', { d: null, n: 0 });
     this.id = ls.get('gp_id', null); if (!this.id) { this.id = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); ls.set('gp_id', this.id); }
@@ -64,7 +64,7 @@ export class Progresso {
   salvar() { ls.set('gp_xp', this.xp); ls.set('gp_moedas', this.moedas); ls.set('gp_comprados', [...this.comprados]); }
 
   ganhar(xp, moedas = 0, motivo = '') {
-    xp=Math.max(0,Math.floor(Number(xp)||0));moedas=Math.max(0,Math.floor(Number(moedas)||0));
+    xp=Number.isFinite(Number(xp))?Math.max(0,Math.floor(Number(xp))):0;moedas=Number.isFinite(Number(moedas))?Math.max(0,Math.floor(Number(moedas))):0;
     const antes = this.nivel;
     this.xp += Math.round(xp); this.moedas += Math.round(moedas); this.salvar();
     if (motivo && (xp || moedas)) this.ui.ganho(`${motivo} · +${Math.round(xp)} XP${moedas ? ` · +${Math.round(moedas)} 🪙` : ''}`);
@@ -102,9 +102,7 @@ export class Progresso {
   async enviar(forcar = false) {
     if (!API || !this.extra) return;
     const agora = Date.now(); if (!forcar && agora - this.ultimoEnvio < 20000) { clearTimeout(this.tEnv); this.tEnv = setTimeout(() => this.enviar(true), 20500 - (agora - this.ultimoEnvio)); return; }
-    this.ultimoEnvio = agora;
-    const extra = this.extra();
-    if (!extra) return;
+    const extra=this.extra();if(!extra)return;this.ultimoEnvio=agora;
     try { await request('/api/placar', { method: 'POST', body: JSON.stringify(this.stats(extra)) }); } catch {}
   }
   async ranking(cat = 'xp') {

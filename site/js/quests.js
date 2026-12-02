@@ -58,14 +58,14 @@ export class Carreira {
   claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};(s.claimed||=[]).push(key);this.salvar();return x.coins;}
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
   pagar(res, hora, comoId = null) {
-    const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !res) return null;
+    const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !tr || !res || !Number.isFinite(Number(res.pontos??0))) return null;
     const visita = !!comoId && comoId !== this.d.atual; // turno de experiência (quest): paga metade e não conta no limite do dia
     const antes = this.nivel(id), n = this.turnosHoje();
     const noite = id === 'dj' && (hora >= 19 || hora < 3) ? 1.5 : 1;
-    const qual = 0.4 + 0.6 * (res.estrelas ?? Math.min(3, Math.round((res.pontos || 0) / 15))) / 3;
+    const stars=Math.max(0,Math.min(3,Number(res.estrelas??Math.round((res.pontos||0)/15))||0));const qual=0.4+0.6*stars/3;
     const base = tr.salario * (1 + 0.08 * (antes - 1)) * qual * noite * (n<TURNOS_PAGOS?1:n<8?.45:.20) * (visita?.65:1);
     const xp = Math.min(70,Math.round(8 + Math.max(0,res.pontos||0)*.4));
-    this.d.xp[id] = (this.d.xp[id] || 0) + xp; this.d.turnos.n = n + 1; const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};if((res.estrelas||0)>0)s.turnos=(s.turnos||0)+1;if(res.estrelas>=3)s.perfeitos=(s.perfeitos||0)+1;this.salvar();
+    this.d.xp[id] = (this.d.xp[id] || 0) + xp; this.d.turnos.n = n + 1; const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};if(stars>0)s.turnos=(s.turnos||0)+1;if(stars>=3)s.perfeitos=(s.perfeitos||0)+1;this.salvar();
     return { moedas: Math.round(base), xp, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: n >= TURNOS_PAGOS, noite: noite > 1, visita };
   }
 }
@@ -163,7 +163,7 @@ export class Quests {
   pronta(id) { const st = this.d.ativas[id], q = QID[id]; return !!(st && q && st.passo >= q.passos.length); }
   aceitar(id) { if (!QID[id] || !this.livre(QID[id])) return false; this.d.ativas[id] = { passo: 0, n: 0, em: Date.now() }; this.d.rastreada = id; this.salvar(); return true; }
   abandonar(id) { delete this.d.ativas[id]; if (this.d.rastreada === id) this.d.rastreada = null; this.salvar(); }
-  rastrear(id) { this.d.rastreada = this.d.rastreada === id ? null : id; this.salvar(); }
+  rastrear(id) { this.d.rastreada = this.d.rastreada === id || !this.ativa(id) ? null : id; this.salvar(); }
   // eventos do jogo avançam o passo atual de cada quest ativa
   evento(ev) {
     const [et, ed, ex] = ev.split(':'); let mudou = [], alterou=false;
@@ -208,13 +208,13 @@ export class Quests {
   // pra seta: o passo atual da quest rastreada (ou voltar pro doador)
   alvo(ctx, moradores, gente) {
     const id = this.d.rastreada; if (!id || !this.d.ativas[id]) return null;
-    const q = QID[id];
+    const q = QID[id];if(!q)return null;
     if (this.pronta(id) && q.npc) { const a = ctx.npc(q.de().u.slice(4)); return a ? { x: a.x, y: a.y, quest: q, entregar: true } : null; }
     if (this.pronta(id)) { const m = this.doador(q, moradores), st = m && gente.cur.get(m); return st && !st.hidden ? { x: st.x, y: st.y, quest: q, entregar: true } : m?.home ? { x: m.home.x * TS + 8, y: m.home.y * TS + 16, quest: q, entregar: true } : null; }
     const p = this.passoAtual(id);
     const job=p?.ev?.startsWith('turno:')&&p.ev.split(':')[1];
     let a=job&&TRABALHOS[job]?TRABALHOS[job].onde(ctx):p?.alvo?.(ctx);
-    if(!a&&p?.ev==='falar') {const candidates=[...gente.cur].filter(([m,s])=>!s.hidden&&!s.car&&m.u!==gente.oculto);a=candidates[0]?.[1];}
+    if(!a&&p?.ev==='falar') {const candidates=[...gente.cur].filter(([m,s])=>!s.hidden&&!s.car&&m.u!==gente.oculto&&!ctx.conversas?.includes(m.u));const pos=ctx.pos;candidates.sort(([,x],[,y])=>pos?Math.hypot(x.x-pos.x,x.y-pos.y)-Math.hypot(y.x-pos.x,y.y-pos.y):0);a=candidates[0]?.[1];}
     if(!a&&p?.ev==='praia')a=ctx.beira(false);
     return a&&Number.isFinite(a.x)&&Number.isFinite(a.y) ? { x: a.x, y: a.y, quest: q } : null;
   }

@@ -10,11 +10,11 @@ function status(text){if(text)message=text;badge.textContent=authenticated?`● 
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
 function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
 function apply(b,preservePending=false){
-  accountId=b.id;version=b.version;saved=b.saved;
+  const previousId=accountId;accountId=b.id;version=b.version;saved=b.saved;
   let meta;try{meta=JSON.parse(localStorage.getItem('gp_online_meta'));}catch{}
   const current=JSON.stringify(snapshot());
   if(preservePending&&saved&&meta?.id===b.id&&meta.version===b.version&&current!==meta.last){last=meta.last;return;}
-  if(Object.keys(b.state||{}).length){localStorage.setItem('guarapari_backup_before_cloud',current);for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}
+  if(Object.keys(b.state||{}).length||(previousId&&previousId!==b.id)||(meta?.id&&meta.id!==b.id)){localStorage.setItem('guarapari_backup_before_cloud',current);for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}
   localStorage.setItem('gp_id',JSON.stringify(b.id));last=b.saved?JSON.stringify(snapshot()):'';
   localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));
 }
@@ -72,7 +72,7 @@ export function openAccount(){
   q('#recoverAccount').onclick=()=>receive(false);q('#receiveTransfer').onclick=()=>receive(true);
   q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra guaraparipixel.vercel.app e use Receber transferência.');}catch(e){info(e.message);}};
 };
-setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(!ready)location.reload();});window.addEventListener('pagehide',()=>save());
+setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(ready&&!stopped&&!authenticated)connect();});window.addEventListener('pagehide',()=>save());
 
 setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});},15000);
 // ---- entrar com o @ do Instagram (moradores). Guarda o @ confirmado pelo servidor; o PIN é opcional.
@@ -86,7 +86,7 @@ export async function entrarComArroba(u,pin){
   return b;
 }
 export async function definirPin(pin){const b=await request('/api/pin',{method:'POST',body:JSON.stringify({pin})});const a=meuArroba();if(a){a.temPin=b.temPin;localStorage.setItem('gp_arroba',JSON.stringify(a));}return b;}
-export async function sairDaConta(){localStorage.removeItem(KEY);localStorage.removeItem('gp_arroba');localStorage.removeItem('gp_eu');token=null;}
+export async function sairDaConta(){await save(true);ready=false;stopped=true;authenticated=false;clearTimeout(reconnectTimer);ws?.close();localStorage.setItem('guarapari_backup_before_logout',JSON.stringify(snapshot()));for(const k of Object.keys(snapshot()))localStorage.removeItem(k);localStorage.removeItem(KEY);localStorage.removeItem(REC);localStorage.removeItem('gp_online_meta');token=null;accountId=null;}
 // ---- chat da cidade (o servidor filtra; aqui guarda as últimas, silencia quem a pessoa quiser e mostra balão em cima da cabeça)
 const chatLog=[];let chatCb=null,meuId=null;
 const mudos=()=>{try{return new Set(JSON.parse(localStorage.getItem('gp_mudos')||'[]'));}catch{return new Set();}};

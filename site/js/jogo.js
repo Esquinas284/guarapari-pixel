@@ -107,7 +107,7 @@ export class Jogo {
     this.frescoBest = ls.get('gp_fresco', 0);
     this.pet = ls.get('gp_pet', null);
     this.dia = ls.get('gp_missoes', null);
-    if (!this.dia || this.dia.d !== hojeKey() || !this.dia.ids.every(id => MISSOES.some(m => m.id === id))) this.novoDia();
+    if (!this.dia || this.dia.d !== hojeKey() || !Array.isArray(this.dia.ids) || !this.dia.ids.every(id => MISSOES.some(m => m.id === id))) this.novoDia();
     this.bairrosHoje = new Set(this.dia.bairros || []);
     this.visto = new Set(); this.visitados=new Set(ls.get('gp_visitados',[]));this.casasVistas=new Set(ls.get('gp_casas_vistas',[])); this.fx = []; this.audio = null; this.trilha = []; this.dentro = null; this.bateuEm = 0;
     this.mudo = ls.get('gp_mudo', false);
@@ -132,10 +132,11 @@ export class Jogo {
 
   // ---------- missões do dia ----------
   novoDia() {
-    const r = rng(hashStr('missoes' + hojeKey())), pool = [...MISSOES], esc = [];
+    const r = rng(hashStr('missoes' + hojeKey())), pool = MISSOES.filter(m=>m.ev!=='concha'||(this.conchasPegas?.size||0)+m.meta<=N_CONCHAS), esc = [];
     while (esc.length < 3 && pool.length) { const m = pool.splice(Math.floor(r() * pool.length), 1)[0]; if (!esc.some(e => e.ev.split(':')[0] === m.ev.split(':')[0])) esc.push(m); }
     this.dia = { d: hojeKey(), ids: esc.map(m => m.id), prog: {}, feitas: [], bairros: [] }; ls.set('gp_missoes', this.dia);
   }
+  salvarDia(){ls.set('gp_missoes',this.dia);}
   missoes() { return this.dia.ids.map(id => MISSOES.find(m => m.id === id)).filter(Boolean).map(m => ({ ...m, n: Math.min(m.meta, this.dia.prog[m.id] || 0), ok: this.dia.feitas.includes(m.id) })); }
   evento(ev) {
     for (const r of this.quests.evento(ev)) {
@@ -193,7 +194,7 @@ export class Jogo {
     this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=false; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
-  stop() { if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); this.on = false; this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
+  stop() { if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
     if (!this.p) return; this.p.look = l;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
@@ -202,6 +203,7 @@ export class Jogo {
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
   livre(x, y, modo = this.p?.modo || 'pe') {
+    if(!Number.isFinite(x)||!Number.isFinite(y))return false;
     const pr = this.pier; if (pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) return modo === 'pe' || modo === 'bike';
     const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return false;
@@ -232,7 +234,7 @@ export class Jogo {
   // ---------- passo ----------
   update(dt, t) {
     if (!this.on) return;
-    if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
+    if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
     dt = Math.min(dt, 0.05);
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
@@ -255,8 +257,8 @@ export class Jogo {
     const quina = (ok, eixo) => { if (veic) return false; for (const o of [2, -2, 4, -4]) { const qx = eixo === 'x' ? nx : p.x + o, qy = eixo === 'x' ? p.y + o : ny;
       if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
     const segmento=(x0,y0,x1,y1)=>{const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/2));for(let k=1;k<=n;k++)if(!this.livre(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n))return false;return true;};
-    if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
-    if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
+    if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
+    if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -289,7 +291,8 @@ export class Jogo {
     for (const l of LUGARES) {
       if (tx < l.x - 1.5 || tx > l.x + l.w + 1.5 || ty < l.y - 1.5 || ty > l.y + l.h + 1.5) continue;
       if (!this.visto.has(l.id)) { this.visto.add(l.id); this.evento('visita:' + l.id); this.ui.lugar(l); if(!this.visitados.has(l.id)){this.visitados.add(l.id);ls.set('gp_visitados',[...this.visitados]);this.prog?.ganhar(8,3,'');}
-        if (l.praia && !this.praias.has(l.id)) { this.praias.add(l.id); ls.set('gp_praias', [...this.praias]); this.evento('praia'); this.prog?.ganhar(30, 25, `📖 Guia de Praias: ${this.praias.size}/${PRAIAS.length}`);
+        if(l.praia)this.evento('praia');
+        if (l.praia && !this.praias.has(l.id)) { this.praias.add(l.id); ls.set('gp_praias', [...this.praias]); this.prog?.ganhar(30, 25, `📖 Guia de Praias: ${this.praias.size}/${PRAIAS.length}`);
           if (this.praias.size === PRAIAS.length) { this.prog?.ganhar(300, 400, '📖 GUIA DE PRAIAS COMPLETO'); this.ui.banner('📖 Guia de Praias completo!', 'Você conhece todas as praias de Guarapari Pixel'); } } }
     }
     const bq = this.bairroAqui();
@@ -621,7 +624,7 @@ export class Jogo {
     const st = this.gente.cur.get(m), prof = profTxt(m), b = BAIRRO[m.b];
     const novo = !this.album.has(m.u);
     if (novo) { this.album.add(m.u); ls.set('gp_album', [...this.album]); this.som('oi'); this.prog?.ganhar(10, 5, '📒 Novo amigo'); }
-    if (novo) this.evento('falar:' + [PROF[m.p]?.setor, m.fundador ? 'fundador' : ''].filter(Boolean).join('|'));
+    this.eco.atualizarDia();if(!this.eco.diario.conversas.includes(m.u))this.evento('falar:' + [PROF[m.p]?.setor, m.fundador ? 'fundador' : ''].filter(Boolean).join('|'));
     const slot = Math.floor((this.gente.s || 0) / 6);
     const linhas = [];
     if (this.dentro && this.dentro.dormindo) linhas.push('Hã?! Quem tá aí?! 😳 Ah… oi. Eu tava dormindo…');
@@ -763,6 +766,7 @@ export class Jogo {
       D.naufragio = true; salva(); const id = ['ancora', 'garrafa', 'ficha', 'garrafa'][Math.floor(Math.random() * 4)]; this.eco.add(id); this.som('missao'); return G(40, 0, `⚓ Achou: ${ITENS[id].e} ${ITENS[id].n}`);
     }
     if (a.tipo === 'tesouro') {
+      if(this.tesouro)return this.ui.toast('Tesouro já encontrado.');
       if (!(this.eco.tem('mapa') || this.eco.museu.has('mapa'))) return this.ui.toast('❌ Sem o Mapa do tesouro de 1677 você não sabe onde cavar. Procure cavando os pontos brilhando no continente!');
       this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');
       return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas.  +1.200 🪙');
@@ -775,7 +779,7 @@ export class Jogo {
       else G(10, 5, `📸 ${b.e} ${b.n} (foto e soltou)`);
       return;
     }
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { ilha: true }); if (pe) { this.recordePeixe(pe); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [90, 70], 'LENDÁRIO': [450, 550] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } }
+    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { ilha: true }); if (pe) { this.recordePeixe(pe); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [90, 70], 'LENDÁRIO': [450, 550] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar');this.evento('peixe:'+pe.id); } }
   }
   renderIlha(ctx, cw, ch, t, dpr, z) {
     const I = this.ilha, il = I.il, q = I.p, s = z * dpr, Wp = il.W * 8, Hp = il.H * 8;
@@ -875,7 +879,7 @@ export class Jogo {
       return best; };
     const lg = this.eco?.lg || {}, sj = this.spotsJogo || {};
     const morador = (novo, filtro) => { let best = null, bd = 1e9; // morador acordado mais perto (de preferência um que você ainda não conhece)
-      for (const [m, st] of this.gente.cur) { if (st.hidden || st.car || m.s !== 'ativo' || m.u === this.gente.oculto || (novo && this.album.has(m.u)) || (filtro && !filtro(m))) continue;
+      for (const [m, st] of this.gente.cur) { if (st.hidden || st.car || m.s !== 'ativo' || m.u === this.gente.oculto || (novo && this.eco.diario.conversas.includes(m.u)) || (filtro && !filtro(m))) continue;
         const d = Math.hypot(st.x - p.x, st.y - p.y); if (d < bd) { bd = d; best = st; } } return best && { x: best.x, y: best.y }; };
     const ALVO = {
       radium: () => frente('radium'), igreja: () => frente('igreja'), panela: () => frente('panela'), placa: () => frente('fundadores'), checkup: () => frente('posto-saude'),
@@ -904,7 +908,7 @@ export class Jogo {
   localTrabalho(id = this.carreira.atual) { const t = TRABALHOS[id]; return t ? t.onde(this.ctxQuest()) : null; }
   ctxQuest() {
     const self = this;
-    return { w: this.w, lg: this.eco?.lg, pier: this.pier, spotsJogo: this.spotsJogo, get agencia() { return self.agencia; }, get urna() { return self.urna; },
+    return { w: this.w, lg: this.eco?.lg, pier: this.pier, spotsJogo: this.spotsJogo, pos:this.p, conversas:this.eco?.diario?.conversas, get agencia() { return self.agencia; }, get urna() { return self.urna; },
       orla: y => ({ x: (this.w.coast[y] - 1) * TS + 4, y: y * TS + 4 }), beira: m => this.beira(m), localTrabalho: () => this.localTrabalho(),
       npc: id => this.npcs?.find(n => n.id === id), buraco: id => this.buracos?.find(b => b.id === id) };
   }

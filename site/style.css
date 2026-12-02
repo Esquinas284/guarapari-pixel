@@ -417,3 +417,6 @@ body.chat-open #map{pointer-events:none;}
  #joy{width:100px;height:100px;bottom:calc(16px + var(--bot));}#joy i{left:27px;top:27px;}
  #gActs{grid-template-columns:repeat(2,44px);gap:5px;}#gActs button{width:44px;height:44px;}
 }
+
+/* Interfaces exclusivas: nenhum controle de jogo sobre minigames. */
+body:has(#mg) :is(#game,#gExplore,#onlineStatus,#chatBox,#gBico,#gFalar){visibility:hidden;pointer-events:none;}body:has(#mg) #map{pointer-events:none;}
