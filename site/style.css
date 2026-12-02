@@ -223,3 +223,17 @@ body.dentro #gViajar, body.dentro #gCorrer { visibility: hidden; }
 .cod { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cod code { font-size: 10px; padding: 8px; }
 .row img, .fig img, #dlg img, .perfil .av, #ticker img { object-fit: contain; }
+#gEu { position: relative; padding-bottom: 8px !important; }
+.xpbar { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; background: rgba(0,0,0,.5); }
+.xpbar i { display: block; height: 100%; width: 0; background: var(--sun); transition: width .4s; }
+#ganhos { position: fixed; left: 10px; top: calc(var(--top) + 100px); z-index: 7; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.ganho { background: rgba(11,37,69,.92); border: 2px solid #000; color: #FFD166; font-size: 14px; padding: 3px 8px; animation: ganho 2.6s ease-out forwards; width: max-content; }
+@keyframes ganho { 0% { opacity: 0; transform: translateX(-12px); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.sw { position: relative; }
+.sw.lock { opacity: .55; }
+.sw i { position: absolute; left: -4px; right: -4px; bottom: -12px; font: 8px var(--body); font-style: normal; color: #FFD166; text-align: center; }
+.tag.lock { opacity: .7; border-style: dashed; }
+.avrow > div { row-gap: 14px; }
+.moedas { font: 9px var(--px); color: var(--sun); margin-left: 6px; }
+.rank.eu { background: rgba(255,209,102,.15); }
+.rank { grid-template-columns: 32px 1fr auto; }

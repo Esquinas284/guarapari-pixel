@@ -7,7 +7,11 @@ import { hashStr, rng, pick, pixelText } from './util.js';
 import { outfitOf, profTxt } from './gente.js';
 import { lookPadrao, normalizarLook } from './avatar.js';
 import { desenharBonecoHD as BHD } from './boneco.js';
-const desenharBoneco = (P, x, y, o, t, op) => BHD(P.ctx, x, y, o, t, op);
+const desenharBoneco = (P, x, y, o, t, op = {}) => {
+  if (!P.escala) return BHD(P.ctx, x, y, o, t, op);
+  const c = P.ctx; c.save(); c.translate(x, y); c.scale(P.escala, P.escala); // dentro de casa o boneco aparece maior
+  BHD(c, 0, 0, o, t, { ...op, corte: op.corte != null ? (op.corte - y) / P.escala : null }); c.restore();
+};
 import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
@@ -95,7 +99,8 @@ export class Jogo {
       if (tipo !== et || (det && !(ed || '').split('|').includes(det))) continue;
       this.dia.prog[m.id] = (this.dia.prog[m.id] || 0) + 1;
       if (this.dia.prog[m.id] >= m.meta) {
-        this.dia.feitas.push(m.id); this.som('missao');
+        this.dia.feitas.push(m.id); this.som('missao'); this.prog?.ganhar(60, 50, '✅ Missão');
+        if (this.dia.feitas.length === this.dia.ids.length) this.prog?.ganhar(100, 150, '🏆 Dia completo');
         this.ui.banner(this.dia.feitas.length === this.dia.ids.length ? '🏆 Todas as missões de hoje!' : '✅ Missão cumprida!', m.txt);
       }
     }
@@ -191,7 +196,7 @@ export class Jogo {
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || Math.abs(c.x - p.x) > 7 || Math.abs(c.y - p.y) > 7) continue;
       this.conchasPegas.add(c.id); ls.set('gp_conchas', [...this.conchasPegas]); this.som('concha');
-      this.fx.push({ x: c.x, y: c.y, t0: t }); this.evento('concha');
+      this.fx.push({ x: c.x, y: c.y, t0: t }); this.evento('concha'); this.prog?.ganhar(15, 10, '🐚 Concha');
       const n = this.conchasPegas.size;
       this.ui.toast(n >= N_CONCHAS ? `🐚 TODAS as ${N_CONCHAS} conchas! Você é lenda da orla.` : `🐚 Concha ${n}/${N_CONCHAS}!`);
     }
@@ -199,10 +204,10 @@ export class Jogo {
     const tx = p.x / TS, ty = p.y / TS;
     for (const l of LUGARES) {
       if (tx < l.x - 1.5 || tx > l.x + l.w + 1.5 || ty < l.y - 1.5 || ty > l.y + l.h + 1.5) continue;
-      if (!this.visto.has(l.id)) { this.visto.add(l.id); this.evento('visita:' + l.id); this.ui.lugar(l); }
+      if (!this.visto.has(l.id)) { this.visto.add(l.id); this.evento('visita:' + l.id); this.ui.lugar(l); this.prog?.ganhar(8, 5, ''); }
     }
     const bq = this.bairroAqui();
-    if (bq && !this.bairrosHoje.has(bq.id)) { this.bairrosHoje.add(bq.id); this.dia.bairros = [...this.bairrosHoje]; this.evento('bairro'); this.ui.toast(`📍 Você chegou em ${bq.nome}`); }
+    if (bq && !this.bairrosHoje.has(bq.id)) { this.bairrosHoje.add(bq.id); this.dia.bairros = [...this.bairrosHoje]; this.prog?.ganhar(10, 5, ''); this.evento('bairro'); this.ui.toast(`📍 Você chegou em ${bq.nome}`); }
     const cr = this.live.crab;
     if (cr && dist(cr, p) < 12 && !this.achouMonazito) { this.achouMonazito = true; this.evento('monazito'); }
     this.ui.prompt(this.perto());
@@ -280,7 +285,7 @@ export class Jogo {
     if (a.tipo === 'descer') return this.descer();
     if (a.tipo === 'sairCasa') return this.sairDeCasa();
     if (a.tipo === 'dog') {
-      if (!this.pet) { this.pet = { id: a.d.id, nome: a.d.nome, cor: a.d.cor }; ls.set('gp_pet', this.pet); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + a.d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar'); }
+      if (!this.pet) { this.pet = { id: a.d.id, nome: a.d.nome, cor: a.d.cor }; ls.set('gp_pet', this.pet); this.prog?.ganhar(50, 0, '🐶 Adoção'); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + a.d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar'); }
       else { this.som('oi'); this.ui.toast(`🐶 ${a.d.nome} abanou o rabo de felicidade!`); }
       this.evento('carinho'); return;
     }
@@ -289,8 +294,8 @@ export class Jogo {
     if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); this.ui.toast('🐴 Upa! Cavalo corre bonito na areia.'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar'); if (pe) { this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } return; }
-    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
+    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar'); if (pe) { const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganhar(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } return; }
+    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n > 0) this.prog?.ganhar(n * 3, n * 2, `🏓 ${n} rebatidas`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
   }
   descer() {
     const p = this.p, modo = p.modo;
@@ -311,7 +316,7 @@ export class Jogo {
     const minha = this.morador && dono.u === this.morador.u;
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
-    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) this.evento('casa');
+    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { (this.casasVistas ||= new Set()).add(dono.u); this.prog?.ganhar(10, 5, '🏠 Visita'); } }
     this.ui.entrou(this.dentro, minha || emCasa ? null : st);
   }
   sairDeCasa() {
@@ -337,7 +342,7 @@ export class Jogo {
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx;
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = 1.8;
     desenharInterior(P, ctx, D.room, t);
     const ents = [];
     if (D.donoPos) ents.push({ y: D.donoPos.y, f: () => {
@@ -361,7 +366,7 @@ export class Jogo {
   conversar(m) {
     const st = this.gente.cur.get(m), prof = profTxt(m), b = BAIRRO[m.b];
     const novo = !this.album.has(m.u);
-    if (novo) { this.album.add(m.u); ls.set('gp_album', [...this.album]); this.som('oi'); }
+    if (novo) { this.album.add(m.u); ls.set('gp_album', [...this.album]); this.som('oi'); this.prog?.ganhar(10, 5, '📒 Novo amigo'); }
     if (novo) this.evento('falar:' + [PROF[m.p]?.setor, m.fundador ? 'fundador' : ''].filter(Boolean).join('|'));
     const slot = Math.floor((this.gente.s || 0) / 6);
     const linhas = [];
@@ -379,7 +384,7 @@ export class Jogo {
 
   // ---------- desenho no mapa ----------
   draw(ctx, t, P, view) {
-    this.t = t; P.ctx = ctx;
+    this.t = t; P.ctx = ctx; P.escala = 0;
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;
     for (const c of this.pt.carros) if (vis(c.x, c.y)) desenharCarro(P, c.x, c.y, c.ang, c.cor, t);
@@ -405,13 +410,13 @@ export class Jogo {
     if (p.modo === 'cavalo') { desenharCavalo(P, x, y, p.ang, p.veic.cor, t, p.moving); desenharBoneco(P, x, y - 3, p.look, t, { corte: y - 5 }); return; }
     P(x - 3, y + 1, 7, 1, 'rgba(255,209,102,.8)');
     if (p.nadando) {
-      desenharBoneco(P, x, y + 4, p.look, t, { corte: y - 2 });
+      desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
     } else desenharBoneco(P, x, y + 1, p.look, t, { walk: p.moving });
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 16 : this.p.modo === 'carro' ? 10 : 20));
+    const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 11 : this.p.modo === 'carro' ? 9 : 15));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = '600 13px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;

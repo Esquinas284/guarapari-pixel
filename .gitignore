@@ -26,3 +26,6 @@ node_modules/
 /0*.md
 /1*.md
 deploy/
+
+# dados do ranking (servidor)
+api/data/

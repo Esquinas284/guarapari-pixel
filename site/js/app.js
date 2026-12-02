@@ -5,6 +5,8 @@ import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
 import { montarEditor } from './avatar.js';
+import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
+import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, PEIXES } from './minigames.js';
 import { loadCity } from './data.js';
@@ -138,7 +140,7 @@ cv.addEventListener('dblclick', e => zoomAt(e.clientX, e.clientY, stepZ(2)));
 
 function buildingTop(lot) {
   const f = lot.moradores?.length || 0, bottom = lot.y * TS + 15;
-  return f <= 1 ? bottom - 12 : f === 2 ? bottom - 16 : bottom - (4 * Math.min(f, 14) + 3) - 4;
+  return f <= 1 ? bottom - 17 : f === 2 ? bottom - 20 : bottom - (4 * Math.min(f, 14) + 3) - 4;
 }
 function onTap(sx, sy) {
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
@@ -593,13 +595,22 @@ function montar() {
     const c = clockNow(); gente.update(c.s, c.fds, performance.now() / 1000);
     gente.focus = focoU ? byU.get(focoU) || null : null; follow = seguirU ? byU.get(seguirU) || null : null;
     if (jogando()) gente.oculto = jogo.morador?.u || null;
-    if (!jogo) jogo = new Jogo({ world, gente, live, city }, jogoUI);
+    if (!jogo) { jogo = new Jogo({ world, gente, live, city }, jogoUI); jogo.prog = prog; }
     else { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
     live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); };
   }
 }
 
 // ---------- JOGAR ----------
+let ganhoT = null;
+const progUI = {
+  ganho(msg) { const el = document.createElement('div'); el.className = 'ganho'; el.textContent = msg; $('#ganhos').appendChild(el); setTimeout(() => el.remove(), 2600); },
+  subiu(n, tit, bonus) { jogo?.som('missao'); jogoUI.banner(`⭐ Nível ${n}!`, `Agora você é ${tit} · +${bonus} 🪙`); },
+  hud() { jogoUI.hud(); },
+};
+const prog = new Progresso(progUI);
+prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
+  n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
 const jogoUI = {
   toast: m => toast(m),
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
@@ -610,6 +621,8 @@ const jogoUI = {
     $('#gMissN').textContent = `${feitas}/${ms.length}`;
     $('#gAlbumN').textContent = `${jogo.album.size}`;
     $('#gConchasN').textContent = `${jogo.conchasPegas.size}/${N_CONCHAS}`;
+    const fx = prog.faixa(); $('#gNivN').textContent = fx.n; $('#gMoedasN').textContent = prog.moedas.toLocaleString('pt-BR');
+    $('#gXpBar').style.width = Math.round(fx.de / fx.ate * 100) + '%';
   },
   prompt(p) {
     const key = p ? p.label : '';
@@ -651,9 +664,13 @@ function iniciarJogo(eu) {
   const z = snapZ(W < 760 ? 5 : 6);
   flyTo(jogo.p.x, jogo.p.y, z, 900);
   jogoUI._k = null; jogoUI.hud();
+  if (!prog.apelido) prog.apelido = jogo.p.nome;
   const primeira = !localStorage.getItem('gp_jogou');
+  const premio = prog.premioDiario();
   if (primeira) { try { localStorage.setItem('gp_jogou', '1'); } catch {} setTimeout(() => openMissoes(true), 1100); }
   else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
+  if (premio) setTimeout(() => { jogo.som('missao'); jogoUI.banner(`🎁 ${premio.dia}º dia seguido!`, `+${premio.moedas} 🪙 · volte amanhã pra ganhar ${PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, premio.dia)]}`); jogoUI.hud(); }, primeira ? 3200 : 900);
+  jogoUI.hud(); prog.enviar(true);
 }
 function sairJogo() {
   if (!jogo) return;
@@ -748,7 +765,7 @@ function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
 function interagir() { if (jogando()) jogo.agir(); }
 function openVisual() {
   const m = jogo.morador;
-  openSheet(`<h2>🎨 Meu visual</h2><div id="avEd"></div>
+  openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2><div id="avEd"></div>
     <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
       <p>Para o seu boneco aparecer assim no mapa pra <b>todo mundo</b> (e nas fichas, cards e vídeos), comente este código em qualquer post da <b>@${SITE.instagram}</b>:</p>
       <div class="cod"><code id="avCod"></code><button class="tag" id="avCopiar">📋 Copiar</button></div>
@@ -756,10 +773,41 @@ function openVisual() {
       <p class="hint small">É pelo comentário que a cidade sabe que é você mesmo. Em uns 2 minutos o boneco muda no mapa.</p>`
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
-  const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); });
+  const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
+  const loja = { preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
+    comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };
+  const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); }, loja);
   if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + ed.codigo();
   $('#avCopiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#avCod').textContent); toast('📋 Copiado! Cola num comentário da @' + SITE.instagram); } catch { prompt('Copie:', $('#avCod').textContent); } });
   $('#avOk').onclick = closeSheet;
+}
+function openEu() {
+  const fx = prog.faixa();
+  openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
+    <p class="big">Nível ${fx.n}<small>${esc(fx.titulo)}</small></p>
+    <div class="bar"><i style="width:${Math.round(fx.de / fx.ate * 100)}%"></i></div><p class="hint">${fx.de}/${fx.ate} XP pro próximo nível</p>
+    <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🔥 ${prog.streak.n || 0} dia(s) seguido(s)</span>
+      <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
+    <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
+    <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
+    <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
+  $('#eRank').onclick = openRanking; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
+}
+const CATS = [['xp', '⭐ Nível'], ['peixes', '🎣 Pescador'], ['fresco', '🏓 Frescobol'], ['album', '📒 Amigos']];
+async function openRanking(cat = 'xp') {
+  if (typeof cat !== 'string') cat = 'xp';
+  openSheet(`<h2>🏆 Ranking de Guarapari Pixel</h2>
+    <div class="avtabs">${CATS.map(([k, n]) => `<button class="tag ${k === cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
+    <div id="rkLista"><p class="hint">Carregando…</p></div>`, 'ranking');
+  body.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => openRanking(b.dataset.cat));
+  await prog.enviar(true);
+  const r = await prog.ranking(cat);
+  const el = $('#rkLista'); if (!el) return;
+  if (!r) { el.innerHTML = `<p class="empty">O ranking online tá sendo ligado. Seu progresso já está guardado e entra assim que ele abrir!</p>`; return; }
+  const val = x => cat === 'xp' ? `Nv ${x.nivel} · ${x.xp.toLocaleString('pt-BR')} XP` : (x[cat] || 0).toLocaleString('pt-BR');
+  el.innerHTML = `${r.top.map((x, i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i + 1}</span><span class="nm">${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
+    ${r.voce && r.voce.pos > r.top.length ? `<div class="rank eu"><span class="pos">${r.voce.pos}</span><span class="nm">${esc(r.voce.nome)} (você)</span><span class="ct">${val(r.voce)}</span></div>` : ''}
+    <p class="hint">${r.total.toLocaleString('pt-BR')} jogadores</p>`;
 }
 function openColecao() {
   const tot = Object.values(jogo.peixes).reduce((a, b) => a + b, 0);
@@ -848,7 +896,7 @@ async function boot() {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
     $('#agoraChip').onclick = openAgora;
     $('#bJogar').onclick = openQuem;
-    $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum;
+    $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };

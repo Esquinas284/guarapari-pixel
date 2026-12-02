@@ -9,6 +9,7 @@ export const TS = 8;       // px por tile
 export const SITE = {
   nome: 'Guarapari Pixel',
   instagram: 'guaraparipixel',
+  api: 'https://pixel.esquinasbar.com.br', // ranking online (servidor do projeto, pelo túnel da Cloudflare)
   tiktok: 'guaraparipixel',
   fundacaoMinima: 20,        // moradores para fundar um bairro
   fusoHorario: 'America/Sao_Paulo',

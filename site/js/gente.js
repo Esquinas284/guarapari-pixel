@@ -249,7 +249,7 @@ export class Gente {
     const items = [];
     for (const [m, st] of this.cur) {
       if (m.u === this.oculto) continue;
-      const [sx, sy] = toScreen(st.x, st.y - (st.hidden ? 22 : 15));
+      const [sx, sy] = toScreen(st.x, st.y - (st.hidden ? 22 : 10.5));
       if (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 30) continue;
       items.push({ m, st, sx, sy });
     }
@@ -304,7 +304,7 @@ export class Gente {
     for (const [m, st] of this.cur) {
       if (st.hidden) continue;
       if (m.u === this.oculto) continue;
-      const d = Math.hypot(st.x - wx, st.y - 6 - wy);
+      const d = Math.hypot(st.x - wx, st.y - 4 - wy);
       if (d < bd) { bd = d; best = m; }
     }
     return best;

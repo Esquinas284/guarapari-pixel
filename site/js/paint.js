@@ -132,7 +132,12 @@ function profundidade(ctx, world) {
 }
 
 // árvore com copa em camadas, luz do sol de cima-esquerda e sombra no chão
-function arvoreHD(ctx, x, y, big) {
+function arvoreHD(ctx, x0, y0, big) {
+  // árvore maior (copa ~1,5 lote de largura), desenhada a partir do mesmo ponto
+  ctx.save(); ctx.translate(x0 + 4, y0 + 8); ctx.scale(big ? 1.6 : 1.35, big ? 1.6 : 1.35); ctx.translate(-4, -8);
+  arvoreBase(ctx, 0, 0, big); ctx.restore();
+}
+function arvoreBase(ctx, x, y, big) {
   const s = big ? 1 : 0.85;
   P(ctx, x + 2.5, y + 6.5, 6 * s, 1.5, 'rgba(0,0,0,.18)');
   P(ctx, x + 3, y + 4.5, 2, 3, '#6B4423'); P(ctx, x + 3, y + 4.5, 0.5, 3, '#8A5A35'); P(ctx, x + 4.5, y + 4.5, 0.5, 3, '#4A2E18');
@@ -158,7 +163,67 @@ function win(ctx, x, y, windows) {
   }
 }
 
+const tomH = (h, k) => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))).toString(16).padStart(2, '0')).join(''); };
+const PORTAS = ['#6B4423', '#8E3B46', '#2E86C1', '#27AE60', '#3B3A40', '#B5651D'];
+// casa em alta: maior, com proporção de gente (porta do tamanho de uma pessoa)
+function drawHouseHD(ctx, px, py, floors, seed, windows) {
+  const r = rng(seed);
+  const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3), porta = pick(r, PORTAS), venez = pick(r, ['#2E86C1', '#27AE60', '#8E3B46', '#FFFFFF', '#3B3A40']);
+  const bx = px + 1, bw = 14, bottom = py + 15.5, h = floors === 1 ? 9 : 14, top = bottom - h;
+  const rh = type === 1 ? 0 : floors === 1 ? 7 : 5;
+  // sombra no chão (sol de cima-esquerda)
+  P(ctx, bx + 2, top - rh + 2, bw, h + rh - 1, 'rgba(10,30,20,.16)'); P(ctx, bx + bw, top - rh + 3, 2, h + rh - 2, 'rgba(10,30,20,.10)');
+  // jardinzinho e calçada
+  P(ctx, bx - 0.5, bottom, bw + 1, 0.5, '#CFC6B8');
+  P(ctx, px, bottom - 2, 1.5, 2, '#3E8424'); P(ctx, px + 0.5, bottom - 2.5, 0.5, 0.5, '#FF8C42'); P(ctx, px + 14.5, bottom - 2, 1.5, 2, '#2F8F3A');
+  if (r() < 0.5) { P(ctx, px + 15, bottom - 3.5, 0.5, 3.5, '#5A3A22'); P(ctx, px + 14.5, bottom - 4.5, 1.5, 1, '#C0392B'); } // caixa de correio
+  // parede
+  P(ctx, bx, top, bw, h, wall);
+  for (let y = top + 1.5; y < bottom - 1.5; y += 1.5) P(ctx, bx, y, bw, 0.5, 'rgba(0,0,0,.045)');
+  P(ctx, bx, top, 0.5, h, 'rgba(255,255,255,.4)'); P(ctx, bx + bw - 1.5, top, 1.5, h, 'rgba(0,0,0,.12)');
+  P(ctx, bx, bottom - 1.5, bw, 1.5, tomH(wall, -0.22)); P(ctx, bx, bottom - 1.5, bw, 0.5, tomH(wall, -0.1));
+  if (rh) P(ctx, bx, top, bw, 1, 'rgba(0,0,0,.18)');
+  // janelas (com venezianas e floreira)
+  const janela = (x, y) => {
+    P(ctx, x - 0.5, y - 0.5, 4, 4, '#F4F4F4');
+    P(ctx, x, y, 3, 3, '#2B3B57'); P(ctx, x, y, 1.5, 1.5, '#5E93B3'); P(ctx, x + 0.5, y + 0.5, 0.5, 0.5, '#CFEFFF'); P(ctx, x + 1.5, y, 0.5, 3, '#F4F4F4'); P(ctx, x, y + 1.5, 3, 0.5, '#F4F4F4');
+    P(ctx, x - 1.5, y - 0.5, 1, 4, venez); P(ctx, x + 3.5, y - 0.5, 1, 4, venez); P(ctx, x - 1.5, y + 0.5, 1, 0.5, 'rgba(0,0,0,.2)'); P(ctx, x + 3.5, y + 0.5, 1, 0.5, 'rgba(0,0,0,.2)');
+    windows.push([x + 0.5, y + 0.5]);
+  };
+  janela(bx + 2, bottom - 7.5); janela(bx + 9, bottom - 7.5);
+  for (const fx of [bx + 1.5, bx + 8.5]) { P(ctx, fx, bottom - 4, 4, 1, '#5A3A22'); P(ctx, fx + 0.5, bottom - 4.5, 0.5, 0.5, '#E63946'); P(ctx, fx + 1.5, bottom - 4.5, 0.5, 0.5, '#FFD166'); P(ctx, fx + 2.5, bottom - 4.5, 0.5, 0.5, '#F7B2AD'); P(ctx, fx + 3, bottom - 4.5, 0.5, 0.5, '#3E8424'); }
+  if (floors === 2) { janela(bx + 2, top + 2); janela(bx + 9, top + 2); P(ctx, bx, top + 6, bw, 0.5, 'rgba(0,0,0,.12)'); }
+  // porta (do tamanho de uma pessoa) com degrau
+  const dx = bx + 5.5;
+  P(ctx, dx - 0.5, bottom - 7.5, 4, 7.5, '#F4F4F4'); P(ctx, dx, bottom - 7, 3, 7, porta); P(ctx, dx + 2.5, bottom - 7, 0.5, 7, tomH(porta, -0.3));
+  P(ctx, dx + 0.5, bottom - 6.5, 2, 2, tomH(porta, 0.15)); P(ctx, dx + 0.5, bottom - 3.5, 2, 2.5, tomH(porta, 0.15)); P(ctx, dx + 2, bottom - 3.5, 0.5, 0.5, '#FFD166');
+  P(ctx, dx - 1, bottom - 0.5, 5, 1, '#B8B0A6');
+  // telhado
+  if (type === 1) { // laje com platibanda, caixa d'água, antena e vasos
+    P(ctx, bx - 1, top - 2, bw + 2, 2.5, '#E6E1DA'); P(ctx, bx - 1, top - 2, bw + 2, 0.5, '#FFFFFF'); P(ctx, bx - 1, top, bw + 2, 0.5, '#B8B0A6');
+    P(ctx, bx + 9, top - 6, 4, 4, '#2E86C1'); P(ctx, bx + 9, top - 6, 4, 1, '#5DADE2'); P(ctx, bx + 12, top - 6, 1, 4, '#1F6FA0');
+    P(ctx, bx + 2, top - 4.5, 0.5, 2.5, '#9AA3AD'); P(ctx, bx + 1, top - 4.5, 2.5, 0.5, '#9AA3AD');
+    P(ctx, bx + 5, top - 3.5, 2, 1.5, '#B5651D'); P(ctx, bx + 5, top - 5, 2, 1.5, '#3E8424');
+  } else {
+    for (let i = 0; i < rh; i++) {
+      const w = bw + 3 - i * 1.5, x0 = bx - 1.5 + i * 0.75, y = top - 1 - i;
+      P(ctx, x0, y, w, 1, i % 2 ? roof : tomH(roof, -0.08));
+      for (let k = (i % 2) * 1; k < w; k += 2) P(ctx, x0 + k, y + 0.5, 0.5, 0.5, 'rgba(0,0,0,.18)');
+      P(ctx, x0, y, 0.5, 1, tomH(roof, 0.25)); P(ctx, x0 + w - 0.5, y, 0.5, 1, tomH(roof, -0.3));
+    }
+    P(ctx, bx - 1.5 + rh * 0.75 - 0.75, top - rh, bw + 3 - (rh - 1) * 1.5 + 0, 0.5, tomH(roof, 0.35)); // cumeeira
+    P(ctx, bx - 1.5, top - 0.5, bw + 3, 0.5, 'rgba(0,0,0,.25)');
+    if (r() < 0.5) { P(ctx, bx + 10, top - rh - 1, 2, 3, '#8A5A35'); P(ctx, bx + 10, top - rh - 1, 2, 0.5, '#5A3A22'); } // chaminé
+    if (type === 2) { // varanda com toldo e colunas
+      P(ctx, bx - 1, bottom - 8.5, bw + 2, 1.5, roof); P(ctx, bx - 1, bottom - 7, bw + 2, 0.5, 'rgba(0,0,0,.2)');
+      for (let k = 0; k < bw + 2; k += 2) P(ctx, bx - 1 + k, bottom - 7, 1, 0.5, '#FFFFFF');
+      P(ctx, bx - 0.5, bottom - 7, 0.5, 7, '#F4F4F4'); P(ctx, bx + bw, bottom - 7, 0.5, 7, '#F4F4F4');
+    }
+  }
+}
+
 export function drawHouse(ctx, px, py, floors, seed, windows) {
+  if (ctx.hd && floors <= 2) return drawHouseHD(ctx, px, py, floors, seed, windows);
   const r = rng(seed);
   const wall = pick(r, WALLS), roof = pick(r, ROOFS), type = Math.floor(r() * 3);
   const bx = px + 2, bw = 12, bottom = py + 15;

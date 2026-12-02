@@ -1,0 +1,37 @@
+# Guarapari Pixel: arquitetura do jogo
+
+Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referência de Stardew Valley, a vida social de um MMO leve e a identidade de Guarapari. Os moradores são seguidores de verdade do @guaraparipixel.
+
+## Camadas
+
+| Camada | Onde | O que faz |
+|---|---|---|
+| Mundo | `site/js/world.js`, `paint.js` | Mapa determinístico de Guarapari (96×240 tiles de 8 px), pintado em 2x com detalhes de meio pixel |
+| Vida | `gente.js`, `live.js` | Moradores com rotina pelo relógio real, mar, carros, nuvens, dia e noite |
+| Personagem | `boneco.js`, `avatar.js` | Boneco 9×15 na mesma grade de pixel do mapa, com fantasias e uniformes, editor e código de visual público |
+| Jogo | `jogo.js`, `veiculos.js`, `casa.js`, `minigames.js` | Controle, física, veículos, pets, interiores, pescaria e frescobol, missões |
+| Progresso | `progresso.js` | XP, nível e título, moedas, prêmio diário, loja e envio pro ranking |
+| Servidor | `api/server.mjs` (VPS, 127.0.0.1:5190, pelo túnel Cloudflare) | Ranking com limites contra trapaça. É aqui que entram contas e benefícios |
+| Cartório | `bot/` (VPS) | Lê comentários do Instagram, cadastra moradores e visuais, e publica a cidade |
+
+## Loop de retenção
+
+1. **Todo dia:** prêmio por sequência de dias (50 → 400 🪙), 3 missões sorteadas iguais pra todos e a rotina dos moradores, que muda com o horário.
+2. **Sessão:** conversar (álbum), pescar (o Marlim é raro), frescobol (recorde), conchas, explorar bairros e casas.
+3. **Longo prazo:** nível e título, ranking, coleção (álbum, balde, conchas) e um visual raro para exibir.
+4. **Social:** o visual público vai por comentário no Instagram, o boneco aparece nos vídeos e a foto vira Stories.
+
+## Monetização (preparada, ainda desligada)
+
+- **Moedas** vêm só de jogar, por enquanto. A loja (`LOJA` em `progresso.js`) já tem preços e itens.
+- **Benefícios pagos (futuro):** visuais exclusivos, pet raro, casa decorada, destaque no mapa e no vídeo, nome dourado no ranking, missões extras.
+- **O que exige servidor:** contas com login (Instagram ou e-mail), compras validadas no servidor (Pix ou Stripe) e itens guardados no servidor. Nunca só no aparelho, porque dá pra editar.
+
+## Próximas fases
+
+1. **Contas:** login (com o @ verificado por comentário, como no visual), progresso salvo no servidor e entre aparelhos.
+2. **Multiplayer leve:** ver outros jogadores andando (WebSocket pelo túnel), chat com frases prontas e emotes.
+3. **Casa própria:** decorar o interior com móveis comprados, visitar a casa dos amigos.
+4. **Mundo maior:** interiores do Radium, da Câmara e do quiosque; píer; ilhas de barco; clima (chuva, ressaca); eventos de verão.
+5. **Economia:** trabalhos por profissão (salva-vidas resgata, pescador vende peixe, garçom entrega moqueca) que pagam moedas.
+6. **Temporadas:** ranking semanal com prêmios, eleição para prefeito dentro do jogo.

@@ -1,0 +1,89 @@
+// Progressão do jogador: XP e nível, moedas, prêmio diário (sequência de dias), loja de visuais e envio pro ranking.
+// Tudo salvo no aparelho; o ranking (quando o servidor estiver no ar) recebe só os números e o apelido.
+import { SITE } from './config.js';
+// ?api=http://127.0.0.1:5190 só para testar localmente (nunca outro endereço)
+const _q = new URLSearchParams(location.search).get('api');
+const API = _q && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(_q) ? _q : SITE.api;
+
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const ontem = () => new Date(Date.now() - 27 * 3600e3).toISOString().slice(0, 10);
+
+// XP para chegar no nível n: 60·n·(n−1)/2 (cada nível pede 60 a mais que o anterior)
+export const xpDoNivel = n => 30 * n * (n - 1);
+export const nivelDe = xp => Math.floor((1 + Math.sqrt(1 + xp / 7.5)) / 2);
+export const TITULOS = ['Turista', 'Visitante', 'Morador', 'Vizinho', 'Figura da orla', 'Conhecido no bairro', 'Rei da praia', 'Lenda local', 'Patrimônio de Guarapari', 'Prefeito honorário'];
+export const titulo = n => TITULOS[Math.min(TITULOS.length - 1, Math.floor((n - 1) / 3))];
+
+// preço em moedas dos visuais especiais (o resto é de graça)
+export const LOJA = {
+  fantasia: { batman: 1200, tartaruga: 1000, astronauta: 1500, mulhermaravilha: 1200, prefeito: 600, policial: 400, bombeiro: 400, chef: 300, medico: 300, salvavidas: 300, pescador: 200, obra: 200, gari: 150 },
+  hair: { '#E63946': 150, '#F7B2AD': 150, '#2E86C1': 150, '#8E6CCF': 150 },
+  hatT: { gorro: 100, flor: 80, tiara: 80 },
+  acc: { prancha: 300, colar: 120, mochila: 150 },
+  oculos: { escuros: 100 },
+  estampa: { florida: 120 },
+};
+export const PREMIO_DIA = [50, 75, 100, 150, 200, 250, 400]; // 7º dia em diante: 400
+
+export class Progresso {
+  constructor(ui) {
+    this.ui = ui;
+    this.xp = ls.get('gp_xp', 0); this.moedas = ls.get('gp_moedas', 0);
+    this.comprados = new Set(ls.get('gp_comprados', []));
+    this.streak = ls.get('gp_streak', { d: null, n: 0 });
+    this.id = ls.get('gp_id', null); if (!this.id) { this.id = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); ls.set('gp_id', this.id); }
+    this.apelido = ls.get('gp_apelido', null);
+    this.ultimoEnvio = 0;
+  }
+  get nivel() { return nivelDe(this.xp); }
+  faixa() { const n = this.nivel, a = xpDoNivel(n), b = xpDoNivel(n + 1); return { n, de: this.xp - a, ate: b - a, titulo: titulo(n) }; }
+  salvar() { ls.set('gp_xp', this.xp); ls.set('gp_moedas', this.moedas); ls.set('gp_comprados', [...this.comprados]); }
+
+  ganhar(xp, moedas = 0, motivo = '') {
+    const antes = this.nivel;
+    this.xp += Math.round(xp); this.moedas += Math.round(moedas); this.salvar();
+    if (motivo && (xp || moedas)) this.ui.ganho(`${motivo} · +${Math.round(xp)} XP${moedas ? ` · +${Math.round(moedas)} 🪙` : ''}`);
+    const depois = this.nivel;
+    if (depois > antes) { const bonus = 40 + depois * 10; this.moedas += bonus; this.salvar(); this.ui.subiu(depois, titulo(depois), bonus); }
+    this.ui.hud(); this.enviar();
+  }
+
+  // prêmio por voltar todo dia (sequência)
+  premioDiario() {
+    const d = hoje();
+    if (this.streak.d === d) return null;
+    const n = this.streak.d === ontem() ? this.streak.n + 1 : 1;
+    this.streak = { d, n }; ls.set('gp_streak', this.streak);
+    const v = PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, n - 1)];
+    this.moedas += v; this.xp += 20; this.salvar(); this.enviar();
+    return { dia: n, moedas: v };
+  }
+
+  // loja
+  preco(k, v, gratis) { const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : p; }
+  comprar(k, v) {
+    const p = LOJA[k]?.[v]; if (!p || this.comprados.has(k + ':' + v)) return true;
+    if (this.moedas < p) return false;
+    this.moedas -= p; this.comprados.add(k + ':' + v); this.salvar(); this.ui.hud(); this.enviar(); return true;
+  }
+
+  // ---------- ranking ----------
+  stats(extra) { return { id: this.id, nome: this.apelido || extra.nome || 'Visitante', u: extra.u || null, xp: this.xp, nivel: this.nivel, ...extra.n }; }
+  async enviar(forcar = false) {
+    if (!API || !this.extra) return;
+    const agora = Date.now(); if (!forcar && agora - this.ultimoEnvio < 20000) { clearTimeout(this.tEnv); this.tEnv = setTimeout(() => this.enviar(true), 20500 - (agora - this.ultimoEnvio)); return; }
+    this.ultimoEnvio = agora;
+    try { await fetch(API + '/api/placar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(this.stats(this.extra())) }); } catch {}
+  }
+  async ranking(cat = 'xp') {
+    if (!API) return null;
+    try {
+      const r = await fetch(`${API}/api/ranking?cat=${encodeURIComponent(cat)}&id=${encodeURIComponent(this.id)}`, { cache: 'no-store' });
+      if (!r.ok) return null; return await r.json();
+    } catch { return null; }
+  }
+}
