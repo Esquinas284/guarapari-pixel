@@ -36,7 +36,7 @@ fs.mkdirSync(path.dirname(logFile), { recursive: true });
 const log = (...a) => { const s = `[${new Date().toISOString()}] ${a.join(' ')}`; console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 
 if (E.PUBLICAR_GIT === '1') publicar = criarPublicador({ repoDir: path.resolve(botDir, '..'), arquivo: CFG.siteData, intervaloS: Number(E.PUBLICAR_INTERVALO_S || 90), log });
-const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN);
+const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN, { igUserId: E.IG_USER_ID, version: E.IG_API_VERSION });
 if (!E.MOCK_FILE && !ig.token) {
   // sem token ainda: espera quieto e tenta de novo depois (o serviço reinicia sozinho)
   log('aguardando token: cole o token da Meta em bot/.token (verifico de novo em 5 min)');

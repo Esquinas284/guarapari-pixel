@@ -1,12 +1,19 @@
-// Cliente da API oficial do Instagram (Instagram API com Login do Instagram).
+// Cliente da API oficial do Instagram. Aceita os dois tipos de token da Meta:
+//  - "IG..."  (API com Login do Instagram)      -> graph.instagram.com, /me, renova a cada 60 dias
+//  - "EAA..." (usuário do sistema, login unificado/empresas) -> graph.facebook.com, /{IG_USER_ID}, nunca expira
 // Só endpoints oficiais: nada de scraping, nada de login automatizado.
-const BASE = 'https://graph.instagram.com/v27.0';
-
 export class IG {
-  constructor(token) { this.token = token; }
+  constructor(token, opts = {}) {
+    this.token = token;
+    this.fb = /^EAA/.test(token || '');
+    const ver = opts.version ? '/' + opts.version.replace(/^\/?/, '') : '';
+    this.base = (this.fb ? 'https://graph.facebook.com' : 'https://graph.instagram.com') + ver;
+    this.user = this.fb ? opts.igUserId : 'me';
+    if (this.fb && !this.user) throw new Error('token de usuário do sistema precisa de IG_USER_ID no .env');
+  }
 
   async call(method, path, params = {}) {
-    const url = new URL(BASE + path);
+    const url = new URL(this.base + path);
     const body = new URLSearchParams({ ...params, access_token: this.token });
     let res;
     if (method === 'GET') { for (const [k, v] of body) url.searchParams.set(k, v); res = await fetch(url); }
@@ -19,8 +26,8 @@ export class IG {
     return json;
   }
 
-  me() { return this.call('GET', '/me', { fields: 'user_id,username,followers_count,media_count' }); }
-  recentMedia(limit = 8) { return this.call('GET', '/me/media', { fields: 'id,caption,timestamp,media_product_type,permalink', limit }); }
+  me() { return this.call('GET', `/${this.user}`, { fields: 'id,username,followers_count,media_count' }); }
+  recentMedia(limit = 8) { return this.call('GET', `/${this.user}/media`, { fields: 'id,caption,timestamp,media_product_type,permalink', limit }); }
   async comments(mediaId) {
     const out = []; let after = null;
     for (let page = 0; page < 20; page++) {
@@ -34,6 +41,7 @@ export class IG {
   hide(commentId) { return this.call('POST', `/${commentId}`, { hide: 'true' }); }
   /** renova o token de longa duração (válido por 60 dias); chamar a cada ~30 dias */
   async refresh() {
+    if (this.fb) return {}; // token de usuário do sistema não expira
     const url = new URL('https://graph.instagram.com/refresh_access_token');
     url.searchParams.set('grant_type', 'ig_refresh_token'); url.searchParams.set('access_token', this.token);
     const r = await (await fetch(url)).json();
