@@ -136,7 +136,11 @@ async function coletar() {
       if ((c.username || c.from?.username) === myUser) { db.markProcessed(c.id, 'proprio'); continue; }
       const d = decide(c);
       db.markProcessed(c.id, d?.acao || 'nada'); novos++;
-      if (d?.acao === 'responder' && !primeira) db.d.fila.push({ id: c.id, u: c.username, texto: d.texto, em: Date.now() });
+      if (d?.acao === 'responder' && !primeira) { // comentário novo fura a fila das respostas antigas pendentes
+        const item = { id: c.id, u: c.username, texto: d.texto, em: Date.now() }, k = db.d.fila.findIndex(f => f.pendente);
+        if (k < 0) db.d.fila.push(item); else db.d.fila.splice(k, 0, item);
+        db.d.fila = db.d.fila.filter(f => !(f.pendente && f.u === c.username)); // já vai receber resposta agora
+      }
       if (d?.acao === 'ocultar') db.d.fila.push({ id: c.id, u: c.username, ocultar: true, em: Date.now() });
       log(`comentário @${c.username}: "${String(c.text).slice(0, 80)}" -> ${d?.acao}${d?.texto ? ' | ' + d.texto : ''}`);
     }
