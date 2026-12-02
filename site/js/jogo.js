@@ -1,3 +1,4 @@
+import { scheduleSave } from './online.js';
 // Modo JOGAR: o seu bonequinho em Guarapari Pixel.
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
 // conversa com os moradores, pesca, joga frescobol, acha conchas e cumpre missões do dia.
@@ -87,7 +88,7 @@ const DICAS = [
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); scheduleSave(); } catch {} },
 };
 const hojeKey = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -157,6 +158,9 @@ export class Jogo {
 
   // ---------- começar ----------
   start(eu) {
+    // A public Instagram handle is not authentication. Legacy looks remain available
+    // as saved outfits, while online accounts always enter with their own visitor identity.
+    if (eu.u) { const legacy = this.city.moradores.find(m => m.u === eu.u); eu = { nome: legacy?.n || 'Visitante', v: eu.v || 0 }; }
     this.eu = eu; ls.set('gp_eu', eu);
     let x, y, nome, look;
     const m = eu.u && this.city.moradores.find(mm => mm.u === eu.u);
@@ -173,6 +177,8 @@ export class Jogo {
     else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
     look = normalizarLook(look);
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
+    const pos = ls.get('gp_pos', null);
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }

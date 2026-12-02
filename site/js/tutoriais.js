@@ -1,3 +1,4 @@
+import { scheduleSave } from './online.js';
 // Tutoriais curtinhos: aparecem só na PRIMEIRA vez que a pessoa faz cada coisa (fica salvo no aparelho).
 const TUT = {
   pescar: ['🎣', 'Como pescar', ['Espere a boia mexer. <b>Não puxe antes!</b>', 'Quando aparecer <b>PUXA AGORA!</b>, toque rápido.', 'Na briga, toque quando a agulha amarela estiver no <b style="color:#27AE60">verde</b>. São 3 acertos; 3 erros arrebentam a linha.', 'Píer e ilhas dão peixe maior. O Marlim azul é lendário!']],
@@ -24,7 +25,7 @@ const TUT = {
   presente: ['🎁', 'Presentes', ['Um presente por pessoa por dia.', 'Cada profissão tem um gosto: acertar vale muito mais amizade.']],
   visual: ['🎨', 'Seu visual', ['Mexa à vontade: fica salvo neste aparelho.', 'Itens com 🔒 custam moedas.', 'Morador? Comente o código <b>VISUAL</b> no Instagram e todo mundo vê seu boneco assim.']],
 };
-const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); scheduleSave(); } catch {} } };
 const vistos = new Set(ls.get('gp_tut', []));
 
 export function tutorial(chave) {

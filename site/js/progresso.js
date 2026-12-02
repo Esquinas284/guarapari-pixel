@@ -1,13 +1,15 @@
+import { scheduleSave } from './online.js';
 // Progressão do jogador: XP e nível, moedas, prêmio diário (sequência de dias), loja de visuais e envio pro ranking.
 // Tudo salvo no aparelho; o ranking (quando o servidor estiver no ar) recebe só os números e o apelido.
 import { SITE } from './config.js';
+import { request } from './online.js';
 // ?api=http://127.0.0.1:5190 só para testar localmente (nunca outro endereço)
 const _q = new URLSearchParams(location.search).get('api');
 const API = _q && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(_q) ? _q : SITE.api;
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); scheduleSave(); } catch {} },
 };
 const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const ontem = () => new Date(Date.now() - 27 * 3600e3).toISOString().slice(0, 10);
@@ -80,13 +82,14 @@ export class Progresso {
     if (!API || !this.extra) return;
     const agora = Date.now(); if (!forcar && agora - this.ultimoEnvio < 20000) { clearTimeout(this.tEnv); this.tEnv = setTimeout(() => this.enviar(true), 20500 - (agora - this.ultimoEnvio)); return; }
     this.ultimoEnvio = agora;
-    try { await fetch(API + '/api/placar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(this.stats(this.extra())) }); } catch {}
+    const extra = this.extra();
+    if (!extra) return;
+    try { await request('/api/placar', { method: 'POST', body: JSON.stringify(this.stats(extra)) }); } catch {}
   }
   async ranking(cat = 'xp') {
     if (!API) return null;
     try {
-      const r = await fetch(`${API}/api/ranking?cat=${encodeURIComponent(cat)}&id=${encodeURIComponent(this.id)}`, { cache: 'no-store' });
-      if (!r.ok) return null; return await r.json();
+      return await request(`/api/ranking?cat=${encodeURIComponent(cat)}`, { cache: 'no-store' });
     } catch { return null; }
   }
 }

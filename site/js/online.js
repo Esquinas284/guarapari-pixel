@@ -1,0 +1,43 @@
+import { desenharBoneco } from './boneco.js';
+const localApi = new URLSearchParams(location.search).get('api');
+export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
+const KEY='gp_online', REC='gp_online_recovery';
+let token=localStorage.getItem(KEY),version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
+const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Conta, recuperação e transferência de progresso';
+Object.assign(badge.style,{position:'fixed',left:'8px',top:'74px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
+let message='Conectando';
+function status(text){if(text)message=text;badge.textContent=`● ${online} online · ${message}`;}
+export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
+function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
+function apply(b){version=b.version;saved=b.saved;if(Object.keys(b.state||{}).length){localStorage.setItem('guarapari_backup_before_cloud',JSON.stringify(snapshot()));for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}localStorage.setItem('gp_id',JSON.stringify(b.id));last=b.saved?JSON.stringify(snapshot()):'';}
+export async function initialize(){
+  try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
+    if(!token){b=await request('/api/session',{method:'POST',body:'{}'});token=b.token;localStorage.setItem(KEY,token);localStorage.setItem(REC,b.recovery);}
+    apply(b);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();
+  }catch{status('Offline · progresso neste aparelho');}
+}
+export async function save(force=false){
+  if(!ready||busy||conflict)return false;
+  if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify({x:game.p.x,y:game.p.y}));
+  const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;status('Salvando…');
+  try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});version=b.version;saved=b.saved;last=raw;status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
+  catch(e){if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
+}
+let saveTimer;
+export function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),1500);}
+function connect(){if(!ready||stopped)return;ws=new WebSocket(BACKEND.replace(/^http/,'ws')+'/api/live');ws.onopen=()=>{retry=1000;ws.send(JSON.stringify({type:'auth',token}));};ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='world'){online=m.online;for(const id of m.removed||[])peers.delete(id);for(const p of m.players){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}}catch{}};ws.onclose=e=>{peers.clear();online=0;if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');return;}status('Reconectando…');setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);};ws.onerror=()=>ws.close();}
+export function attach(g){game=g;}
+export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
+setInterval(()=>{if(!game||ws?.readyState!==1)return;if(!game.on){if(!stopped)ws.send(JSON.stringify({type:'leave'}));return;}const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
+export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;desenharBoneco(P,Math.round(p.dx),Math.round(p.dy),p.look,t,{walk:p.moving});P(p.dx-3,p.dy+2,7,1,'#64e9d3');/* text in world coordinates shares the game's camera transform */ctx.save();ctx.font='3px monospace';ctx.textAlign='center';ctx.fillStyle='#64e9d3';ctx.strokeStyle='#142e36';ctx.lineWidth=1;const label='● '+p.nome+' · '+p.nivel;ctx.strokeText(label,p.dx,p.dy-15);ctx.fillText(label,p.dx,p.dy-15);ctx.restore();}}
+badge.onclick=()=>{
+  const dialog=document.createElement('dialog');Object.assign(dialog.style,{maxWidth:'min(420px,90vw)',background:'#142e36',color:'#fff',border:'2px solid #64e9d3',borderRadius:'10px',padding:'20px'});
+  dialog.innerHTML='<h3>Sua conta na cidade</h3><p>Guarde seu código de recuperação em local privado. Ele permite acessar seu progresso em outro aparelho.</p><button id="showRecovery">Mostrar meu código</button><pre id="privateCode" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p>Recuperar conta ou receber progresso de outro endereço:</p><input id="accountCode" type="password" autocomplete="off" placeholder="Cole o código" style="width:100%;box-sizing:border-box"><p><button id="recoverAccount">Recuperar conta</button> <button id="receiveTransfer">Receber transferência</button></p><p>Para levar o progresso deste endereço ao oficial, gere um código temporário e cole na opção Receber transferência do site oficial. O código expira em 5 minutos e só funciona uma vez.</p><button id="createTransfer">Gerar transferência</button><p id="accountMessage" role="status"></p><button id="closeAccount">Fechar</button>';
+  document.body.append(dialog);dialog.showModal();const q=s=>dialog.querySelector(s),info=s=>q('#accountMessage').textContent=s;
+  q('#showRecovery').onclick=()=>q('#privateCode').textContent=localStorage.getItem(REC)||'Use uma transferência para vincular outro aparelho. Guarde o código original da conta.';
+  q('#closeAccount').onclick=()=>{dialog.close();dialog.remove();};
+  async function receive(transfer){try{const code=q('#accountCode').value.trim();if(!code)return;const b=await request(transfer?'/api/transfer/redeem':'/api/session',{method:'POST',body:JSON.stringify(transfer?{code}:{recovery:code})});ready=false;stopped=true;ws?.close();localStorage.setItem('guarapari_backup_before_recovery',JSON.stringify(snapshot()));token=b.token;localStorage.setItem(KEY,token);if(!transfer)localStorage.setItem(REC,code);else localStorage.removeItem(REC);apply(b);location.reload();}catch(e){info(e.message);}}
+  q('#recoverAccount').onclick=()=>receive(false);q('#receiveTransfer').onclick=()=>receive(true);
+  q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra guaraparipixel.vercel.app e use Receber transferência.');}catch(e){info(e.message);}};
+};
+setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(!ready)location.reload();});window.addEventListener('pagehide',()=>save());

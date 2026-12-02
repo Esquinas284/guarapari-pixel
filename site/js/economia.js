@@ -1,3 +1,4 @@
+import { scheduleSave } from './online.js';
 // A vida em Guarapari Pixel: mochila, itens, horta (cresce no tempo real), mercado, pedidos dos moradores,
 // amizade (corações), escavação de artefatos pro museu, cocos e cozinha. Tudo salvo no aparelho.
 import { TS, PROF, LANDMARKS } from './config.js';
@@ -6,7 +7,7 @@ import { hash2, hashStr, rng, pick, pixelText } from './util.js';
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); scheduleSave(); } catch {} },
 };
 export const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));

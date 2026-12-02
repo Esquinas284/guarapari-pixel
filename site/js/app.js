@@ -13,6 +13,7 @@ import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
 import { tutorial } from './tutoriais.js';
 import { loadCity } from './data.js';
+import * as multiplayer from './online.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
 
@@ -652,7 +653,8 @@ function montar() {
     if (jogando()) gente.oculto = jogo.morador?.u || null;
     if (!jogo) { jogo = new Jogo({ world, gente, live, city }, jogoUI); jogo.prog = prog; }
     else { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
-    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); };
+    multiplayer.attach(jogo);
+    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); multiplayer.draw(c, t, P, v); };
   }
 }
 
@@ -768,26 +770,18 @@ function sairJogo() {
   zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
 }
 function openQuem() {
-  const salvo = (() => { try { return JSON.parse(localStorage.getItem('gp_eu')); } catch { return null; } })();
-  openSheet(`<h2>🎮 Quem vai passear?</h2>
-    ${salvo ? `<button class="btn primary wide" id="qVoltar">▶ Continuar como ${esc(salvo.u ? '@' + salvo.u : salvo.nome)}</button>` : ''}
-    <h3>Já mora aqui? Jogue com o seu bonequinho</h3>
-    <input id="qBusca" type="search" placeholder="Seu @ do Instagram" autocomplete="off" enterkeyhint="search">
-    <div id="qRes"></div>
-    <h3>Ou entre como visitante</h3>
-    <input id="qNome" type="text" maxlength="16" placeholder="Seu nome" autocomplete="off">
-    <button class="btn wide" id="qVis">🧳 Entrar como visitante</button>
-    <p class="hint small">Andar: setas/WASD, joystick ou toque no mapa · Conversar: E ou o botão 💬 · Correr: Shift</p>`, 'jogar');
+  let salvo; try { salvo = JSON.parse(localStorage.getItem('gp_eu')); } catch {}
+  openSheet(`<h2>Entrar na cidade</h2>
+    ${salvo ? '<button class="btn primary wide" id="qVoltar">Continuar meu personagem</button>' : ''}
+    <p>Sua conta salva o progresso no servidor. Use o indicador online para guardar seu c\u00f3digo de recupera\u00e7\u00e3o e jogar em outro aparelho.</p>
+    <input id="qNome" type="text" maxlength="16" placeholder="Nome do personagem" autocomplete="nickname">
+    <button class="btn wide" id="qVis">Entrar como visitante</button>
+    <p class="hint small">O @ p\u00fablico do Instagram n\u00e3o comprova a identidade. Os moradores e suas casas continuam na cidade; a vincula\u00e7\u00e3o verificada ser\u00e1 disponibilizada separadamente.</p>
+    <button class="btn wide" id="qConta">Minha conta e recupera\u00e7\u00e3o</button>
+    <p class="hint small">Andar: setas/WASD, joystick ou toque no mapa.</p>`, 'jogar');
   $('#qVoltar')?.addEventListener('click', () => iniciarJogo(salvo));
-  $('#qVis').onclick = () => iniciarJogo({ nome: ($('#qNome').value.trim() || 'Visitante').slice(0, 16), v: Math.floor(Math.random() * 1e6) });
-  const run = () => {
-    const t = semAcento($('#qBusca').value.trim().toLowerCase().replace(/^@/, ''));
-    if (t.length < 2) { $('#qRes').innerHTML = ''; return; }
-    const list = city.moradores.filter(m => m.s === 'ativo' && semAcento(`${m.u} ${m.n}`.toLowerCase()).includes(t)).slice(0, 6);
-    $('#qRes').innerHTML = list.length ? list.map(m => linhaMorador(m)).join('') : '<p class="empty">Não achei. Comenta no Instagram que você ganha casa!</p>';
-    $('#qRes').querySelectorAll('.row[data-u]').forEach(el => el.onclick = () => iniciarJogo({ u: el.dataset.u }));
-  };
-  $('#qBusca').oninput = run;
+  $('#qVis').onclick = () => iniciarJogo({ nome: ($('#qNome').value.trim() || 'Visitante').slice(0,16), v: Math.floor(Math.random()*1e6) });
+  $('#qConta').onclick = () => document.querySelector('#onlineStatus').click();
 }
 function openMissoes(boasVindas = false) {
   if (!jogo) return;

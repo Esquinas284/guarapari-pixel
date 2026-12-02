@@ -1,9 +1,10 @@
+import { scheduleSave } from './online.js';
 // Bicos: mini missões que os moradores pedem na conversa (até 3 ao mesmo tempo, salvas no aparelho).
 // Tipos: entregar recado a outro morador, trazer um item, tirar foto num lugar, visitar um lugar, achar o cachorro.
 import { TS, LANDMARKS, AREAS_INFO, BAIRRO } from './config.js';
 import { ITENS } from './economia.js';
 
-const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); scheduleSave(); } catch {} } };
 const LUG = Object.fromEntries([...LANDMARKS, ...AREAS_INFO].map(l => [l.id, l]));
 const FOTOS = ['marlim', 'radium', 'igreja', 'mirante-morro', 'pier', 'areia-preta', 'castanheiras', 'panela', 'fundadores'];
 const ITENS_PEDIDO = ['coco', 'peroa', 'milho', 'pescada', 'mandioca', 'garrafa'];

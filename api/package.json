@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"start":"node multiplayer.mjs","test":"node --test multiplayer.test.mjs"},"dependencies":{"ws":"8.23.1"}}

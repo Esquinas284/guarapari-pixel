@@ -1,0 +1,103 @@
+import http from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { WebSocketServer, WebSocket } from 'ws';
+const dir = process.env.DATA_DIR || './data';
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const db = new DatabaseSync(dir + '/city.sqlite');
+db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;
+CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, recovery TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT '{}', saved INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER DEFAULT 0, peixes INTEGER DEFAULT 0, fresco INTEGER DEFAULT 0, album INTEGER DEFAULT 0, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
+PRAGMA user_version=1;`);
+const origins = new Set(['https://guaraparipixel.vercel.app','https://guaraparipixel-ten.vercel.app','https://esquinas284.github.io', ...(process.env.ORIGINS || '').split(',').filter(Boolean)]);
+const hash = s => createHash('sha256').update(s).digest('hex');
+const secret = () => randomBytes(32).toString('base64url');
+const one = (sql,...v) => db.prepare(sql).get(...v);
+const run = (sql,...v) => db.prepare(sql).run(...v);
+const now = () => Date.now();
+const peers = new Map(), buckets = new Map();
+function limit(key, n, ms) { const t=now(); let b=buckets.get(key); if (!b || t>b.until) {b={n:0,until:t+ms};buckets.set(key,b);} return ++b.n<=n; }
+function session(token) { if(typeof token!=='string'||token.length>100)return null; return one('SELECT a.* FROM accounts a JOIN sessions s ON s.account=a.id WHERE s.hash=? AND s.expires>?',hash(token),now()); }
+function issue(id) { const token=secret();run('INSERT INTO sessions VALUES(?,?,?)',hash(token),id,now()+180*86400000); return token; }
+function publicAccount(a) {return {id:a.id,version:a.version,state:JSON.parse(a.state),saved:a.saved};}
+function reply(req,res,status,data) { const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};if(origins.has(req.headers.origin)){h['Access-Control-Allow-Origin']=req.headers.origin;h.Vary='Origin';h['Access-Control-Allow-Headers']='content-type,authorization';h['Access-Control-Allow-Methods']='GET,POST,PUT,OPTIONS';}res.writeHead(status,h);res.end(status===204?'':JSON.stringify(data)); }
+async function body(req) { let s='';for await(const c of req){s+=c;if(Buffer.byteLength(s)>262144)throw Object.assign(new Error('Dados muito grandes'),{status:413});}try{return JSON.parse(s||'{}');}catch{throw Object.assign(new Error('JSON inválido'),{status:400});} }
+function cleanState(s) { if(!s||typeof s!=='object'||Array.isArray(s))throw new Error('Estado inválido');const out=Object.create(null);for(const [k,v] of Object.entries(s)){if(!/^gp_[a-z0-9_]{1,48}$/.test(k)||/token|recovery|online|transfer/.test(k))throw new Error('Chave inválida');if(typeof v!=='string'||v.length>100000)throw new Error('Valor inválido');out[k]=v;}if(Object.keys(out).length>150)throw new Error('Estado inválido');return out; }
+const caps={xp:900,peixes:6,fresco:60,album:20}, abs={xp:5000000,peixes:100000,fresco:500,album:5000};
+function score(a,b) {
+  const old=one('SELECT * FROM scores WHERE account=?',a.id);
+  const elapsed=Math.min(60,Math.max(0,(now()-(old?.updated||a.created))/60000));
+  const row={};for(const k of Object.keys(caps)){const v=b[k]??0;if(!Number.isSafeInteger(v)||v<0||v>abs[k])throw new Error('Pontuação inválida');if(v>(old?.[k]||0)+Math.floor(caps[k]*elapsed)+(old?0:caps[k]))throw new Error('Pontuação excede limite de evolução');row[k]=Math.max(old?.[k]||0,v);}
+  const name=String(b.nome||'Visitante').normalize('NFC').replace(/[^\p{L}\p{N} ._'\-]/gu,'').trim().slice(0,24)||'Visitante';
+  run('INSERT INTO scores VALUES(?,?,?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET name=excluded.name,xp=excluded.xp,peixes=excluded.peixes,fresco=excluded.fresco,album=excluded.album,updated=excluded.updated',a.id,name,row.xp,row.peixes,row.fresco,row.album,now());
+}
+const server=http.createServer(async(req,res)=>{
+  try{
+    const u=new URL(req.url,'http://local'),p=u.pathname,o=req.headers.origin;
+    if(o&&!origins.has(o))return reply(req,res,403,{erro:'Origem não autorizada'});
+    if(req.method==='OPTIONS')return reply(req,res,204,{});
+    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-1',online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
+    const ip=req.socket.remoteAddress;
+    if(p==='/api/session'&&req.method==='POST'){
+      if(!limit('new:'+ip,200,60000))return reply(req,res,429,{erro:'Aguarde'});
+      const b=await body(req);let a;let recovery;
+      if(b.recovery){if(typeof b.recovery!=='string'||b.recovery.length>100)return reply(req,res,400,{erro:'Código inválido'});a=one('SELECT * FROM accounts WHERE recovery=?',hash(b.recovery.trim()));if(!a)return reply(req,res,401,{erro:'Código inválido'});}
+      else {const id='p'+randomBytes(12).toString('hex');recovery=secret();run('INSERT INTO accounts(id,recovery,created) VALUES(?,?,?)',id,hash(recovery),now());a=one('SELECT * FROM accounts WHERE id=?',id);}
+      return reply(req,res,200,{...publicAccount(a),token:issue(a.id),...(recovery?{recovery}:{})});
+    }
+    const a=session((req.headers.authorization||'').replace(/^Bearer /,''));
+    if(p==='/api/ranking'&&req.method==='GET'){
+      const cat=Object.hasOwn(caps,u.searchParams.get('cat'))?u.searchParams.get('cat'):'xp';
+      const rows=db.prepare(`SELECT * FROM scores WHERE ${cat}>0 ORDER BY ${cat} DESC,updated ASC LIMIT 50`).all();
+      const pub=j=>({nome:j.name,nivel:Math.floor((1+Math.sqrt(1+j.xp/7.5))/2),xp:j.xp,peixes:j.peixes,fresco:j.fresco,album:j.album,eu:j.account===a?.id});
+      const me=a&&one('SELECT * FROM scores WHERE account=?',a.id);const pos=me&&me[cat]>0?one(`SELECT COUNT(*)+1 n FROM scores WHERE ${cat}>? OR (${cat}=? AND updated<?)`,me[cat],me[cat],me.updated).n:0;
+      return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
+    }
+    if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
+    if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/state'&&req.method==='GET')return reply(req,res,200,publicAccount(a));
+    if(p==='/api/state'&&req.method==='PUT'){
+      const b=await body(req);if(b.version!==a.version)return reply(req,res,409,{erro:'Outra sessão salvou seu progresso. Recarregue para continuar.',...publicAccount(a)});
+      const state=cleanState(b.state),saved=now();
+      const r=run('UPDATE accounts SET state=?,version=version+1,saved=? WHERE id=? AND version=?',JSON.stringify(state),saved,a.id,a.version);
+      if(!r.changes)return reply(req,res,409,{erro:'Conflito de versão'});
+      return reply(req,res,200,{ok:true,version:a.version+1,saved});
+    }
+    if(p==='/api/placar'&&req.method==='POST'){
+      if(!limit('score:'+a.id,1,4000))return reply(req,res,429,{erro:'Aguarde'});
+      score(a,await body(req));return reply(req,res,200,{ok:true});
+    }
+    if(p==='/api/transfer'&&req.method==='POST'){const code=secret();run('INSERT INTO transfers VALUES(?,?,?)',hash(code),a.id,now()+300000);return reply(req,res,200,{code,expires:300});}
+    if(p==='/api/transfer/redeem'&&req.method==='POST'){
+      const b=await body(req);if(typeof b.code!=='string'||b.code.length>100)return reply(req,res,400,{erro:'Código inválido'});
+      const t=db.prepare('DELETE FROM transfers WHERE hash=? AND expires>? RETURNING account').get(hash(b.code),now());if(!t)return reply(req,res,400,{erro:'Código inválido ou expirado'});return reply(req,res,200,{...publicAccount(one('SELECT * FROM accounts WHERE id=?',t.account)),token:issue(t.account)});
+    }
+    reply(req,res,404,{erro:'Rota não encontrada'});
+  }catch(e){reply(req,res,e.status||400,{erro:e.status?e.message:'Requisição inválida: '+e.message});}
+});
+const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
+server.on('upgrade',(req,socket,head)=>{if(new URL(req.url,'http://x').pathname!=='/api/live'||!origins.has(req.headers.origin)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));});
+const send=(ws,m)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(m));};
+wss.on('connection',ws=>{
+  let id=null,last=0,count=0,window=now();ws.alive=true;ws.on('pong',()=>ws.alive=true);
+  const authTimeout=setTimeout(()=>{if(!id)ws.close(1008,'auth');},5000);
+  ws.on('message',raw=>{try{
+    if(now()-window>1000){count=0;window=now();}if(++count>20)return ws.close(1008,'rate');
+    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});return send(ws,{type:'ready',id});}
+    if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws)peer.state=null;return;}
+    if(b.type!=='move'||now()-last<80)return;last=now();
+    if(!Number.isFinite(b.x)||!Number.isFinite(b.y)||b.x<0||b.x>768||b.y<0||b.y>1920)return;
+    const peer=peers.get(id);if(peer?.ws!==ws)return;
+    const old=peer.state;const t=now();if(old&&old.room===b.room&&Math.hypot(old.x-b.x,old.y-b.y)>Math.max(100,(t-old.at)/1000*160))return;
+    const look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v))look[k]=v;
+    peer.state={id,x:b.x,y:b.y,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,look,nome:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
+  }catch{ws.close(1008,'message');}});
+  ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
+});
+setInterval(()=>{const states=[...peers.values()].map(p=>p.state).filter(Boolean);for(const p of peers.values()){if(!p.state)continue;const next=new Map(),changed=[];for(const q of states){if(q.id===p.state.id||q.room!==p.state.room||Math.abs(q.x-p.state.x)>=600||Math.abs(q.y-p.state.y)>=600)continue;const {at,...pub}=q,encoded=JSON.stringify(pub);next.set(q.id,encoded);if(p.seen.get(q.id)!==encoded)changed.push(pub);}const removed=[...p.seen.keys()].filter(id=>!next.has(id));p.seen=next;send(p.ws,{type:'world',online:states.length,players:changed,removed});}},150).unref();
+setInterval(()=>{for(const ws of wss.clients){if(!ws.alive){ws.terminate();continue;}ws.alive=false;ws.ping();}for(const [k,b]of buckets)if(b.until<now())buckets.delete(k);run('DELETE FROM sessions WHERE expires<?',now());run('DELETE FROM transfers WHERE expires<?',now());},30000).unref();
+const port=Number(process.env.PORT||5191);server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Guarapari Pixel multiplayer listening',port));
+function stop(){for(const ws of wss.clients)ws.close(1001,'reiniciando');server.close(()=>{db.close();process.exit(0);});setTimeout(()=>process.exit(0),4000).unref();}process.on('SIGTERM',stop);process.on('SIGINT',stop);
