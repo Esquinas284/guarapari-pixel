@@ -50,4 +50,17 @@ API antiga em 5190 fica preservada para rollback e não é a fonte pública de r
 
 ### Publicação
 
-Em andamento; atualizar esta seção com os commits e a validação dos endereços após integrar a main mais recente.
+Publicado na main, preservando commits concorrentes do bot:
+- 18f9147: contas persistentes, ranking e multiplayer; bb49b12: integração com os moradores novos.
+- 395421c / ef38cf8: API por rewrite estático do Vercel, removendo dependência das funções Redis.
+- a4d42ba / 00c32b3: preservação de gravações offline pendentes e correção de ignoreCommand. O diff de histórico ausente agora resulta em exit 1 (construir), sem erro 128 que abortava a publicação. Os testes cobrem histórico ausente, inicial, sem mudanças, somente moradores e código alterado.
+- Deployment Vercel confirmado pelo GitHub: H5wE1friLUa3os5ub5t795QuUy9Y, status success. Domínio oficial serve release multiplayer-1.1 e /api/saude responde 200 com multiplayer-1.
+- https://guaraparipixel-ten.vercel.app/ responde 307 para o oficial.
+- Validação móvel pública em https://guaraparipixel.vercel.app/ e https://esquinas284.github.io/guarapari-pixel/: cidade com 273 moradores cadastrados (população total 535), saúde e ranking funcionais, zero pageerrors. Contas privadas de QA não entraram em atividades nem enviaram pontuações.
+- Há pontuação real de jogador no ranking público; nenhum placar de teste foi inserido.
+- tools/verify-online-vps.mjs confirmou HTTPS/CORS, sessão WSS, progresso privado, recuperação, reinício APENAS da API quando vazia e restauração de backup com integrity_check=ok. Conta privada de teste removida ao terminar.
+- Teste móvel isolado também cobriu ficar offline, sair da página, retornar online, recuperar gravações pendentes e salvá-las antes de recuperar em outro dispositivo.
+
+O conector Vercel da sessão não possui acesso à equipe esquinasbarstms-projects (403), e a CLI não possui credenciais. Não foi contornada autenticação: a publicação foi feita pelo fluxo Git existente. Para administração direta futura, autenticar normalmente na equipe proprietária.
+
+Não reiniciar a API enquanto houver jogadores por motivo de teste. Após a validação foram observados jogadores reais; quaisquer novas alterações de backend exigem janela/aviso e backup prévio.

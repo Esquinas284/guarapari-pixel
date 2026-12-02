@@ -1,0 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
+const ids=process.argv.slice(2);if(!ids.length||ids.some(id=>!/^p[a-f0-9]{24}$/.test(id)))throw Error('Explicit probe IDs required');
+const db=new DatabaseSync('/srv/guaraparipixel-online/data/city.sqlite');db.exec('BEGIN IMMEDIATE');
+try{for(const id of ids){const a=db.prepare('SELECT state FROM accounts WHERE id=?').get(id);if(!a)continue;if(db.prepare('SELECT 1 FROM scores WHERE account=?').get(id)||JSON.parse(a.state).gp_eu)throw Error('Refusing to remove an active player account');db.prepare('DELETE FROM sessions WHERE account=?').run(id);db.prepare('DELETE FROM transfers WHERE account=?').run(id);db.prepare('DELETE FROM accounts WHERE id=?').run(id);}db.exec('COMMIT');console.log('Removed only explicit scoreless QA accounts:',ids.length);}catch(e){db.exec('ROLLBACK');throw e;}finally{db.close();}
