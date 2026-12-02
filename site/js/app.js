@@ -296,7 +296,8 @@ function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro
 const sheet = $('#sheet'), body = $('#sheetBody');
 function openSheet(html, cls = '') {
   hideHint();
-  body.innerHTML = html; sheet.className = 'sheet ' + cls; body.scrollTop = 0;
+  if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; $('#joy i').style.transform = ''; }
+  body.innerHTML = html; sheet.className = 'sheet ui ' + cls; body.scrollTop = 0;
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === cls));
 }
 function closeSheet() {
@@ -308,8 +309,8 @@ function closeSheet() {
 $('#sheetClose').onclick = closeSheet;
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
-  if (e.key === 'Escape') { if (!$('#dlg').hidden) return fecharDlg(); if (sheetOpen()) return closeSheet(); if (jogando()) return sairJogo(); }
-  if (!jogando() || typing) return;
+  if (e.key === 'Escape') { if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
+  if (!jogando() || typing || sheetOpen()) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
@@ -524,10 +525,10 @@ function updEleChip() {
 const premioTxt = p => [p.moedas ? `🪙 ${p.moedas}` : '', p.xp ? `⭐ ${p.xp} XP` : '', p.titulo ? `🏅 título «${esc(p.titulo)}»` : ''].filter(Boolean).join(' · ');
 function ofertaQuest(q, m) {
   openSheet(`<h2>❗ ${esc(q.titulo)}</h2>
-    <div class="qgiver">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt=""><b>${esc(m.u.startsWith('npc:') ? m.n : '@' + m.u)}</b>` : ''}<p>"${esc(q.desc)}"</p></div>
+    <div class="qgiver">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt="">` : ''}<div>${m ? `<b>${esc(m.u.startsWith('npc:') ? m.n : '@' + m.u)}</b>` : ''}<p>"${esc(q.desc)}"</p></div></div>
     <h3>O que fazer</h3>${q.passos.map((p, i) => `<div class="miss"><span>${i + 1}. ${esc(p.txt)}</span><span class="ct">${p.meta > 1 ? '0/' + p.meta : ''}</span></div>`).join('')}
     <p class="qpremio">🎁 Recompensa: ${premioTxt(q.premio)}</p>
-    <button class="btn primary wide" id="qAceita">✅ Aceitar quest</button><button class="btn wide" id="qDepois">Agora não</button>`, 'quest');
+    <button class="btn primary wide" id="qAceita">✅ Aceitar quest</button><button class="btn wide" id="qDepois">Agora não</button>`, 'quest-oferta');
   $('#qAceita').onclick = () => { jogo.quests.aceitar(q.id); jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
   $('#qDepois').onclick = closeSheet;
 }
@@ -1229,7 +1230,7 @@ function ligarJoystick() {
   const set = (e) => { const R = 44; let dx = e.clientX - c0.x, dy = e.clientY - c0.y; const d = Math.hypot(dx, dy); if (d > R) { dx = dx / d * R; dy = dy / d * R; }
     knob.style.transform = `translate(${dx}px, ${dy}px)`; jogo.joy = { x: dx / R, y: dy / R }; };
   j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); const r = j.getBoundingClientRect(); c0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; set(e); e.preventDefault(); });
-  j.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  j.addEventListener('pointermove', e => { if (e.pointerId === id && !sheetOpen()) set(e); });
   const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; if (jogo) jogo.joy = { x: 0, y: 0 }; };
   j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end);
 }
