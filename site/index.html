@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=exploracao-2">
 </head>
 <body>
 <canvas id="map" aria-label="Mapa de Guarapari Pixel"></canvas>
@@ -45,12 +45,14 @@
 <div id="game" class="ui" hidden>
   <div id="gTop">
     <button id="gEu" aria-label="Meu perfil e ranking">⭐ <b id="gNivN">1</b> · 🪙 <b id="gMoedasN">0</b><span class="xpbar"><i id="gXpBar"></i></span></button>
+    <button id="gRank" aria-label="Ranking" title="Ranking">🏆</button>
     <button id="gQuest" aria-label="Quests">📜 <b id="gQuestN">0</b></button>
     <button id="gMiss" aria-label="Missões">🎯 <b id="gMissN">0/3</b></button>
     <button id="gAlbum" aria-label="Álbum">📒 <b id="gAlbumN">0</b></button>
     <span>🐚 <b id="gConchasN">0</b></span>
     <button id="gRoleta" hidden aria-label="Roleta da sorte">🎡</button>
   </div>
+  <div id="gExplore"><button id="gTarget" aria-label="Objetivos e atividades"><small>🧭 EXPLORAR</small><b id="gTargetText">Escolha sua próxima aventura</b><small id="gTargetDistance"></small></button><button id="gMini" aria-label="Abrir mapa da cidade"><canvas id="gMiniCanvas" width="76" height="64"></canvas><span id="gPlace">Guarapari</span></button></div>
   <button id="gBico" hidden></button>
   <div id="joy" aria-hidden="true"><i></i></div>
   <button id="gFalar" hidden></button>
@@ -61,6 +63,7 @@
     <button id="gFoto" aria-label="Tirar foto">📸</button>
     <button id="gViajar" aria-label="Pegar o ônibus">🚌</button>
     <button id="gCorrer" aria-label="Correr">🏃</button>
+    <button id="gMenu" aria-label="Menu do jogador">☰</button>
     <button id="gSair" aria-label="Sair do jogo">✕</button>
   </div>
 </div>
@@ -89,6 +92,6 @@
 <div id="toast" class="ui"></div>
 <div id="loading"><div class="crab big"></div><p>Carregando Guarapari Pixel…</p></div>
 
-<script type="module" src="js/bootstrap.js?v=multiplayer-1"></script>
+<script type="module" src="js/bootstrap.js?v=exploracao-2"></script>
 </body>
 </html>
