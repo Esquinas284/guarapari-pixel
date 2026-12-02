@@ -20,12 +20,15 @@ export const titulo = n => TITULOS[Math.min(TITULOS.length - 1, Math.floor((n - 
 
 // preço em moedas dos visuais especiais (o resto é de graça)
 export const LOJA = {
-  fantasia: { batman: 1200, tartaruga: 1000, astronauta: 1500, mulhermaravilha: 1200, prefeito: 600, policial: 400, bombeiro: 400, chef: 300, medico: 300, salvavidas: 300, pescador: 200, obra: 200, gari: 150 },
+  segura: { guitarra: 400, microfone: 300, camera: 250, filhote: 600, dinheiro: 1000, espeto: 120 },
+  calcado: { bota: 150 },
+  rosto: { pintura: 80 },
+  fantasia: { aranha: 1200, pirata: 900, sereia: 1500, vampiro: 900, batman: 1200, tartaruga: 1000, astronauta: 1500, mulhermaravilha: 1200, prefeito: 600, policial: 400, bombeiro: 400, chef: 300, medico: 300, salvavidas: 300, pescador: 200, obra: 200, gari: 150 },
   hair: { '#E63946': 150, '#F7B2AD': 150, '#2E86C1': 150, '#8E6CCF': 150 },
-  hatT: { gorro: 100, flor: 80, tiara: 80 },
-  acc: { prancha: 300, colar: 120, mochila: 150 },
-  oculos: { escuros: 100 },
-  estampa: { florida: 120 },
+  hatT: { gorro: 100, flor: 80, tiara: 80, cowboy: 300, viseira: 120, bandana: 150, coroa: 2500 },
+  acc: { prancha: 300, colar: 120, mochila: 150, relogio: 200, brinco: 120, cachecol: 150, asas: 1800, boia: 250 },
+  oculos: { escuros: 100, redondo: 120, coracao: 150, mergulho: 200 },
+  estampa: { florida: 120, brasil: 150, coracao: 120, raio: 120, xadrez: 100 },
 };
 export const PREMIO_DIA = [50, 75, 100, 150, 200, 250, 400]; // 7º dia em diante: 400
 

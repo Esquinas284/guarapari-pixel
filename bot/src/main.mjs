@@ -53,7 +53,7 @@ function decide(c) {
   const u = c.username || c.from?.username;
   if (!u) return null;
   // "VISUAL GPXXXXXXXXX": o visual que a pessoa montou no site (só vale pro próprio @, por isso vem pelo comentário)
-  const cod = String(c.text || '').toUpperCase().match(/\bGP[0-9A-Z]{9}\b/);
+  const cod = String(c.text || '').toUpperCase().match(/\bG(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11})\b/);
   if (cod && lerCodigo(cod[0])) {
     const m = db.byUser(u);
     if (!m) return { acao: 'responder', texto: pickReply('visualSemCasa', {}) };

@@ -1,0 +1,39 @@
+// Tutoriais curtinhos: aparecem só na PRIMEIRA vez que a pessoa faz cada coisa (fica salvo no aparelho).
+const TUT = {
+  pescar: ['🎣', 'Como pescar', ['Espere a boia mexer. <b>Não puxe antes!</b>', 'Quando aparecer <b>PUXA AGORA!</b>, toque rápido.', 'Na briga, toque quando a agulha amarela estiver no <b style="color:#27AE60">verde</b>. São 3 acertos; 3 erros arrebentam a linha.', 'Píer e ilhas dão peixe maior. O Marlim azul é lendário!']],
+  fresco: ['🏓', 'Frescobol', ['A bolinha vai e volta entre você (embaixo) e o parceiro.', 'Toque quando ela chegar em você (aparece uma faixa verde).', 'Cada rebatida deixa mais rápido. 8 rebatidas já é bom!']],
+  horta: ['🌱', 'Horta Comunitária', ['Compre sementes na <b>Casa da Lavoura</b>, ao lado.', 'Toque num canteiro vazio para plantar.', '<b>Regue</b>: cresce mais rápido e dá o <b>dobro</b>.', 'As plantas crescem no tempo real, até com o site fechado. Volte pra colher!']],
+  cavar: ['⛏️', 'Escavação', ['Pontinhos brilhando no chão escondem coisas.', 'Pare em cima e cave. Às vezes é só areia…', 'Artefatos podem ser doados ao Museu do Radium ou vendidos.', 'Os pontos mudam todo dia.']],
+  barco: ['⛵', 'Barco para as ilhas', ['Ida e volta custa 20 🪙.', 'Nas ilhas tem poças de maré (bichos raros), peixes exclusivos e segredos.', 'Para voltar, vá até o cais e toque em <b>Voltar pro continente</b>.']],
+  mercado: ['🐟', 'Mercado do Peixe', ['Venda peixe, coco, colheita, artefato e prato pronto.', 'Prato cozinhado vale bem mais que os ingredientes.']],
+  lavoura: ['🏪', 'Casa da Lavoura', ['Sementes para a horta e ferramentas que ajudam.', 'Vara de carbono: mais peixe raro. Regador grande: rega tudo. Pá de aço: mais artefato raro.']],
+  quadro: ['📋', 'Quadro de Pedidos', ['Moradores de verdade pedem coisas todo dia.', 'Tendo o item na mochila, toque em <b>Entregar</b>.', 'Paga bem e aumenta a amizade.']],
+  cozinha: ['🍲', 'Panela de Meaípe', ['Junte os ingredientes e cozinhe.', 'Moqueca capixaba vale 650 🪙. Os moradores amam ganhar prato.']],
+  museu: ['🏛️', 'Museu do Radium', ['Doe os artefatos que você cavar.', 'Cada doação dá XP e moedas. A coleção completa dá um prêmio enorme.']],
+  carro: ['🚗', 'Dirigindo', ['Use o joystick/setas: o carro acelera e freia aos poucos.', 'Rende mais na Rodovia do Sol e nas ruas; no gramado fica lento.', 'Bateu? Ele quica. Tecla <b>H</b> buzina. Toque em Descer quando quiser.']],
+  bike: ['🚲', 'Bike', ['Bem mais rápida que a pé. Na areia fica pesada.', 'Desça quando quiser: ela volta pro bicicletário.']],
+  cavalo: ['🐴', 'Cavalo', ['Corre muito na areia e entra no raso.', 'Desça em qualquer lugar: ele fica esperando ali.']],
+  casa: ['🏠', 'Casa dos moradores', ['Cada casa é única e tem a cara da profissão do dono.', 'Se o dono estiver, dá pra conversar. Pra sair, desça até a porta.']],
+  dog: ['🐶', 'Vira-lata caramelo', ['Adote um: ele te segue pra todo lado (até nas ilhas).', 'Fazer carinho nos outros caramelos conta missão.']],
+  bico: ['📜', 'Bicos dos moradores', ['Às vezes, numa conversa, o morador pede uma ajuda.', 'Uma <b>seta amarela</b> aponta pro destino.', 'Cumpra e volte: paga em moedas, XP e amizade. Até 3 bicos ao mesmo tempo.']],
+  lixo: ['🧹', 'Praia limpa', ['Tem lixo espalhado nas praias. Passe por cima pra recolher.', 'Cada um vale moedas. A cidade agradece!']],
+  presente: ['🎁', 'Presentes', ['Um presente por pessoa por dia.', 'Cada profissão tem um gosto: acertar vale muito mais amizade.']],
+  visual: ['🎨', 'Seu visual', ['Mexa à vontade: fica salvo neste aparelho.', 'Itens com 🔒 custam moedas.', 'Morador? Comente o código <b>VISUAL</b> no Instagram e todo mundo vê seu boneco assim.']],
+};
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const vistos = new Set(ls.get('gp_tut', []));
+
+export function tutorial(chave) {
+  return new Promise(res => {
+    const t = TUT[chave];
+    if (!t || vistos.has(chave)) return res(false);
+    vistos.add(chave); ls.set('gp_tut', [...vistos]);
+    const el = document.createElement('div'); el.id = 'tut';
+    el.innerHTML = `<div class="tutbox"><div class="tuticon">${t[0]}</div><h3>${t[1]}</h3><ol>${t[2].map(x => `<li>${x}</li>`).join('')}</ol><button class="mgbtn">Entendi!</button><small>Dica que só aparece na primeira vez</small></div>`;
+    document.body.appendChild(el);
+    const fecha = e => { e?.preventDefault(); el.remove(); removeEventListener('keydown', tecla, true); res(true); };
+    const tecla = e => { if ([' ', 'Enter', 'e', 'E', 'Escape'].includes(e.key)) { e.stopPropagation(); fecha(e); } };
+    el.querySelector('button').onclick = fecha; addEventListener('keydown', tecla, true);
+  });
+}
+export const resetTutoriais = () => { vistos.clear(); ls.set('gp_tut', []); };

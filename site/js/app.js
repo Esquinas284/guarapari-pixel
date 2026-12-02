@@ -11,6 +11,7 @@ import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, PEIXES } from './minigames.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
+import { tutorial } from './tutoriais.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -642,6 +643,7 @@ const jogoUI = {
     b.hidden = false; b.textContent = p.label;
   },
   falar: m => falarCom(m),
+  tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');
     if (!s.length) return toast('🌱 Sem sementes! Compre na Casa da Lavoura, ao lado da horta.');
@@ -799,12 +801,14 @@ function falarCom(m) {
   $('#dlg').hidden = false;
   mostrarFala();
   if (c.novo) setTimeout(() => toast(`📒 Figurinha nova no álbum! (${c.total})`), 400);
+  if (c.bicoNovo) setTimeout(() => tutorial('bico'), 300);
 }
 function mostrarFala() { $('#dlgTxt').textContent = dlg.linhas[dlg.i]; $('#dlgNext').textContent = dlg.i < dlg.linhas.length - 1 ? '▶' : '✕'; }
 function proximaFala() { if (!dlg) return; if (dlg.i < dlg.linhas.length - 1) { dlg.i++; mostrarFala(); } else fecharDlg(); }
 function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
 function interagir() { if (jogando()) jogo.agir(); }
-function openVisual() {
+async function openVisual() {
+  await tutorial('visual');
   const m = jogo.morador;
   openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2><div id="avEd"></div>
     <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
@@ -816,7 +820,7 @@ function openVisual() {
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
   const loja = { preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
-    comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };
+    comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); const mo = document.querySelector('#sheetBody .moedas'); if (mo) mo.textContent = '🪙 ' + prog.moedas.toLocaleString('pt-BR'); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };
   const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); }, loja);
   if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + ed.codigo();
   $('#avCopiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#avCod').textContent); toast('📋 Copiado! Cola num comentário da @' + SITE.instagram); } catch { prompt('Copie:', $('#avCod').textContent); } });
@@ -912,7 +916,25 @@ function openCozinha() {
       <button class="tag ${jogo.eco.temReceita(id) ? 'on' : ''}" data-r="${id}">Cozinhar</button></div>`).join('')}`, 'cozinha');
   body.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { if (!jogo.eco.cozinhar(b.dataset.r)) return toast('Faltam ingredientes.'); jogo.som('missao'); prog.ganhar(40, 0, `🍲 ${ITENS[b.dataset.r].n}`); jogo.evento('cozinhar'); openCozinha(); });
 }
-function openPresente(m) {
+function openBicos() {
+  const bs = jogo.bicos.lista;
+  openSheet(`<h2>📜 Bicos</h2><p class="hint">Favores que os moradores te pediram. A seta amarela aponta pro primeiro da lista. Feitos até hoje: ${jogo.bicos.feitos}.</p>
+    ${bs.length ? bs.map((b, i) => `<div class="pedido"><span style="font-size:24px">${i === 0 ? '👉' : '📜'}</span><span class="nm"><b>${esc(jogo.bicos.texto(b))}</b><br><small>Paga ${b.moedas} 🪙 · ${b.xp} XP · ❤️ @${esc(b.g)}</small></span>
+      ${i ? `<button class="tag" data-top="${b.id}">Seguir</button>` : ''}<button class="tag" data-x="${b.id}">✕</button></div>`).join('')
+      : '<p class="empty">Nenhum bico agora. Converse com os moradores: às vezes eles pedem uma ajuda (e pagam bem).</p>'}`, 'bicos');
+  body.querySelectorAll('[data-top]').forEach(b => b.onclick = () => { const l = jogo.bicos.lista, i = l.findIndex(x => x.id === b.dataset.top); l.unshift(...l.splice(i, 1)); jogo.bicos.salvar(); openBicos(); });
+  body.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { jogo.bicos.desistir(b.dataset.x); openBicos(); });
+}
+function updBicoChip() {
+  const el = $('#gBico'); if (!el || !jogo?.on) return;
+  const al = jogo.ilha || jogo.dentro ? null : jogo.alvoBico();
+  if (!al) { el.hidden = !jogo.bicos.lista.length; if (!el.hidden) el.innerHTML = `📜 ${jogo.bicos.lista.length} bico(s)`; return; }
+  el.hidden = false; const m = Math.round(Math.hypot(al.x - jogo.p.x, al.y - jogo.p.y) / TS * 4);
+  el.innerHTML = `📜 ${esc(jogo.bicos.texto(al.b))} · <b>${m} m</b>`;
+}
+setInterval(updBicoChip, 500);
+async function openPresente(m) {
+  await tutorial('presente');
   const it = jogo.eco.lista().filter(x => x.t !== 'semente');
   if (jogo.eco.diario.presentes.includes(m.u)) return toast(`Você já presenteou @${m.u} hoje. Volta amanhã!`);
   openSheet(`<h2>🎁 Presente pra @${esc(m.u)}</h2><p class="hint">Cada um tem seu gosto (dica: tem a ver com a profissão). Presente certo vale muito mais amizade.</p>
@@ -1011,6 +1033,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#bJogar').onclick = openQuem;
     $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gBico').onclick = openBicos;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };

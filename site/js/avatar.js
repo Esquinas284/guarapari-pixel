@@ -14,12 +14,12 @@ export function normalizarLook(o) {
 export const desenharVisual = (P, x, y, o, t, walk) => desenharBoneco(P, x + 2, y + 8, o, t, { walk }); // assinatura antiga (canto do boneco antigo)
 
 const GRUPOS = [
-  ['Corpo', ['skin', 'hs', 'hair', 'barba']],
-  ['Roupa', ['fantasia', 'shirt', 'estampa', 'pants', 'shoes']],
-  ['Acessórios', ['hatT', 'hatColor', 'oculos', 'acc']],
+  ['Corpo', ['skin', 'hs', 'hair', 'barba', 'rosto']],
+  ['Roupa', ['fantasia', 'shirt', 'estampa', 'pants', 'calcado', 'shoes']],
+  ['Acessórios', ['hatT', 'hatColor', 'oculos', 'acc', 'segura']],
 ];
 const ROTULO = { skin: 'Pele', hair: 'Cor do cabelo', hs: 'Cabelo', barba: 'Rosto', shirt: 'Camisa', estampa: 'Estampa', pants: 'Short/calça', shoes: 'Tênis',
-  hatT: 'Na cabeça', hatColor: 'Cor do chapéu/flor', oculos: 'Óculos', acc: 'Acessório', fantasia: 'Fantasia ou uniforme' };
+  hatT: 'Na cabeça', hatColor: 'Cor do chapéu/flor', oculos: 'Óculos', acc: 'Acessório', fantasia: 'Fantasia ou uniforme', rosto: 'Rosto', calcado: 'Nos pés', segura: 'Na mão' };
 
 export function previewVisual(canvas, o) {
   const c = canvas.getContext('2d'); c.imageSmoothingEnabled = false; c.clearRect(0, 0, canvas.width, canvas.height);

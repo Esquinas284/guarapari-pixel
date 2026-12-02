@@ -14,6 +14,7 @@ const desenharBoneco = (P, x, y, o, t, op = {}) => {
 };
 import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
 import { Economia, ITENS, PLANTAS } from './economia.js';
+import { Bicos } from './bicos.js';
 import { gerarIlha, ILHAS, BICHOS, livreIlha, tileIlha, IT, desenharIlhaViva } from './ilhas.js';
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
@@ -61,6 +62,8 @@ export const MISSOES = [
   { id: 'mirante', txt: 'Suba a trilha até o Mirante do Morro', meta: 1, ev: 'mirante' },
   { id: 'pier', txt: 'Pesque na ponta do Píer de Perocão', meta: 1, ev: 'pier' },
   { id: 'praias2', txt: 'Descubra 2 praias do Guia de Praias', meta: 2, ev: 'praia' },
+  { id: 'bico', txt: 'Faça um bico pra algum morador', meta: 1, ev: 'bico' },
+  { id: 'lixo10', txt: 'Recolha 10 lixos da praia', meta: 10, ev: 'lixo' },
 ];
 const DICAS = [
   'Dizem que tem conchas escondidas na areia… procura brilho!',
@@ -84,7 +87,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Jogo {
   constructor(refs, ui) {
-    this.ui = ui; this.eco = new Economia(refs.world, ui); this.setRefs(refs);
+    this.ui = ui; this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.setRefs(refs);
     this.on = false; this.p = null; this.alvo = null; this.keys = new Set(); this.joy = { x: 0, y: 0 }; this.run = false;
     this.album = new Set(ls.get('gp_album', []));
     this.conchasPegas = new Set(ls.get('gp_conchas', []));
@@ -117,6 +120,7 @@ export class Jogo {
   }
   missoes() { return this.dia.ids.map(id => MISSOES.find(m => m.id === id)).filter(Boolean).map(m => ({ ...m, n: Math.min(m.meta, this.dia.prog[m.id] || 0), ok: this.dia.feitas.includes(m.id) })); }
   evento(ev) {
+    { const [et, ed] = ev.split(':'); if ((et === 'foto' || et === 'visita') && ed && this.bicos?.evento(et, ed)) setTimeout(() => this.ui.toast('📜 Etapa do bico feita! Agora volte e conte pro morador.'), 600); }
     for (const m of this.missoes()) {
       if (m.ok) continue;
       const [tipo, det] = m.ev.split(':'), [et, ed] = ev.split(':');
@@ -226,6 +230,9 @@ export class Jogo {
       const n = this.conchasPegas.size;
       this.ui.toast(n >= N_CONCHAS ? `🐚 TODAS as ${N_CONCHAS} conchas! Você é lenda da orla.` : `🐚 Concha ${n}/${N_CONCHAS}!`);
     }
+    // lixo na praia: passou por cima, recolheu
+    { const l = this.eco.recolher(p.x, p.y); if (l) { this.som('oi'); this.fx.push({ x: l.x, y: l.y, t0: t }); this.evento('lixo'); this.prog?.ganhar(2, 4, '🧹 Lixo recolhido');
+      if (!this.tutLixo) { this.tutLixo = true; this.ui.tutorial('lixo'); } } }
     // lugares e bairros
     const tx = p.x / TS, ty = p.y / TS;
     for (const l of LUGARES) {
@@ -336,7 +343,7 @@ export class Jogo {
     const a = this.perto(); if (!a) return;
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
-    if (a.tipo === 'barco') return this.ui.barco();
+    if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'mirante') { this.som('missao'); if (!this.ilhaDia.mirante) { this.ilhaDia.mirante = true; ls.set('gp_ilhadia', this.ilhaDia); this.evento('mirante'); this.prog?.ganhar(40, 30, '🔭 Mirante'); } return this.ui.mirante(); }
     if (a.tipo === 'npc') return this.ui.falar(a.m);
     if (a.tipo === 'descer') return this.descer();
@@ -344,9 +351,11 @@ export class Jogo {
     if (a.tipo === 'dog') {
       if (!this.pet) { this.pet = { id: a.d.id, nome: a.d.nome, cor: a.d.cor }; ls.set('gp_pet', this.pet); this.prog?.ganhar(50, 0, '🐶 Adoção'); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + a.d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar'); }
       else { this.som('oi'); this.ui.toast(`🐶 ${a.d.nome} abanou o rabo de felicidade!`); }
-      this.evento('carinho'); return;
+      this.evento('carinho'); if (this.bicos.evento('dog', a.d.id)) this.ui.toast(`📜 Achou o ${a.d.nome}! Agora avise o dono.`); return;
     }
     const E = this.eco, G = (xp, m, txt) => this.prog?.ganhar(xp, m, txt);
+    const TUTS = { canteiro: 'horta', lavoura: 'lavoura', mercado: 'mercado', quadro: 'quadro', museu: 'museu', cozinha: 'cozinha', cavar: 'cavar', pescar: 'pescar', fresco: 'fresco', dog: 'dog' };
+    if (TUTS[a.tipo]) await this.ui.tutorial(TUTS[a.tipo]);
     if (a.tipo === 'canteiro') {
       const e = a.e;
       if (e.fase === 'vazio') return this.ui.escolherSemente(a.c);
@@ -365,9 +374,9 @@ export class Jogo {
       this.som('missao'); G(25, 0, `⛏️ ${ITENS[r.id].e} ${ITENS[r.id].n}!`); this.fx.push({ x: a.s.x, y: a.s.y, t0: this.t }); return;
     }
     if (a.tipo === 'coco') { const n = E.sacudir({ x: a.pa.x * TS + 1, y: a.pa.y * TS }); if (n) { this.som('oi'); G(3, 0, `🥥 +${n} coco${n > 1 ? 's' : ''}`); this.evento('coco'); } return; }
-    if (a.tipo === 'carro') { this.pt.carros.splice(this.pt.carros.indexOf(a.c), 1); Object.assign(p, { modo: 'carro', veic: { cor: a.c.cor }, ang: a.c.ang, vx: 0, vy: 0, x: a.c.x, y: a.c.y }); this.som('motor'); this.ui.toast('🚗 Vrum! Segura no volante. Funciona melhor na Rodovia do Sol e nas ruas.'); this.ui.zoom(-1); return; }
-    if (a.tipo === 'bike') { Object.assign(p, { modo: 'bike', veic: {} }); this.som('oi'); this.ui.toast('🚲 Bike pega! Na areia fica pesado de pedalar.'); return; }
-    if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); this.ui.toast('🐴 Upa! Cavalo corre bonito na areia.'); return; }
+    if (a.tipo === 'carro') { this.pt.carros.splice(this.pt.carros.indexOf(a.c), 1); Object.assign(p, { modo: 'carro', veic: { cor: a.c.cor }, ang: a.c.ang, vx: 0, vy: 0, x: a.c.x, y: a.c.y }); this.som('motor'); this.ui.zoom(-1); if (!(await this.ui.tutorial('carro'))) this.ui.toast('🚗 Vrum!'); return; }
+    if (a.tipo === 'bike') { Object.assign(p, { modo: 'bike', veic: {} }); this.som('oi'); if (!(await this.ui.tutorial('bike'))) this.ui.toast('🚲 Bike pega!'); return; }
+    if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
     if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganhar(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } return; }
@@ -393,7 +402,7 @@ export class Jogo {
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
     this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { (this.casasVistas ||= new Set()).add(dono.u); this.prog?.ganhar(10, 5, '🏠 Visita'); } }
-    this.ui.entrou(this.dentro, minha || emCasa ? null : st);
+    this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   sairDeCasa() {
     const f = this.dentro.fora; this.dentro = null; this.alvo = null; this.p.vx = this.p.vy = 0;
@@ -453,11 +462,18 @@ export class Jogo {
     if (st && !st.hidden && !this.dentro) linhas.push(`${st.emoji} ${this.gente.frase(m, st, slot)}`);
     if (this.pet && hashStr(m.u) % 3 === 0) linhas.push(`Que caramelo lindo! Como ele chama? ${this.pet.nome}? Perfeito. 🐶`);
     linhas.push(DICAS[hashStr(m.u + slot) % DICAS.length]);
+    let bicoNovo = false;
+    const feitos = this.bicos.conversar(m, this.eco);
+    for (const b of feitos) {
+      linhas.splice(1, 0, b.tipo === 'entrega' && b.t === m.u ? `Ah, recado do @${b.g}! Valeu por trazer. 📜` : `Você conseguiu! Muito obrigado(a)! 📜✅`);
+      this.prog?.ganhar(b.xp, b.moedas, `📜 Bico pro @${b.g}`); this.eco.somar(b.g, 30); this.evento('bico');
+    }
+    if (!feitos.length && !this.dentro) { const fala = this.bicos.oferecer(m, this.city.moradores, this.pt.dogs, this.pet); if (fala) { linhas.splice(1, 0, `${fala} (📜 bico aceito!)`); bicoNovo = true; } }
     const subiu = this.eco.conversouHoje(m.u), cor = this.eco.coracoes(m.u);
     if (subiu) { linhas.push(`❤️ A gente tá ficando amigo! (${cor} coração${cor > 1 ? 'ões' : ''})`); this.prog?.ganhar(10, 20, '❤️ Amizade'); }
     const ped = this.eco.pedidos(this.city.moradores).find(p => p.m.u === m.u && !p.feito);
     if (ped) linhas.splice(1, 0, `Ah! Deixei um pedido no Quadro da Câmara: preciso de ${ped.n}× ${ITENS[ped.k]?.n || { peixe: 'peixe', artefato: 'artefato', prato: 'prato pronto' }[ped.k]}. Me ajuda?`);
-    return { m, linhas, novo, total: this.album.size, coracoes: cor };
+    return { m, linhas, novo, total: this.album.size, coracoes: cor, bicoNovo };
   }
 
   tap(wx, wy) { if (this.on && !this.dentro && !this.ilha) this.alvo = { x: wx, y: wy }; }
@@ -591,8 +607,26 @@ export class Jogo {
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
     } else desenharBoneco(P, x, y + 1, p.look, t, { walk: p.moving });
   }
+  alvoBico() {
+    const b = this.bicos.lista[0]; if (!b) return null;
+    this.byU ||= new Map(); if (this.byU.size !== this.city.moradores.length) this.byU = new Map(this.city.moradores.map(m => [m.u, m]));
+    const d = id => { const dg = this.pt.dogs.find(x => x.id === id); return dg ? this.dogPos(dg, this.t || 0) : null; };
+    const a = this.bicos.alvo(b, this.gente.cur, this.byU, d); return a ? { ...a, b } : null;
+  }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
+    const al = !this.ilha && this.alvoBico();
+    if (al) { // seta amarela apontando pro destino do bico
+      const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
+      if (d > 14) {
+        const [px, py] = toScreen(this.p.x, this.p.y - 6), ang = Math.atan2(dy, dx), r = 34;
+        ctx.save(); ctx.translate(px + Math.cos(ang) * r, py + Math.sin(ang) * r); ctx.rotate(ang);
+        ctx.fillStyle = '#0B1730'; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#FFD166'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+      } else {
+        const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
+      }
+    }
     const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 11 : this.p.modo === 'carro' ? 9 : 15));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = '600 13px "Pixelify Sans", sans-serif';

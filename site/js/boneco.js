@@ -4,7 +4,8 @@
 import { PROF, SETORES } from './config.js';
 import { rng, pick, hashStr } from './util.js';
 
-export const OPC = {
+// v1 (códigos GP…): NÃO MEXER, senão os códigos já comentados no Instagram mudam de significado
+const OPC1 = {
   skin: ['#F5D0B5', '#E8B48F', '#D9A27A', '#C98E66', '#A56B45', '#8A5636', '#6B3F26', '#4E2F1E'],
   hair: ['#1B1B1B', '#3B2A1E', '#6B4423', '#B5651D', '#E8C35A', '#F2F2F2', '#E63946', '#F7B2AD', '#2E86C1', '#8E6CCF'],
   hs: ['curto', 'longo', 'coque', 'moicano', 'careca', 'cacheado', 'blackpower', 'trancas'],
@@ -19,37 +20,60 @@ export const OPC = {
   acc: ['nenhum', 'colar', 'mochila', 'prancha'],
   fantasia: ['nenhuma', 'batman', 'tartaruga', 'policial', 'medico', 'bombeiro', 'salvavidas', 'chef', 'obra', 'gari', 'prefeito', 'pescador', 'astronauta', 'mulhermaravilha'],
 };
-export const NOME_OPC = {
-  hs: { curto: 'Curto', longo: 'Longo', coque: 'Coque', moicano: 'Moicano', careca: 'Careca', cacheado: 'Cacheado', blackpower: 'Black power', trancas: 'Tranças' },
-  barba: { nenhuma: 'Sem barba', bigode: 'Bigode', barba: 'Barba' },
-  estampa: { lisa: 'Lisa', listrada: 'Listrada', florida: 'Florida', regata: 'Regata' },
-  hatT: { nenhum: 'Nada', bone: 'Boné', palha: 'Chapéu de palha', tiara: 'Tiara', gorro: 'Gorro', flor: 'Flor' },
-  oculos: { nenhum: 'Sem óculos', escuros: 'Escuros', grau: 'De grau' },
-  acc: { nenhum: 'Nada', colar: 'Colar', mochila: 'Mochila', prancha: 'Prancha' },
-  fantasia: { nenhuma: 'Roupa normal', batman: 'Batman', tartaruga: 'Tartaruga ninja', policial: 'Policial', medico: 'Jaleco', bombeiro: 'Bombeiro', salvavidas: 'Salva-vidas',
-    chef: 'Chef', obra: 'Obra', gari: 'Gari', prefeito: 'Terno', pescador: 'Pescador', astronauta: 'Astronauta', mulhermaravilha: 'Heroína' },
+const ORDEM1 = ['skin', 'hair', 'hs', 'barba', 'shirt', 'estampa', 'pants', 'shoes', 'hatT', 'hatColor', 'oculos', 'acc', 'fantasia'];
+// v2 (códigos GQ…): só ACRESCENTAR no fim das listas
+export const OPC = {
+  skin: [...OPC1.skin, '#FFE6D0', '#3A2416'],
+  hair: [...OPC1.hair, '#FF8C42', '#27AE60', '#BDBDBD', '#C2185B'],
+  hs: [...OPC1.hs, 'franja', 'rabo', 'dreads', 'topete', 'raspado'],
+  barba: [...OPC1.barba, 'cavanhaque'],
+  rosto: ['normal', 'sardas', 'bochecha', 'protetor', 'pintura'],
+  shirt: [...OPC1.shirt, '#F2C14E', '#0B6E4F', '#00B4D8', '#FF006E', '#FFB4A2'],
+  estampa: [...OPC1.estampa, 'brasil', 'coracao', 'raio', 'xadrez'],
+  pants: [...OPC1.pants, '#1B1B1B', '#F7B2AD', '#2EC4B6'],
+  calcado: ['tenis', 'chinelo', 'descalco', 'bota'],
+  shoes: OPC1.shoes,
+  hatT: [...OPC1.hatT, 'cowboy', 'viseira', 'bandana', 'coroa'],
+  hatColor: [...OPC1.hatColor, '#8E3B46', '#FF8C42'],
+  oculos: [...OPC1.oculos, 'redondo', 'coracao', 'mergulho'],
+  acc: [...OPC1.acc, 'relogio', 'brinco', 'cachecol', 'asas', 'boia'],
+  segura: ['nenhum', 'bola', 'coco', 'sorvete', 'celular', 'livro', 'guitarra', 'microfone', 'camera', 'filhote', 'dinheiro', 'espeto'],
+  fantasia: [...OPC1.fantasia, 'aranha', 'pirata', 'sereia', 'vampiro'],
 };
-const ORDEM = ['skin', 'hair', 'hs', 'barba', 'shirt', 'estampa', 'pants', 'shoes', 'hatT', 'hatColor', 'oculos', 'acc', 'fantasia'];
-export const lookPadrao = () => ({ skin: OPC.skin[3], hair: OPC.hair[0], hs: 'curto', barba: 'nenhuma', shirt: OPC.shirt[4], estampa: 'lisa', pants: OPC.pants[0], shoes: OPC.shoes[0], hatT: 'nenhum', hatColor: OPC.hatColor[0], oculos: 'nenhum', acc: 'nenhum', fantasia: 'nenhuma', ph: 0 });
+export const NOME_OPC = {
+  hs: { curto: 'Curto', longo: 'Longo', coque: 'Coque', moicano: 'Moicano', careca: 'Careca', cacheado: 'Cacheado', blackpower: 'Black power', trancas: 'Tranças', franja: 'Franja', rabo: 'Rabo de cavalo', dreads: 'Dreads', topete: 'Topete', raspado: 'Raspado' },
+  barba: { nenhuma: 'Sem barba', bigode: 'Bigode', barba: 'Barba', cavanhaque: 'Cavanhaque' },
+  rosto: { normal: 'Normal', sardas: 'Sardas', bochecha: 'Bochecha rosada', protetor: 'Protetor no nariz', pintura: 'Pintura' },
+  estampa: { lisa: 'Lisa', listrada: 'Listrada', florida: 'Florida', regata: 'Regata', brasil: 'Verde e amarela', coracao: 'Coração', raio: 'Raio', xadrez: 'Xadrez' },
+  calcado: { tenis: 'Tênis', chinelo: 'Chinelo', descalco: 'Descalço', bota: 'Bota' },
+  hatT: { nenhum: 'Nada', bone: 'Boné', palha: 'Chapéu de palha', tiara: 'Tiara', gorro: 'Gorro', flor: 'Flor', cowboy: 'Chapéu de cowboy', viseira: 'Viseira', bandana: 'Bandana', coroa: 'Coroa' },
+  oculos: { nenhum: 'Sem óculos', escuros: 'Escuros', grau: 'De grau', redondo: 'Redondinho', coracao: 'Coração', mergulho: 'Máscara de mergulho' },
+  acc: { nenhum: 'Nada', colar: 'Colar', mochila: 'Mochila', prancha: 'Prancha', relogio: 'Relógio', brinco: 'Brincos', cachecol: 'Cachecol', asas: 'Asas', boia: 'Boia' },
+  segura: { nenhum: 'Mãos livres', bola: 'Bola', coco: 'Coco', sorvete: 'Sorvete', celular: 'Celular', livro: 'Livro', guitarra: 'Guitarra', microfone: 'Microfone', camera: 'Câmera', filhote: 'Filhote', dinheiro: 'Dinheiro', espeto: 'Espetinho' },
+  fantasia: { nenhuma: 'Roupa normal', batman: 'Batman', tartaruga: 'Tartaruga ninja', policial: 'Policial', medico: 'Jaleco', bombeiro: 'Bombeiro', salvavidas: 'Salva-vidas',
+    chef: 'Chef', obra: 'Obra', gari: 'Gari', prefeito: 'Terno', pescador: 'Pescador', astronauta: 'Astronauta', mulhermaravilha: 'Heroína', aranha: 'Homem-Aranha', pirata: 'Pirata', sereia: 'Sereia', vampiro: 'Vampiro' },
+};
+const ORDEM = ['skin', 'hair', 'hs', 'barba', 'rosto', 'shirt', 'estampa', 'pants', 'calcado', 'shoes', 'hatT', 'hatColor', 'oculos', 'acc', 'segura', 'fantasia'];
+export const lookPadrao = () => ({ skin: OPC.skin[3], hair: OPC.hair[0], hs: 'curto', barba: 'nenhuma', rosto: 'normal', shirt: OPC.shirt[4], estampa: 'lisa', pants: OPC.pants[0], calcado: 'tenis', shoes: OPC.shoes[0], hatT: 'nenhum', hatColor: OPC.hatColor[0], oculos: 'nenhum', acc: 'nenhum', segura: 'nenhum', fantasia: 'nenhuma', ph: 0 });
 
 // ---------- código do visual (base 36 com dígito verificador) ----------
 const A36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-export function codigoVisual(o) {
+const ck36 = s => A36[[...s].reduce((a, c, i) => a + A36.indexOf(c) * (i + 1), 0) % 36];
+export function codigoVisual(o) { // sempre gera a versão nova (GQ + 10 + verificador)
   let n = 0;
   for (const k of ORDEM) { const i = Math.max(0, OPC[k].indexOf(o[k])); n = n * OPC[k].length + i; }
   let s = ''; do { s = A36[n % 36] + s; n = Math.floor(n / 36); } while (n > 0);
-  s = s.padStart(8, '0');
-  const ck = [...s].reduce((a, c, i) => a + A36.indexOf(c) * (i + 1), 0) % 36;
-  return 'GP' + s + A36[ck];
+  s = s.padStart(10, '0');
+  return 'GQ' + s + ck36(s);
 }
 export function lerCodigo(cod) {
-  const s0 = String(cod || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^GP/, '');
-  if (s0.length !== 9) return null;
-  const s = s0.slice(0, 8), ck = [...s].reduce((a, c, i) => a + A36.indexOf(c) * (i + 1), 0) % 36;
-  if (A36[ck] !== s0[8]) return null;
+  const t = String(cod || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const v2 = t.startsWith('GQ'), body = t.slice(2), L = v2 ? 11 : 9, ord = v2 ? ORDEM : ORDEM1, op = v2 ? OPC : OPC1;
+  if (!/^G[PQ]/.test(t) || body.length !== L) return null;
+  const s = body.slice(0, L - 1); if (ck36(s) !== body[L - 1]) return null;
   let n = 0; for (const c of s) { const v = A36.indexOf(c); if (v < 0) return null; n = n * 36 + v; }
-  const o = {};
-  for (const k of [...ORDEM].reverse()) { const L = OPC[k].length; o[k] = OPC[k][n % L]; n = Math.floor(n / L); }
+  const o = { ...lookPadrao() };
+  for (const k of [...ord].reverse()) { const Lk = op[k].length; o[k] = op[k][n % Lk]; n = Math.floor(n / Lk); }
   return n === 0 ? { ...o, ph: 0 } : null;
 }
 
@@ -115,6 +139,9 @@ const UNIF = {
   batman: { shirt: '#4A4A58', pants: '#2B2B3A', shoes: '#1B1B1B' }, tartaruga: { skin: '#4C9A2A', shirt: '#4C9A2A', pants: '#4C9A2A', shoes: '#3D7F21' },
   mulhermaravilha: { shirt: '#C0392B', pants: '#1A3A6B', shoes: '#C0392B' },
   aranha: { shirt: '#D62828', pants: '#1F4E9C', shoes: '#D62828', skin: '#D62828' },
+  pirata: { shirt: '#F4F4F4', pants: '#3B2A1E', shoes: '#1B1B1B', hatT: 'pirata', hatC: '#1B1B1B' },
+  sereia: { shirt: '#C39BFF', pants: '#2EC4B6', shoes: '#2EC4B6' },
+  vampiro: { shirt: '#1B1B1B', pants: '#1B1B1B', shoes: '#1B1B1B', skin: '#E8E0F0' },
 };
 
 // p(cx, cy, w, h, cor) em pixels finos, (0,0) = canto do boneco; (x, y) = pés no espaço de quem chama
@@ -132,11 +159,17 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   if (f === 'mulhermaravilha') { p(0, 6, 9, 6, '#A8222F'); }
   if (o.acc === 'prancha') { p(7, 0, 2, 13, '#FFD166'); p(7, 4, 2, 1, '#E63946'); p(8, 0, 1, 13, '#E8B84A'); }
   if (o.acc === 'mochila') { p(1, 6, 7, 5, '#8E3B46'); }
+  if (o.acc === 'asas') { p(-2, 5, 2, 5, '#FFFFFF'); p(9, 5, 2, 5, '#FFFFFF'); p(-2, 5, 1, 2, '#DCEBFF'); p(10, 5, 1, 2, '#DCEBFF'); }
+  if (f === 'vampiro') { p(0, 6, 9, 7, '#5E0B15'); p(1, 13, 7, 1, '#3B0610'); }
   // pernas (alternam ao andar) e tênis
   const la = step > 0 ? 1 : 0, lb = step < 0 ? 1 : 0;
   p(2, 11, 2, 3 - la, pants); p(5, 11, 2, 3 - lb, pants); p(3, 11, 1, 3 - la, pa2); p(6, 11, 1, 3 - lb, pa2);
   if (f === 'nenhuma' && o.estampa === 'regata') { p(2, 12, 2, 2 - la, skin); p(5, 12, 2, 2 - lb, skin); } // bermuda
-  p(1, 14 - la, 3, 1, shoes); p(5, 14 - lb, 3, 1, shoes); p(1, 14 - la, 1, 1, tom(shoes, 0.35)); p(7, 14 - lb, 1, 1, tom(shoes, -0.3));
+  const calc = U.shirt ? 'tenis' : o.calcado || 'tenis';
+  if (calc === 'bota') { p(2, 12 - la, 2, 2, shoes); p(5, 12 - lb, 2, 2, shoes); }
+  if (calc === 'chinelo' || calc === 'descalco') { p(1, 14 - la, 3, 1, skin); p(5, 14 - lb, 3, 1, skin); if (calc === 'chinelo') { p(1, 14 - la, 3, 1, 'rgba(0,0,0,0)'); p(2, 14 - la, 1, 1, shoes); p(6, 14 - lb, 1, 1, shoes); } }
+  else p(1, 14 - la, 3, 1, shoes), p(5, 14 - lb, 3, 1, shoes);
+  if (calc === 'tenis' || calc === 'bota') p(1, 14 - la, 1, 1, tom(shoes, 0.35)); p(7, 14 - lb, 1, 1, tom(shoes, -0.3));
   // tronco
   p(1, 6, 7, 5, shirt); p(6, 6, 2, 5, sh2); p(1, 10, 7, 1, sh2);
   p(3, 6, 3, 1, tom(shirt, 0.15)); // gola
@@ -144,12 +177,17 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
     if (o.estampa === 'listrada') { p(1, 7, 7, 1, 'rgba(255,255,255,.6)'); p(1, 9, 7, 1, 'rgba(255,255,255,.6)'); }
     if (o.estampa === 'florida') { p(2, 7, 1, 1, '#FFD166'); p(5, 8, 1, 1, '#F7B2AD'); p(3, 9, 1, 1, '#FFFFFF'); p(6, 7, 1, 1, '#FFFFFF'); }
     if (o.estampa === 'regata') { p(1, 6, 1, 2, skin); p(7, 6, 1, 2, skin); }
+    if (o.estampa === 'brasil') { p(1, 7, 7, 1, '#27AE60'); p(1, 9, 7, 1, '#FFD166'); p(4, 8, 1, 1, '#1A3A6B'); }
+    if (o.estampa === 'coracao') { p(3, 7, 1, 1, '#E63946'); p(5, 7, 1, 1, '#E63946'); p(3, 8, 3, 1, '#E63946'); p(4, 9, 1, 1, '#E63946'); }
+    if (o.estampa === 'raio') { p(5, 7, 1, 1, '#FFD166'); p(4, 8, 2, 1, '#FFD166'); p(3, 9, 1, 1, '#FFD166'); }
+    if (o.estampa === 'xadrez') for (let xx = 1; xx < 8; xx++) for (let yy = 6; yy < 10; yy++) if ((xx + yy) % 2) p(xx, yy, 1, 1, 'rgba(0,0,0,.22)');
     p(2, 10, 5, 1, tom(pants, -0.35)); // cinto
   }
   // braços (balançam) e mãos
   const ba = step > 0 ? 1 : 0, bb2 = step < 0 ? 1 : 0, manga = f === 'nenhuma' && o.estampa === 'regata' ? skin : shirt;
   p(0, 6 + ba, 1, 3, manga); p(8, 6 + bb2, 1, 3, tom(manga, -0.2)); p(0, 9 + ba, 1, 1, skin); p(8, 9 + bb2, 1, 1, sk2);
-  if (o.mao) desenharMao(p, o.mao, ba, bb2);
+  const mao = o.segura && o.segura !== 'nenhum' ? o.segura : o.mao;
+  if (mao) desenharMao(p, mao, ba, bb2);
   // detalhes de uniforme/fantasia no peito
   if (f === 'batman') { p(3, 7, 3, 1, '#FFD166'); p(2, 7, 1, 1, '#FFD166'); p(6, 7, 1, 1, '#FFD166'); p(4, 8, 1, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
   if (f === 'policial') { p(2, 7, 1, 1, '#FFD166'); p(4, 6, 1, 5, '#1A2A4A'); p(2, 10, 5, 1, '#1B1B1B'); }
@@ -163,14 +201,25 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   if (f === 'tartaruga') { p(1, 6, 7, 5, '#8A5A35'); p(2, 7, 5, 3, '#C9A15A'); p(3, 7, 3, 1, '#E0BE76'); p(2, 10, 5, 1, '#FF8C42'); }
   if (f === 'astronauta') { p(2, 7, 2, 2, '#2E86C1'); p(5, 7, 2, 1, '#E63946'); p(5, 8, 2, 1, '#F2F2F2'); }
   if (f === 'mulhermaravilha') { p(1, 6, 7, 1, '#FFD166'); p(3, 7, 3, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
+  if (f === 'pirata') { p(1, 10, 7, 1, '#C0392B'); p(1, 6, 1, 4, '#3B2A1E'); }
+  if (f === 'sereia') { p(1, 11, 7, 3, '#2EC4B6'); p(2, 12, 1, 1, '#7FE0D8'); p(5, 11, 1, 1, '#7FE0D8'); p(0, 14, 3, 1, '#26A69A'); p(6, 14, 3, 1, '#26A69A'); p(2, 6, 2, 2, '#F7B2AD'); p(5, 6, 2, 2, '#F7B2AD'); }
+  if (f === 'vampiro') { p(1, 5, 1, 2, '#C0392B'); p(7, 5, 1, 2, '#C0392B'); p(4, 6, 1, 4, '#C0392B'); }
   if (f === 'aranha') { p(1, 8, 7, 1, '#1F4E9C'); p(0, 8, 1, 1, '#1F4E9C'); p(8, 8, 1, 1, '#1F4E9C'); p(3, 7, 3, 1, '#1B1B1B'); p(4, 6, 1, 3, '#1B1B1B'); p(3, 8, 1, 1, '#1B1B1B'); p(5, 8, 1, 1, '#1B1B1B'); }
+  if (o.acc === 'relogio') p(0, 8 + ba, 1, 1, '#FFD166');
+  if (o.acc === 'cachecol') { p(1, 6, 7, 1, '#E63946'); p(6, 7, 1, 3, '#E63946'); p(6, 9, 1, 1, '#FFFFFF'); }
+  if (o.acc === 'boia') { p(0, 10, 9, 2, '#FFD166'); p(0, 10, 9, 1, '#FFE8A0'); p(2, 10, 1, 2, '#E63946'); p(6, 10, 1, 2, '#E63946'); }
   if (o.acc === 'colar') { p(3, 6, 3, 1, '#FFD166'); p(4, 7, 1, 1, '#FFD166'); }
   if (o.acc === 'mochila') { p(1, 6, 1, 4, '#6E2D37'); p(7, 6, 1, 4, '#6E2D37'); }
   // cabeça
   p(1, 1, 7, 5, skin); p(6, 1, 2, 5, sk2); p(2, 5, 5, 1, sk2); p(3, 6, 3, 0, skin);
   const olho = f === 'tartaruga' ? '#FFFFFF' : '#1B1414';
-  p(3, 3, 1, 1, olho); p(5, 3, 1, 1, olho); p(4, 4, 1, 1, sk2); p(4, 5, 1, 1, tom(skin, -0.35)); // olhos, nariz, boca
+  if (o.rosto === 'sardas') { p(2, 4, 1, 1, tom(skin, -0.3)); p(6, 4, 1, 1, tom(skin, -0.3)); p(3, 4, 1, 1, tom(skin, -0.2)); }
+  if (o.rosto === 'bochecha') { p(2, 4, 1, 1, '#F28C8C'); p(6, 4, 1, 1, '#F28C8C'); }
+  if (o.rosto === 'pintura') { p(2, 4, 1, 1, '#E63946'); p(6, 4, 1, 1, '#E63946'); p(2, 5, 1, 1, '#FFD166'); p(6, 5, 1, 1, '#FFD166'); }
+  if (o.acc === 'brinco') { p(1, 5, 1, 1, '#FFD166'); p(7, 5, 1, 1, '#FFD166'); }
+  p(3, 3, 1, 1, olho); p(5, 3, 1, 1, olho); p(4, 4, 1, 1, o.rosto === 'protetor' ? '#FFFFFF' : sk2); p(4, 5, 1, 1, tom(skin, -0.35)); // olhos, nariz, boca
   if (o.barba === 'bigode' && f === 'nenhuma') p(3, 4, 3, 1, hair);
+  if (o.barba === 'cavanhaque' && f === 'nenhuma') { p(3, 4, 1, 1, hair); p(5, 4, 1, 1, hair); p(4, 5, 1, 1, hair); }
   if (o.barba === 'barba' && f === 'nenhuma') { p(1, 3, 1, 3, hair); p(7, 3, 1, 3, ha2); p(2, 5, 5, 1, hair); p(3, 4, 3, 1, hair); }
   // cabelo / máscara / capacete
   if (f === 'batman') { p(1, 0, 7, 4, '#1B1B1B'); p(1, -1, 1, 1, '#1B1B1B'); p(7, -1, 1, 1, '#1B1B1B'); p(3, 2, 1, 1, '#FFFFFF'); p(5, 2, 1, 1, '#FFFFFF'); p(2, 4, 5, 1, skin); p(4, 5, 1, 1, tom(skin, -0.35)); }
@@ -185,8 +234,13 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
     if (hs === 'careca') { p(3, 1, 2, 1, tom(skin, 0.2)); }
     if (hs === 'cacheado') { p(0, -1, 9, 3, hair); p(0, 2, 1, 3, hair); p(8, 2, 1, 3, ha2); for (let i = 0; i < 4; i++) p(1 + i * 2, -1, 1, 1, ha3); }
     if (hs === 'blackpower') { p(-1, -3, 11, 5, hair); p(-1, 2, 2, 3, hair); p(8, 2, 2, 3, ha2); p(1, -3, 3, 1, ha3); p(0, -2, 1, 1, ha3); }
+    if (hs === 'franja') { p(1, 0, 7, 1, hair); p(1, 1, 7, 1, hair); p(1, 2, 2, 1, hair); p(6, 2, 2, 1, ha2); p(3, 0, 2, 1, ha3); }
+    if (hs === 'rabo') { p(1, 0, 7, 1, hair); p(1, 1, 1, 2, hair); p(7, 1, 1, 2, ha2); p(8, 2, 1, 4, hair); p(8, 2, 1, 1, '#E63946'); p(3, 0, 2, 1, ha3); }
+    if (hs === 'dreads') { p(0, 0, 9, 2, hair); p(0, 2, 1, 6, hair); p(8, 2, 1, 6, ha2); p(1, 2, 1, 2, hair); p(7, 2, 1, 2, ha2); for (let i = 0; i < 4; i++) p(1 + i * 2, 0, 1, 1, ha3); }
+    if (hs === 'topete') { p(1, 0, 7, 1, hair); p(2, -2, 5, 2, hair); p(5, -3, 3, 1, hair); p(3, -2, 2, 1, ha3); p(1, 1, 1, 1, hair); p(7, 1, 1, 1, ha2); }
+    if (hs === 'raspado') { p(1, 0, 7, 1, tom(skin, -0.3)); p(1, 1, 1, 1, tom(skin, -0.3)); p(7, 1, 1, 1, tom(skin, -0.3)); }
     if (hs === 'trancas') { p(1, 0, 7, 1, hair); p(2, 1, 5, 1, hair); p(0, 1, 1, 8, hair); p(8, 1, 1, 8, ha2); p(0, 9, 1, 1, '#FFD166'); p(8, 9, 1, 1, '#FFD166'); p(3, 0, 1, 1, ha3); }
-    if (hs !== 'careca' && hs !== 'moicano') { p(3, 2, 1, 1, ha2); p(5, 2, 1, 1, ha2); } // sobrancelhas
+    if (!['careca', 'moicano', 'raspado'].includes(hs)) { p(3, 2, 1, 1, ha2); p(5, 2, 1, 1, ha2); } // sobrancelhas
     if (f === 'mulhermaravilha') { p(1, 0, 7, 1, '#FFD166'); p(4, 0, 1, 1, '#E63946'); }
   }
   // chapéus
@@ -197,10 +251,18 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   if (hatT === 'flor') { p(6, 0, 3, 2, hatC); p(7, 0, 1, 1, '#FFFFFF'); p(6, 2, 1, 1, '#3E8424'); }
   if (hatT === 'quepe') { p(1, -1, 7, 2, hatC); p(1, 1, 7, 1, '#111111'); p(4, -1, 1, 1, '#FFD166'); }
   if (hatT === 'capacete') { p(1, -2, 7, 3, hatC); p(0, 1, 9, 1, tom(hatC, -0.2)); p(2, -2, 2, 1, tom(hatC, 0.4)); }
+  if (hatT === 'cowboy') { p(-1, 0, 11, 1, hatC); p(1, -2, 7, 2, hatC); p(1, -1, 7, 1, tom(hatC, -0.35)); p(-1, -1, 1, 1, hatC); p(9, -1, 1, 1, hatC); }
+  if (hatT === 'viseira') { p(1, 0, 7, 1, hatC); p(6, 1, 3, 1, tom(hatC, -0.25)); }
+  if (hatT === 'bandana') { p(1, -1, 7, 2, hatC); p(8, 1, 1, 2, hatC); p(2, -1, 1, 1, '#FFFFFF'); p(5, 0, 1, 1, '#FFFFFF'); }
+  if (hatT === 'coroa') { p(1, -1, 7, 2, '#FFD166'); p(1, -2, 1, 1, '#FFD166'); p(4, -2, 1, 1, '#FFD166'); p(7, -2, 1, 1, '#FFD166'); p(4, -1, 1, 1, '#E63946'); p(2, 0, 1, 1, '#2E86C1'); p(6, 0, 1, 1, '#27AE60'); }
+  if (hatT === 'pirata') { p(0, -2, 9, 3, '#1B1B1B'); p(-1, 0, 11, 1, '#1B1B1B'); p(4, -1, 1, 1, '#FFFFFF'); p(5, 3, 1, 1, '#111111'); p(1, 2, 7, 1, 'rgba(0,0,0,.6)'); }
   if (hatT === 'chef') { p(1, -5, 7, 5, '#FFFFFF'); p(0, -5, 9, 2, '#FFFFFF'); p(1, 0, 7, 1, '#DADADA'); p(6, -5, 2, 5, '#EDEDED'); }
   // óculos
   if (f !== 'batman' && f !== 'astronauta') {
     if (o.oculos === 'escuros') { p(2, 3, 2, 1, '#111111'); p(5, 3, 2, 1, '#111111'); p(4, 3, 1, 1, '#333333'); }
+    if (o.oculos === 'redondo') { p(2, 3, 2, 1, 'rgba(40,40,40,.7)'); p(5, 3, 2, 1, 'rgba(40,40,40,.7)'); p(3, 3, 1, 1, '#8ECAE6'); p(5, 3, 1, 1, '#8ECAE6'); }
+    if (o.oculos === 'coracao') { p(2, 3, 2, 1, '#E63946'); p(5, 3, 2, 1, '#E63946'); p(4, 3, 1, 1, '#C2185B'); }
+    if (o.oculos === 'mergulho') { p(1, 2, 7, 2, '#2EC4B6'); p(2, 2, 5, 1, '#8ECAE6'); p(0, 2, 1, 1, '#1B1B1B'); p(8, 2, 1, 1, '#1B1B1B'); }
     if (o.oculos === 'grau') { p(2, 3, 2, 1, 'rgba(30,30,30,.6)'); p(5, 3, 2, 1, 'rgba(30,30,30,.6)'); p(3, 3, 1, 1, olho); p(5, 3, 1, 1, olho); }
   }
 }

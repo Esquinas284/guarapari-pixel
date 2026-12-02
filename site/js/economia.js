@@ -69,8 +69,9 @@ export class Economia {
     this.museu = new Set(ls.get('gp_museu', [])); this.upg = new Set(ls.get('gp_upg', []));
     this.diaK = hoje(); this.diario = ls.get('gp_diario', null);
     if (!this.diario || this.diario.d !== this.diaK) this.diario = { d: this.diaK, cavados: [], cocos: [], pedidos: [], conversas: [], presentes: [] };
+    this.diario.lixo ||= [];
   }
-  setWorld(world) { this.w = world; this.lg = lugaresEco(world); this.cant = canteiros(this.lg); this.spots = this.gerarSpots(); }
+  setWorld(world) { this.w = world; this.lg = lugaresEco(world); this.cant = canteiros(this.lg); this.spots = this.gerarSpots(); this.lixos = this.gerarLixo(); }
   salvar() { ls.set('gp_inv', this.inv); ls.set('gp_horta', this.horta); ls.set('gp_amizade', this.amizade); ls.set('gp_museu', [...this.museu]); ls.set('gp_upg', [...this.upg]); ls.set('gp_diario', this.diario); }
 
   // ---------- mochila ----------
@@ -129,6 +130,18 @@ export class Economia {
   temPedido(p) { return ITENS[p.k] ? this.tem(p.k, p.n) : this.contaTipo(p.k) >= p.n; }
   entregar(p) { if (p.feito || !this.temPedido(p)) return false; ITENS[p.k] ? this.tirar(p.k, p.n) : this.tirarTipo(p.k, p.n); this.diario.pedidos.push(p.id); this.somar(p.m.u, 40); this.salvar(); return true; }
 
+  // ---------- lixo nas praias (novo todo dia): recolher dá moedas ----------
+  gerarLixo() {
+    const r = rng(hashStr('lixo' + hoje())), rows = [], out = [];
+    for (let y = 3; y < 236; y++) if (this.w.sandW[y] > 0 && !isRocky(y)) rows.push(y);
+    for (let i = 0; i < 26; i++) { const y = rows[Math.floor(r() * rows.length)]; out.push({ id: i, x: (this.w.coast[y] + 0.3 + r() * 2.4) * TS, y: y * TS + 1 + r() * 6, k: Math.floor(r() * 4) }); }
+    return out;
+  }
+  recolher(px, py) {
+    for (const l of this.lixos) { if (this.diario.lixo.includes(l.id) || Math.abs(l.x - px) > 6 || Math.abs(l.y - py) > 6) continue; this.diario.lixo.push(l.id); this.salvar(); return l; }
+    return null;
+  }
+
   // ---------- escavação (pontos novos todo dia) ----------
   gerarSpots() {
     const r = rng(hashStr('cavar' + hoje())), out = [];
@@ -176,6 +189,14 @@ export class Economia {
       for (let i = 0; i < 4; i++) P(quadro.x + i * 3.5, quadro.y - 12 + (i % 2), 3, 4, i === 0 ? '#FFFFFF' : '#FFE8A0'); if (Math.sin(t * 3) > 0) P(quadro.x + 6, quadro.y - 16, 1, 1, '#FFD166'); }
     if (vis(museu.x, museu.y)) { P(museu.x - 8, museu.y - 4, 16, 3, '#8E3B46'); pixelText(ctx, 'MUSEU', museu.x - 7, museu.y - 4, '#FFD166'); }
     if (vis(cozinha.x, cozinha.y)) { P(cozinha.x - 6, cozinha.y - 3, 12, 3, '#B5651D'); P(cozinha.x - 2, cozinha.y - 6, 4, 3, '#F2F2F2'); }
+    // lixo na areia
+    for (const l of this.lixos) {
+      if (this.diario.lixo.includes(l.id) || !vis(l.x, l.y, 10)) continue;
+      if (l.k === 0) { P(l.x, l.y, 1, 3, '#8ECAE6'); P(l.x, l.y - 1, 1, 1, '#2E86C1'); }            // garrafa pet
+      else if (l.k === 1) { P(l.x, l.y, 2, 2, '#C0392B'); P(l.x, l.y, 2, 1, '#E8E8E8'); }            // latinha
+      else if (l.k === 2) { P(l.x - 1, l.y, 3, 2, 'rgba(240,240,240,.85)'); P(l.x, l.y - 1, 1, 1, 'rgba(240,240,240,.85)'); } // sacolinha
+      else { P(l.x, l.y, 2, 1, '#F2F2F2'); P(l.x + 2, l.y, 1, 1, '#FF8C42'); }                       // bituca
+    }
     // pontos de escavação (brilham)
     for (const s of this.spots) {
       if (this.diario.cavados.includes(s.id) || !vis(s.x, s.y, 10)) continue;
