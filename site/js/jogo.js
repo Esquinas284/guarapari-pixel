@@ -25,7 +25,8 @@ export const N_CONCHAS = 24;
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const SHIRTS = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1', '#FFFFFF', '#FF8C42', '#27AE60'];
 const LUGARES = [...LANDMARKS, ...AREAS_INFO].filter(l => !['rodovia', 'tres-ilhas', 'ilha-rasa'].includes(l.id));
-const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela']);
+const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela', 'posto-saude']);
+const L_POSTO = LANDMARKS.find(l => l.id === 'posto-saude');
 
 export const MISSOES = [
   { id: 'falar3', txt: 'Converse com 3 moradores', meta: 3, ev: 'falar' },
@@ -69,6 +70,7 @@ export const MISSOES = [
   { id: 'carang15', txt: 'Faça 15 pontos na caça aos caranguejos', meta: 1, ev: 'carang15' },
   { id: 'corrida', txt: 'Termine a corrida de bike da orla', meta: 1, ev: 'corrida' },
   { id: 'perfeito', txt: 'Faça um PERFEITO x3 no frescobol', meta: 1, ev: 'fresco30' },
+  { id: 'checkup', txt: 'Faça um check-up no Posto de Saúde', meta: 1, ev: 'checkup' },
 ];
 const DICAS = [
   'Dizem que tem conchas escondidas na areia… procura brilho!',
@@ -288,6 +290,7 @@ export class Jogo {
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) return { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
     if (!this.dentro && p.modo === 'pe' && dist(this.mirante, p) < 12) return { tipo: 'mirante', label: '🔭 Olhar a vista do Mirante' };
+    if (!this.dentro && L_POSTO && dist({ x: (L_POSTO.x + 4.5) * TS, y: (L_POSTO.y + L_POSTO.h) * TS + 3 }, p) < 12) return { tipo: 'posto', label: '🏥 Entrar no Posto de Saúde' };
     if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) return { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
       const sj = this.spotsJogo, rec = this.recordes;
@@ -362,6 +365,7 @@ export class Jogo {
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo === 'urna') return this.ui.eleicao();
+    if (a.tipo === 'posto') return this.ui.posto();
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
       await this.ui.tutorial(a.tipo);

@@ -388,6 +388,27 @@ function drawLandmarks(ctx, info) {
       else P(ctx, cx, cy + 4, 34, 1, '#4A4850');
     }
   }
+  if (L['posto-saude']) { const l = L['posto-saude'], x = (l.x + 1) * TS, y = (l.y + 1) * TS; // Posto de Saúde (votado pelos moradores)
+    P(ctx, x - 2, y + 2, 60, 32, '#CFC6B8'); P(ctx, x - 2, y + 2, 60, 1, '#E3DCCF');                   // calçada
+    P(ctx, x + 3, y + 33, 52, 2, 'rgba(0,0,0,.25)');
+    P(ctx, x + 2, y + 8, 52, 24, '#FAFAFA'); P(ctx, x + 50, y + 8, 4, 24, '#E0E0E0');                   // paredes
+    P(ctx, x, y + 5, 56, 4, '#C0392B'); P(ctx, x, y + 5, 56, 1, '#E74C3C'); P(ctx, x + 1, y + 9, 54, 1, 'rgba(0,0,0,.15)'); // marquise
+    P(ctx, x - 1, y - 3, 58, 8, '#0B6E4F'); P(ctx, x - 1, y - 3, 58, 1, '#14946B');                      // letreiro
+    pixelText(ctx, 'POSTO DE SAUDE', x + 28 - Math.floor(pixelTextWidth('POSTO DE SAUDE') / 2), y - 1, '#FFFFFF');
+    P(ctx, x + 4, y + 12, 8, 8, '#FFFFFF'); P(ctx, x + 4, y + 12, 8, 1, '#DDD');                          // cruz na parede
+    P(ctx, x + 7, y + 13, 2, 6, '#E63946'); P(ctx, x + 5, y + 15, 6, 2, '#E63946');
+    for (const wx of [14, 38, 46]) { P(ctx, x + wx, y + 13, 6, 6, '#8ECAE6'); P(ctx, x + wx, y + 13, 6, 1, '#5DADE2'); P(ctx, x + wx + 3, y + 13, 1, 6, '#FFFFFF'); }
+    P(ctx, x + 23, y + 18, 10, 14, '#8ECAE6'); P(ctx, x + 28, y + 18, 1, 14, '#5DADE2'); P(ctx, x + 22, y + 17, 12, 1, '#C0392B'); // porta de vidro
+    P(ctx, x + 2, y + 24, 52, 1, '#E63946');                                                               // faixa vermelha
+    // ambulância estacionada
+    P(ctx, x + 58, y + 22, 14, 8, '#FFFFFF'); P(ctx, x + 68, y + 23, 4, 3, '#8ECAE6'); P(ctx, x + 58, y + 26, 14, 1, '#E63946');
+    P(ctx, x + 62, y + 23, 3, 3, '#E63946'); P(ctx, x + 63, y + 22, 1, 5, '#E63946'); P(ctx, x + 61, y + 24, 5, 1, '#E63946');
+    P(ctx, x + 60, y + 30, 2, 2, '#1B1B1B'); P(ctx, x + 68, y + 30, 2, 2, '#1B1B1B'); P(ctx, x + 64, y + 21, 2, 1, '#2E86C1');
+    // banco, canteiro e placa de inauguração
+    P(ctx, x - 6, y + 26, 6, 2, '#8A5A35'); P(ctx, x - 6, y + 28, 1, 2, '#5A3A22'); P(ctx, x - 1, y + 28, 1, 2, '#5A3A22');
+    P(ctx, x + 2, y + 31, 18, 2, '#3E8424'); P(ctx, x + 4, y + 30, 1, 1, '#E63946'); P(ctx, x + 9, y + 30, 1, 1, '#FFD166'); P(ctx, x + 14, y + 30, 1, 1, '#F7B2AD');
+    P(ctx, x + 36, y + 30, 16, 4, '#8E3B46'); P(ctx, x + 37, y + 31, 14, 2, '#FFD166');
+  }
   { const l = L.placa; const x = l.x * TS, y = l.y * TS;
     P(ctx, x + 5, y + 14, 2, 10, '#5A3A22'); P(ctx, x + 33, y + 14, 2, 10, '#5A3A22');
     P(ctx, x, y, 40, 15, '#1F5C3A'); P(ctx, x + 1, y + 1, 38, 13, '#2E7D4F');

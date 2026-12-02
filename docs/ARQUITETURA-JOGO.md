@@ -40,3 +40,8 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 4. **Mundo maior:** interiores do Radium, da Câmara e do quiosque; píer; ilhas de barco; clima (chuva, ressaca); eventos de verão.
 5. **Economia:** trabalhos por profissão (salva-vidas resgata, pescador vende peixe, garçom entrega moqueca) que pagam moedas.
 6. **Temporadas:** ranking semanal com prêmios, eleição para prefeito dentro do jogo.
+
+## Posto de Saúde (votado nos Stories)
+- Landmark `posto-saude` (config.js, x39 y138 10×5), desenhado em `drawLandmarks` (paint.js) com letreiro, cruz, porta de vidro e ambulância. Colisão via `BLOQUEIA`.
+- Moradores do setor `saude` trabalham na frente do posto (gente.js); bombeiros seguem no Centro.
+- No jogo: chegar na porta mostra "🏥 Entrar no Posto de Saúde" → `openPosto()` (app.js): check-up 1×/dia (+30 XP, +25 moedas, dica de um profissional real) e lista da equipe. Missão diária `checkup`.

@@ -487,6 +487,25 @@ function openEleicao() {
     ${e.aberta ? `<div class="comovota"><b>Como votar:</b> comente <code>VOTO</code> + o número do candidato no último vídeo da <a href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">@${SITE.instagram}</a>. Um voto por pessoa.</div>
       <p class="hint small">Só morador vota. Quem ganhar vê a promessa virar de verdade no mapa.</p>` : ''}`, 'eleicao');
 }
+// ---------- POSTO DE SAÚDE (votado pelos moradores nos Stories) ----------
+const DICAS_SAUDE = ['Bebe água! Guarapari no verão não perdoa.', 'Protetor solar de 2 em 2 horas, hein.', 'Caminhada na orla de manhã faz bem pro coração.', 'Dormir bem conta como remédio.', 'Fruta da estação: tem acerola e coco por aqui.', 'Mergulho depois de comer? Espera um pouquinho.'];
+function openPosto() {
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), feito = localStorage.getItem('gp_checkup') === hoje;
+  const equipe = city.moradores.filter(m => m.s === 'ativo' && (PROF[m.p]?.setor === 'saude'));
+  openSheet(`<h2>🏥 Posto de Saúde</h2>
+    <p class="hint">Construído porque <b>vocês votaram nos Stories</b>. Os profissionais de saúde da cidade atendem aqui.</p>
+    <button class="btn primary wide" id="pCheck" ${feito ? 'disabled' : ''}>${feito ? '✅ Check-up de hoje feito' : '🩺 Fazer o check-up do dia (+XP e moedas)'}</button>
+    <h3>👩‍⚕️ Equipe (${equipe.length})</h3>${equipe.slice(0, 30).map(m => linhaMorador(m)).join('') || '<p class="empty">Nenhum profissional ainda. É médico(a), enfermeiro(a) ou dentista? Comenta no Instagram!</p>'}
+    <p class="hint small">A cidade precisa de mais gente da saúde: comenta NOME + PROFISSÃO no Instagram da @${SITE.instagram}.</p>`, 'posto');
+  bindRows();
+  $('#pCheck')?.addEventListener('click', () => {
+    try { localStorage.setItem('gp_checkup', hoje); } catch {}
+    const m = equipe[Math.floor(Math.random() * equipe.length)];
+    jogo?.som('missao'); prog.ganhar(30, 25, '🩺 Check-up feito'); jogo?.evento('checkup');
+    toast(`🩺 ${m ? m.n + ' (@' + m.u + ')' : 'A equipe'} te atendeu: "${DICAS_SAUDE[Math.floor(Math.random() * DICAS_SAUDE.length)]}"`);
+    openPosto();
+  });
+}
 function updEleChip() {
   const b = $('#eleChip'), e = city?.eleicao; if (!b) return;
   if (!e || !e.candidatos?.length) { b.hidden = true; return; }
@@ -545,6 +564,7 @@ function openLandmark(l) {
     const f = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador);
     extra = f.length ? `<h3>Os ${f.length} fundadores</h3>${f.map(m => linhaMorador(m, `<span class="andar">${m.fundador}º</span>`)).join('')}` : '<p class="empty">20 vagas. Os 20 primeiros moradores entram aqui.</p>';
   }
+  if (l.id === 'posto-saude') return openPosto();
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
   openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
@@ -668,6 +688,7 @@ const jogoUI = {
   },
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
+  posto: () => openPosto(),
   tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');

@@ -111,6 +111,7 @@ export class Gente {
       tr = { ...this.orla(y0 + Math.floor(h(13) * (y1 - y0))), r: 0, nome: 'Patrulhando a orla', emoji: '👮', act: 'ordem', patrol: [y0, y1] };
     } else if (m.p === 'gari') { const rows = this.sandRows(m.b); tr = { ...this.orla(rows[0]), r: 0, nome: 'Varrendo a orla', emoji: '🧹', act: 'ordem', patrol: [rows[0], rows[rows.length - 1]] }; }
     else if (m.p === 'advogado' || m.p === 'servidor') tr = { ...front(L.camara, (h(12) - 0.5) * 24), r: 4, nome: 'Trabalhando na Câmara', emoji: '🏛️', act: 'ordem' };
+    else if (sp === 'saude' && L['posto-saude']) tr = { ...front(L['posto-saude'], (h(12) - 0.5) * 40), r: 4, nome: 'Atendendo no Posto de Saúde', emoji: '🩺', act: 'saude' };
     else if (sp === 'saude' || m.p === 'bombeiro') tr = { ...jit({ x: BAIRRO.centro.lx * TS, y: BAIRRO.centro.ly * TS + 4 }, 14), r: 4, nome: 'Atendendo no Centro', emoji: '🩺', act: 'saude' };
     else if (sp === 'saber') tr = { ...jit({ x: BAIRRO.ipiranga.lx * TS, y: BAIRRO.ipiranga.ly * TS + 4 }, 12), r: 4, nome: m.p === 'estudante' ? 'Na escola' : 'Dando aula na escola', emoji: '🎒', act: 'saber' };
     else if (sp === 'noite') tr = { ...role, nome: 'Trabalhando na noite da orla', emoji: '🎧', act: 'noite' };

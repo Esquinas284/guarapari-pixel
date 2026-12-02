@@ -92,6 +92,8 @@ export const LANDMARKS = [
     info: 'Quando ela seca, Setiba decide no voto o que fazer.' },
   { id: 'panela', nome: 'Panela de Barro de Meaípe', x: 50, y: 203, w: 4, h: 3,
     info: 'Meaípe, a capital da moqueca capixaba. Sem dendê. Sem leite de coco. Sem discussão.' },
+  { id: 'posto-saude', nome: 'Posto de Saúde', x: 39, y: 138, w: 10, h: 5,
+    info: 'Construído porque os moradores votaram nos Stories. Os médicos, enfermeiros e dentistas da cidade trabalham aqui. Passa pra um check-up!' },
   { id: 'placa', nome: 'Entrada da cidade', x: 34, y: 10, w: 5, h: 3,
     info: 'Bem-vindo a Guarapari Pixel. Cada seguidor é um morador.' },
 ];
