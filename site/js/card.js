@@ -44,7 +44,7 @@ export async function gerarCartao(m, staticCv) {
   // avatar
   x.fillStyle = '#FFFFFF'; x.fillRect(80, 1300, 300, 400);
   x.fillStyle = '#8ECAE6'; x.fillRect(92, 1312, 276, 376);
-  avatarFantasia(drawAvatar, x, 118, 1340, 14, m);
+  avatarFantasia(drawAvatar, x, 120, 1320, 14, m);
 
   const prof = PROF[m.p] || PROF['faz-tudo'];
   x.textAlign = 'left'; x.fillStyle = '#FFFFFF';

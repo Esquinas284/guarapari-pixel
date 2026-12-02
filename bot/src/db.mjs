@@ -31,7 +31,7 @@ export function exportSite(db, file, dia) {
   let base = {};
   try { base = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
   const out = { ...base, demo: false, dia, populacao: db.d.seguidores, atualizado_em: new Date().toISOString(),
-    moradores: db.d.moradores.map(({ u, n, p, pt, b, bt, d, o, s, ep }) => ({ u, n, p, pt, b, bt, d, o, s, ep })) };
+    moradores: db.d.moradores.map(({ u, n, p, pt, b, bt, d, o, s, ep, v }) => ({ u, n, p, pt, b, bt, d, o, s, ep, v })) };
   delete out.demo_moradores;
   // só grava (e muda atualizado_em) quando algo mudou de verdade: evita commit à toa a cada ciclo
   const semData = o => JSON.stringify({ ...o, atualizado_em: null });

@@ -4,8 +4,9 @@
 import { TS, MAP_W, MAP_H, LANDMARKS, AREAS_INFO, BAIRROS, BAIRRO, PROF } from './config.js';
 import { T, isRocky } from './world.js';
 import { hashStr, rng, pick, pixelText } from './util.js';
-import { outfitOf, profTxt, mini } from './gente.js';
-import { desenharVisual, lookPadrao } from './avatar.js';
+import { outfitOf, profTxt } from './gente.js';
+import { lookPadrao, normalizarLook } from './avatar.js';
+import { desenharBoneco } from './boneco.js';
 import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
@@ -118,15 +119,22 @@ export class Jogo {
     else {
       nome = eu.nome || 'Visitante';
       const r = rng(hashStr(nome) + (eu.v || 0));
-      look = { ...lookPadrao(), skin: pick(r, SKIN), shirt: pick(r, SHIRTS), hair: pick(r, ['#1B1B1B', '#3B2A1E', '#6B4423', '#E8C35A']), hs: pick(r, ['curto', 'longo', 'coque', 'curto']), hatT: r() < 0.35 ? 'bone' : 'nenhum' };
+      look = { ...lookPadrao(), skin: pick(r, SKIN), shirt: pick(r, SHIRTS), hair: pick(r, ['#1B1B1B', '#3B2A1E', '#6B4423', '#E8C35A']), hs: pick(r, ['curto', 'longo', 'coque', 'cacheado', 'blackpower']), hatT: r() < 0.35 ? 'bone' : 'nenhum' };
     }
-    const salvo = ls.get('gp_look', null); if (salvo) look = salvo;
+    // visual salvo neste aparelho (por identidade: o seu @ ou visitante)
+    const salvos = ls.get('gp_looks', {}), chave = m ? '@' + m.u : 'visitante';
+    if (salvos[chave]) look = normalizarLook(salvos[chave]);
+    else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
+    look = normalizarLook(look);
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
   stop() { if (this.dentro) this.sairDeCasa(); this.on = false; this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
-  setLook(l) { if (this.p) this.p.look = l; ls.set('gp_look', l); }
+  setLook(l) {
+    if (!this.p) return; this.p.look = l;
+    const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
+  }
 
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
@@ -226,11 +234,11 @@ export class Jogo {
     if (this.dentro) {
       const D = this.dentro;
       if (D.donoPos && dist(D.donoPos, D.p) < 14) return { tipo: 'npc', m: D.dono, label: D.dormindo ? `😴 @${D.dono.u} tá dormindo… acordar?` : `💬 Falar com @${D.dono.u}` };
-      return { tipo: 'sairCasa', label: '🚪 Sair (vá até a porta)' };
+      return { tipo: 'sairCasa', label: D.minha ? '🚪 Sair da minha casa' : '🚪 Sair da casa' };
     }
     if (p.modo !== 'pe') return { tipo: 'descer', label: `⬇ Descer ${p.modo === 'carro' ? 'do carro' : p.modo === 'bike' ? 'da bike' : 'do cavalo'}` };
     // colado na porta: entrar tem prioridade (o dono costuma ficar parado ali na frente)
-    const porta = this.portaPerto(5); if (porta) return { tipo: 'casa', lot: porta, label: porta.moradores.length > 1 ? `🏢 Entrar no prédio (${porta.moradores.length} aptos)` : `🚪 Entrar na casa de @${porta.moradores[0].u}` };
+    const porta = (this.t || 0) > (this.portaBloq || 0) && this.portaPerto(5); if (porta) return { tipo: 'casa', lot: porta, label: porta.moradores.length > 1 ? `🏢 Entrar no prédio (${porta.moradores.length} aptos)` : `🚪 Entrar na casa de @${porta.moradores[0].u}` };
     let best = null, bd = NEAR;
     for (const [m, st] of this.gente.cur) {
       if (st.hidden || st.car || st.act === 'preso' || m === this.morador) continue;
@@ -244,7 +252,7 @@ export class Jogo {
     const car = this.pt.carros.find(c => dist(c, p) < 12); if (car) return { tipo: 'carro', c: car, label: '🚗 Dirigir este carro' };
     const bk = this.pt.bikes.find(b => dist(b, p) < 14); if (bk) return { tipo: 'bike', label: '🚲 Pegar uma bike' };
     const cv = this.pt.cavalos.find(c => dist(c, p) < 13); if (cv) return { tipo: 'cavalo', c: cv, label: '🐴 Montar no cavalo' };
-    const lot = this.portaPerto(); if (lot) return { tipo: 'casa', lot, label: lot.moradores.length > 1 ? `🏢 Entrar no prédio (${lot.moradores.length} aptos)` : `🚪 Entrar na casa de @${lot.moradores[0].u}` };
+    const lot = (this.t || 0) > (this.portaBloq || 0) && this.portaPerto(); if (lot) return { tipo: 'casa', lot, label: lot.moradores.length > 1 ? `🏢 Entrar no prédio (${lot.moradores.length} aptos)` : `🚪 Entrar na casa de @${lot.moradores[0].u}` };
     const cr = this.live.crab; if (cr && dist(cr, p) < 14) return { tipo: 'monazito', label: '🦀 Falar com o Monazito' };
     const v = this.tile(p.x, p.y), tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS);
     if (v === T.SAND || v === T.BLACK || v === T.SHALLOW) {
@@ -269,6 +277,7 @@ export class Jogo {
     const p = this.p;
     if (a.tipo === 'npc') return this.ui.falar(a.m);
     if (a.tipo === 'descer') return this.descer();
+    if (a.tipo === 'sairCasa') return this.sairDeCasa();
     if (a.tipo === 'dog') {
       if (!this.pet) { this.pet = { id: a.d.id, nome: a.d.nome, cor: a.d.cor }; ls.set('gp_pet', this.pet); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + a.d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar'); }
       else { this.som('oi'); this.ui.toast(`🐶 ${a.d.nome} abanou o rabo de felicidade!`); }
@@ -298,19 +307,25 @@ export class Jogo {
   entrarCasa(lot, dono) {
     const room = gerarInterior(dono), st = this.gente.cur.get(dono);
     const emCasa = st && (st.k === 'casa' || st.hidden);
-    this.dentro = { lot, dono, room, p: { x: ROOM_W / 2, y: ROOM_H - 8, moving: false }, dormindo: !!st?.hidden, donoPos: emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
-    this.alvo = null; this.som('porta'); this.evento('casa');
-    this.ui.entrou(this.dentro, emCasa ? null : st);
+    const minha = this.morador && dono.u === this.morador.u;
+    this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
+      donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
+    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) this.evento('casa');
+    this.ui.entrou(this.dentro, minha || emCasa ? null : st);
   }
   sairDeCasa() {
-    const f = this.dentro.fora; this.dentro = null; this.p.x = f.x; this.p.y = f.y + 2; this.alvo = null; this.som('porta'); this.ui.saiu();
+    const f = this.dentro.fora; this.dentro = null; this.alvo = null; this.p.vx = this.p.vy = 0;
+    // sai pra calçada, um passo pra fora da porta
+    let pos = { x: f.x, y: f.y };
+    for (const dy of [7, 9, 5, 3]) if (this.livre(f.x, f.y + dy, 'pe')) { pos = { x: f.x, y: f.y + dy }; break; }
+    this.p.x = pos.x; this.p.y = pos.y; this.portaBloq = (this.t || 0) + 1.2; this.som('porta'); this.ui.saiu();
   }
   updateDentro(dt, t) {
     const D = this.dentro, q = D.p, { dx, dy } = this.input(), v = 34;
     q.moving = !!(dx || dy);
     const nx = q.x + dx * v * dt, ny = q.y + dy * v * dt;
     if (livreDentro(D.room, nx, q.y)) q.x = nx; if (livreDentro(D.room, q.x, ny)) q.y = ny;
-    if (dy > 0 && naPorta(D.room, q.x, q.y + 1)) return this.sairDeCasa();
+    if (dy > 0 && t - D.desde > 0.6 && naPorta(D.room, q.x, q.y + 1)) return this.sairDeCasa();
     if (D.donoPos && !D.dormindo) D.donoPos.x = posSofa(D.room).x + Math.sin(t * 0.6) * 6;
     this.ui.prompt(this.perto());
   }
@@ -325,19 +340,20 @@ export class Jogo {
     desenharInterior(P, ctx, D.room, t);
     const ents = [];
     if (D.donoPos) ents.push({ y: D.donoPos.y, f: () => {
-      if (D.dormindo) { mini(P, D.donoPos.x - 2, D.donoPos.y - 9, D.dono.look || outfitOf(D.dono), t, false); const zy = D.donoPos.y - 16 - ((t * 5) % 6); pixelText(ctx, 'Z', D.donoPos.x + 3, zy, '#0B2545'); }
-      else mini(P, Math.round(D.donoPos.x - 2), Math.round(D.donoPos.y - 7), D.dono.look || outfitOf(D.dono), t, true);
+      const lk = D.dono.look || outfitOf(D.dono);
+      if (D.dormindo) { desenharBoneco(P, D.donoPos.x, D.donoPos.y, lk, t, { corte: D.donoPos.y - 7 }); const cama = D.room.moveis.find(f => f.tipo === 'cama'); P(cama.x + 1, D.donoPos.y - 7, cama.w - 2, 8, cama.cor); const zy = D.donoPos.y - 18 - ((t * 5) % 6); pixelText(ctx, 'Z', D.donoPos.x + 4, zy, '#0B2545'); }
+      else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
     } });
-    ents.push({ y: D.p.y, f: () => desenharVisual(P, Math.round(D.p.x - 2), Math.round(D.p.y - 7), this.p.look, t, D.p.moving) });
+    ents.push({ y: D.p.y, f: () => desenharBoneco(P, D.p.x, D.p.y + 1, this.p.look, t, { walk: D.p.moving }) });
     if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
     ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
     // nomes (tela)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const tag = (txt, x, y, cor) => { ctx.font = `600 ${Math.round(12 * dpr)}px "Pixelify Sans", sans-serif`; ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, x, y); ctx.fillStyle = cor; ctx.fillText(txt, x, y); };
-    tag('▼ ' + this.p.nome, ox + D.p.x * s, oy + (D.p.y - 11) * s, '#FFD166');
-    if (D.donoPos) tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - (D.dormindo ? 13 : 11)) * s, '#FFFFFF');
+    tag('▼ ' + this.p.nome, ox + D.p.x * s, oy + (D.p.y - 16) * s, '#FFD166');
+    if (D.donoPos) tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(`CASA DE @${D.dono.u}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.minha ? 'MINHA CASA' : `CASA DE @${D.dono.u}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px, py) { const tf = this.dentro?.tf; if (tf) this.alvo = { x: (px - tf.ox) / tf.s, y: (py - tf.oy) / tf.s }; }
 
@@ -384,17 +400,17 @@ export class Jogo {
       desenharDog(P, Math.round(tr.x), Math.round(tr.y + 2), this.pet.cor, t, p.moving, p.vx >= 0 ? 1 : -1);
     }
     if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin); return; }
-    if (p.modo === 'bike') { desenharBike(P, x, y + 1, p.ang, t, p.moving); desenharVisual(P, x - 2, y - 9, p.look, t, p.moving); return; }
-    if (p.modo === 'cavalo') { desenharCavalo(P, x, y, p.ang, p.veic.cor, t, p.moving); desenharVisual(P, x - 2, y - 11, p.look, t, false); return; }
+    if (p.modo === 'bike') { desenharBoneco(P, x, y - 1, p.look, t, { walk: p.moving }); desenharBike(P, x, y + 1, p.ang, t, p.moving); return; }
+    if (p.modo === 'cavalo') { desenharCavalo(P, x, y, p.ang, p.veic.cor, t, p.moving); desenharBoneco(P, x, y - 3, p.look, t, { corte: y - 5 }); return; }
     P(x - 3, y + 1, 7, 1, 'rgba(255,209,102,.8)');
     if (p.nadando) {
-      desenharVisual((xx, yy, w, h, c) => { if (yy < y - 3) P(xx, yy, w, h, c); }, x - 2, y - 4, p.look, t, false);
-      P(x - 4, y, 9, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 5, y - 1, 2, 1, 'rgba(255,255,255,.6)');
-    } else desenharVisual(P, x - 2, y - 7, p.look, t, p.moving);
+      desenharBoneco(P, x, y + 4, p.look, t, { corte: y - 2 });
+      P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
+    } else desenharBoneco(P, x, y + 1, p.look, t, { walk: p.moving });
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 12 : 17));
+    const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 16 : this.p.modo === 'carro' ? 10 : 20));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = '600 13px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;

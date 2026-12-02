@@ -10,6 +10,7 @@ import { parseComment } from './parse.mjs';
 import { pickReply } from './replies.mjs';
 import { DB, exportSite } from './db.mjs';
 import { criarPublicador } from './publicar.mjs';
+import { lerCodigo } from '../../site/js/boneco.js';
 import { PROF, BAIRRO } from '../../site/js/config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,9 +50,18 @@ let myUser = null;
 const diaAtual = () => Math.max(1, Math.floor((Date.now() - new Date(CFG.launch + 'T00:00:00-03:00').getTime()) / 864e5) + 1);
 
 function decide(c) {
-  const p = parseComment(c.text, c.username);
   const u = c.username || c.from?.username;
   if (!u) return null;
+  // "VISUAL GPXXXXXXXXX": o visual que a pessoa montou no site (só vale pro próprio @, por isso vem pelo comentário)
+  const cod = String(c.text || '').toUpperCase().match(/\bGP[0-9A-Z]{9}\b/);
+  if (cod && lerCodigo(cod[0])) {
+    const m = db.byUser(u);
+    if (!m) return { acao: 'responder', texto: pickReply('visualSemCasa', {}) };
+    m.v = cod[0]; m.vEm = new Date().toISOString();
+    log(`visual novo @${u}: ${cod[0]}`);
+    return { acao: 'responder', texto: pickReply('visual', { n: m.n }) };
+  }
+  const p = parseComment(c.text, c.username);
   if (p.kind === 'ignorar') return { acao: 'nada' };
   if (p.kind === 'ofensa') return { acao: 'ocultar' };
   if (p.kind === 'convite') {

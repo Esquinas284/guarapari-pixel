@@ -38,6 +38,14 @@ const T = {
     'Falta só o principal: teu nome + profissão 😄 Aí você entra na cidade!',
     'Quer aparecer no próximo episódio? Comenta NOME + PROFISSÃO 📋',
   ],
+  visual: [
+    'Visual novo carimbado, {n}! 🎨 Já tá valendo no mapa de Guarapari Pixel.',
+    '{n} chegou de visual novo 😎 Confere teu boneco no mapa (link na bio)!',
+    'Cartório da moda aprovou, {n} ✅🎨 Teu boneco já mudou na cidade.',
+  ],
+  visualSemCasa: [
+    'Que visual! 🎨 Mas pra aparecer na cidade, primeiro comenta teu NOME + PROFISSÃO que tu ganha casa 🏠',
+  ],
   atualizado: [
     'Atualizado no cartório: {n}, {p}{b} 📋',
     'Mudança registrada! Agora você é {p}{b} 🏠',

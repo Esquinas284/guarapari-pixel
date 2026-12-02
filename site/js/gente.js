@@ -4,6 +4,7 @@
 import { TS, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
 import { rodoviaX, isRocky } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
+import { visualDoMorador, desenharBoneco, retrato } from './boneco.js';
 
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
@@ -15,22 +16,7 @@ const PRAIA_DE = { itapebussu: 'praia-do-morro', ipiranga: 'praia-do-morro', muq
   'sao-gabriel': 'enseada-azul', coroado: 'meaipe', 'village-do-sol': 'meaipe', outros: 'santa-monica' };
 const TRABALHA_FDS = new Set(['mar', 'panela', 'turismo', 'ordem', 'saude', 'noite']);
 
-export function outfitOf(m) {
-  const r = rng(hashStr(m.u)), prof = PROF[m.p] || PROF['faz-tudo'], pt = (m.pt || '').toLowerCase();
-  const o = { skin: pick(r, SKIN), shirt: SETORES[prof.setor].cor, pants: pick(r, ['#2C3E50', '#34495E', '#5D4037', '#1A5276']),
-    hair: pick(r, ['#1B1B1B', '#3B2A1E', '#6B4423', '#E8C35A']), ph: r() * 6 };
-  if (prof.setor === 'ordem' && m.p !== 'gari' && m.p !== 'advogado' && m.p !== 'servidor' || /pol[ií]c|coronel|delegad|militar/.test(pt)) { o.shirt = '#2C5FA8'; o.hat = '#1B2A4A'; }
-  if (m.p === 'gari') { o.shirt = '#FF8C42'; o.hat = '#FF8C42'; }
-  if (m.p === 'salva-vidas') { o.shirt = '#FF3C38'; o.hat = '#FFD166'; }
-  if (m.p === 'pedreiro') { o.shirt = '#E8A33D'; o.hat = '#FFD166'; }
-  if (m.p === 'medico' || m.p === 'enfermeiro' || m.p === 'dentista') o.shirt = '#F2F2F2';
-  if (m.p === 'bombeiro') { o.shirt = '#C0392B'; o.hat = '#FFD166'; }
-  if (/batman/.test(pt)) Object.assign(o, { shirt: '#2B2B3A', hat: '#1B1B1B', cape: '#1B1B1B', pants: '#1B1B1B', skin: '#C98E66' });
-  if (/tartaruga/.test(pt)) Object.assign(o, { skin: '#4C9A2A', shirt: '#8A5A35', mask: '#FF8C42', hat: null, hair: '#4C9A2A' });
-  if (/prefeit/.test(pt)) o.tie = '#C0392B';
-  if (m.s === 'ilha_rasa') Object.assign(o, { shirt: '#FF8C42', pants: '#FF8C42', hat: null, stripes: true });
-  return o;
-}
+export const outfitOf = m => visualDoMorador(m);
 
 // bonequinho 5x8 px
 export function mini(P, x, y, o, t, walk = false) {
@@ -207,7 +193,7 @@ export class Gente {
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;
-    const ord = [...this.cur.entries()].filter(([, st]) => !st.hidden && vis(st.x, st.y)).sort((a, b) => a[1].y - b[1].y);
+    const ord = [...this.cur.entries()].filter(([m, st]) => !st.hidden && m.u !== this.oculto && vis(st.x, st.y)).sort((a, b) => a[1].y - b[1].y);
     const J = this.jail, jailVis = vis(J.x + 18, J.y + 10);
     if (jailVis) P(J.x + 1, J.y + 7, J.w - 2, J.h - 8, '#3A3A44');
     for (const [m, st] of ord) {
@@ -216,10 +202,10 @@ export class Gente {
         P(x, y + 7, 5, 1, 'rgba(0,0,0,.25)'); P(x, y, 5, 8, m.look.shirt); P(x, y + (st.dir < 0 ? 1 : 4), 5, 2, '#8ECAE6'); P(x + 1, y + 3, 3, 1, m.look.skin);
         continue;
       }
-      if (st.water) { P(x - 2, y + 6, 9, 2, '#F2F2F2'); P(x - 2, y + 7, 9, 1, '#FFD166'); }
-      mini(P, x, st.water ? y - 1 : y, m.look, t, st.moving);
-      if (st.rod) { P(x + 5, y - 3, 1, 6, '#6B4423'); P(x + 6, y - 4, 1, 1, '#6B4423'); P(x + 7, y - 3, 1, 9, 'rgba(255,255,255,.6)'); }
-      if (st.sign) { P(x + 6, y - 9, 1, 10, '#555'); P(x + 7, y - 9, 18, 7, '#FFD166'); pixelText(ctx, 'VOTE', x + 9, y - 8, '#8E3B46'); }
+      if (st.water) { P(x - 3, y + 6, 11, 2, '#F2F2F2'); P(x - 3, y + 7, 11, 1, '#FFD166'); }
+      desenharBoneco(P, st.x, st.y + 1, m.look, t, { walk: st.moving && !st.water, corte: st.water ? Math.round(st.y) - 1 : null });
+      if (st.rod) { P(x + 6, y - 6, 1, 8, '#6B4423'); P(x + 7, y - 7, 1, 1, '#6B4423'); P(x + 8, y - 6, 1, 12, 'rgba(255,255,255,.6)'); }
+      if (st.sign) { P(x + 7, y - 12, 1, 12, '#555'); P(x + 8, y - 12, 18, 7, '#FFD166'); pixelText(ctx, 'VOTE', x + 10, y - 11, '#8E3B46'); }
     }
     if (jailVis) { // grades por cima de quem está preso
       P(J.x, J.y, J.w, 7, '#5A5560'); pixelText(ctx, 'CADEIA', J.x + 6, J.y + 1, '#FFD166');
@@ -262,7 +248,8 @@ export class Gente {
     };
     const items = [];
     for (const [m, st] of this.cur) {
-      const [sx, sy] = toScreen(st.x, st.y - (st.hidden ? 22 : 9));
+      if (m.u === this.oculto) continue;
+      const [sx, sy] = toScreen(st.x, st.y - (st.hidden ? 22 : 15));
       if (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 30) continue;
       items.push({ m, st, sx, sy });
     }
@@ -316,7 +303,8 @@ export class Gente {
     let best = null, bd = r;
     for (const [m, st] of this.cur) {
       if (st.hidden) continue;
-      const d = Math.hypot(st.x - wx, st.y - 3 - wy);
+      if (m.u === this.oculto) continue;
+      const d = Math.hypot(st.x - wx, st.y - 6 - wy);
       if (d < bd) { bd = d; best = m; }
     }
     return best;
@@ -338,22 +326,5 @@ export const profTxt = m => {
   return m.pt || p.nome;
 };
 
-// avatar grande com fantasia (Batman / tartaruga ninja / preso) por cima do avatar padrão
-export function avatarFantasia(drawAvatar, ctx, x, y, s, m) {
-  drawAvatar(ctx, x, y, s, m);
-  const pt = (m.pt || '').toLowerCase();
-  const px = (cx, cy, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x + cx * s, y + cy * s, w * s, h * s); };
-  if (/batman/.test(pt)) {
-    px(4, 1, 8, 6, '#1B1B1B'); px(4, 0, 2, 1, '#1B1B1B'); px(10, 0, 2, 1, '#1B1B1B');
-    px(6, 5, 1, 1, '#FFFFFF'); px(9, 5, 1, 1, '#FFFFFF'); px(6, 7, 4, 2, '#C98E66'); px(7, 8, 2, 1, '#8E3B46');
-    px(4, 10, 8, 7, '#2B2B3A'); px(3, 10, 1, 9, '#1B1B1B'); px(12, 10, 1, 9, '#1B1B1B'); px(2, 12, 1, 8, '#1B1B1B'); px(13, 12, 1, 8, '#1B1B1B');
-    px(6, 12, 4, 1, '#FFD166'); px(7, 11, 2, 1, '#FFD166'); px(4, 16, 8, 1, '#FFD166');
-  }
-  if (/tartaruga/.test(pt)) {
-    px(5, 3, 6, 7, '#4C9A2A'); px(5, 2, 6, 1, '#4C9A2A'); px(4, 5, 8, 2, '#FF8C42'); px(3, 6, 2, 1, '#FF8C42'); px(2, 7, 2, 1, '#FF8C42');
-    px(6, 5, 1, 1, '#FFFFFF'); px(9, 5, 1, 1, '#FFFFFF'); px(7, 8, 2, 1, '#2F6B1F');
-    px(4, 10, 8, 7, '#8A5A35'); px(5, 11, 6, 5, '#C9A15A'); px(3, 11, 1, 5, '#4C9A2A'); px(12, 11, 1, 5, '#4C9A2A');
-    px(3, 16, 1, 1, '#4C9A2A'); px(12, 16, 1, 1, '#4C9A2A'); px(5, 17, 2, 5, '#4C9A2A'); px(9, 17, 2, 5, '#4C9A2A');
-  }
-  if (m.s === 'ilha_rasa') { px(4, 10, 8, 7, '#FF8C42'); px(4, 12, 8, 1, '#1B1B1B'); px(4, 15, 8, 1, '#1B1B1B'); }
-}
+// retrato do morador (fichas, álbum, cards): o mesmo boneco do mapa, em escala
+export function avatarFantasia(_drawAvatar, ctx, x, y, s, m) { retrato(ctx, x, y, Math.max(1, Math.round(s * 1.5)), m.look || visualDoMorador(m)); }

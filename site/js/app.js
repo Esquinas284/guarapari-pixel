@@ -5,6 +5,7 @@ import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
 import { montarEditor } from './avatar.js';
+import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, PEIXES } from './minigames.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
@@ -303,7 +304,7 @@ const linkMorador = m => `${location.origin}${location.pathname}#m/${encodeURICo
 const avCache = new Map();
 function avatarImg(m, s = 4) {
   const k = m.u + s; if (avCache.has(k)) return avCache.get(k);
-  const c = document.createElement('canvas'); c.width = 16 * s; c.height = 24 * s;
+  const c = document.createElement('canvas'); c.width = Math.round(s * 1.5) * 11; c.height = Math.round(s * 1.5) * 16;
   const x = c.getContext('2d'); x.imageSmoothingEnabled = false; avatarFantasia(drawAvatar, x, 0, 0, s, m);
   const url = c.toDataURL(); avCache.set(k, url); return url;
 }
@@ -580,6 +581,7 @@ function montar() {
     if (novos) gente.novos = novos;
     const c = clockNow(); gente.update(c.s, c.fds, performance.now() / 1000);
     gente.focus = focoU ? byU.get(focoU) || null : null; follow = seguirU ? byU.get(seguirU) || null : null;
+    if (jogando()) gente.oculto = jogo.morador?.u || null;
     if (!jogo) jogo = new Jogo({ world, gente, live, city }, jogoUI);
     else { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
     live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); };
@@ -616,6 +618,7 @@ const jogoUI = {
   },
   entrou(D, fora) {
     closeSheet(); document.body.classList.add('dentro');
+    if (D.minha) return toast('🏠 Bem-vindo(a) à SUA casa! Pra sair, desce até a porta ou toca em Sair.');
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
@@ -632,6 +635,7 @@ const jogoUI = {
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
   jogo.start(eu);
+  gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? 5 : 6);
   flyTo(jogo.p.x, jogo.p.y, z, 900);
@@ -642,7 +646,7 @@ function iniciarJogo(eu) {
 }
 function sairJogo() {
   if (!jogo) return;
-  jogo.stop(); fecharDlg(); closeSheet();
+  jogo.stop(); fecharDlg(); closeSheet(); gente.oculto = null;
   if (jogo.p?.modo === 'carro') zoomAt(W / 2, H / 2, stepZ(1));
   document.body.classList.remove('jogando', 'dentro'); $('#game').hidden = true;
   zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
@@ -732,10 +736,18 @@ function proximaFala() { if (!dlg) return; if (dlg.i < dlg.linhas.length - 1) { 
 function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
 function interagir() { if (jogando()) jogo.agir(); }
 function openVisual() {
+  const m = jogo.morador;
   openSheet(`<h2>🎨 Meu visual</h2><div id="avEd"></div>
-    <button class="btn primary wide" id="avOk">Pronto!</button>
-    <p class="hint small">Fica salvo neste aparelho.</p>`, 'visual');
-  montarEditor($('#avEd'), jogo.p.look, l => jogo.setLook(l));
+    <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
+      <p>Para o seu boneco aparecer assim no mapa pra <b>todo mundo</b> (e nas fichas, cards e vídeos), comente este código em qualquer post da <b>@${SITE.instagram}</b>:</p>
+      <div class="cod"><code id="avCod"></code><button class="tag" id="avCopiar">📋 Copiar</button></div>
+      <a class="btn primary wide" href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">Abrir o Instagram</a>
+      <p class="hint small">É pelo comentário que a cidade sabe que é você mesmo. Em uns 2 minutos o boneco muda no mapa.</p>`
+      : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
+    <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
+  const ed = montarEditor($('#avEd'), jogo.p.look, l => { jogo.setLook(l); if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + codigoVisual(l); });
+  if ($('#avCod')) $('#avCod').textContent = 'VISUAL ' + ed.codigo();
+  $('#avCopiar')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#avCod').textContent); toast('📋 Copiado! Cola num comentário da @' + SITE.instagram); } catch { prompt('Copie:', $('#avCod').textContent); } });
   $('#avOk').onclick = closeSheet;
 }
 function openColecao() {
