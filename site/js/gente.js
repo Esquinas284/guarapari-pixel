@@ -95,7 +95,9 @@ export class Gente {
     const front = (lm, dx = 0) => ({ x: (lm.x + lm.w / 2) * TS + dx, y: (lm.y + lm.h) * TS + 2 });
     let tr;
     const sp = prof.setor;
-    if (/prefeit/.test(pt)) tr = { ...front(L.camara, (h(12) - 0.5) * 20), r: 3, nome: 'Em campanha na Câmara', emoji: '🗳️', act: 'prefeito', sign: true };
+    const cand = this.city.eleicao?.candidatos?.find(c => c.u === m.u);
+    if (cand) tr = { ...front(L.camara, (cand.num / 10 - 3) * 16), r: 1, yo: (cand.num / 10) % 2 ? 0 : 9, nome: `Em campanha: vote ${cand.num}!`, emoji: '🗳️', act: 'prefeito', sign: true, num: cand.num };
+    else if (/prefeit/.test(pt)) tr = { ...front(L.camara, (h(12) - 0.5) * 20), r: 3, nome: 'Em campanha na Câmara', emoji: '🗳️', act: 'prefeito', sign: true };
     else if (/batman/.test(pt)) tr = { x: (L.radium.x + 1) * TS, y: L.radium.y * TS - 1, r: 10, nome: 'Vigiando a cidade do alto do Radium', emoji: '🦇', act: 'batman' };
     else if (/tartaruga/.test(pt)) tr = { x: (this.w.coast[ay] + 5) * TS, y: ay * TS, r: 6, nome: 'Surfando', emoji: '🏄', act: 'tartaruga', water: true };
     else if (m.p === 'salva-vidas' && this.w.posto) tr = { x: this.w.posto.x + 2, y: this.w.posto.y + 18, r: 8, nome: 'De olho no mar, no posto', emoji: '🛟', act: 'mar' };
@@ -165,7 +167,7 @@ export class Gente {
     }
     // chegou: fica por ali, andando um pouquinho
     const pl = to;
-    let x = pl.x, y = pl.y, moving = false, car = false, dir = 1;
+    let x = pl.x, y = pl.y + (k === 'trabalho' ? pl.yo || 0 : 0), moving = false, car = false, dir = 1;
     if (pl.patrol && k === 'trabalho') {
       const [y0, y1] = pl.patrol, span = (y1 - y0) * TS, v = pingpong(dt * 3 + hash2(p.i, 3, 3) * span, span);
       y = y0 * TS + v; x = (this.w.coast[Math.floor(y / TS)] - 1) * TS + 2; moving = true;
@@ -178,7 +180,7 @@ export class Gente {
     if (pl.water) y += Math.round(Math.sin(t * 2 + ph));
     const sleeping = k === 'dorme';
     return { x, y, moving, car, dir, k, act: sleeping ? 'dorme' : pl.act || k, nome: sleeping ? 'Dormindo' : pl.nome, emoji: sleeping ? '😴' : pl.emoji,
-      hidden: sleeping, water: !!pl.water && !sleeping, rod: !!pl.rod && k === 'trabalho', sign: !!pl.sign && k === 'trabalho' };
+      hidden: sleeping, water: !!pl.water && !sleeping, rod: !!pl.rod && k === 'trabalho', sign: !!pl.sign && k === 'trabalho', num: pl.num };
   }
 
   update(s, fds, t) {
@@ -205,7 +207,9 @@ export class Gente {
       if (st.water) { P(x - 3, y + 6, 11, 2, '#F2F2F2'); P(x - 3, y + 7, 11, 1, '#FFD166'); }
       desenharBonecoHD(ctx, st.x, st.y + 1, m.look, t, { walk: st.moving && !st.water, corte: st.water ? Math.round(st.y) - 1 : null });
       if (st.rod) { P(x + 6, y - 6, 1, 8, '#6B4423'); P(x + 7, y - 7, 1, 1, '#6B4423'); P(x + 8, y - 6, 1, 12, 'rgba(255,255,255,.6)'); }
-      if (st.sign) { P(x + 7, y - 12, 1, 12, '#555'); P(x + 8, y - 12, 18, 7, '#FFD166'); pixelText(ctx, 'VOTE', x + 10, y - 11, '#8E3B46'); }
+      if (st.sign) { // plaquinha de campanha na metade do tamanho (proporcional ao boneco)
+        const tx = st.num ? 'VOTE ' + st.num : 'VOTE', w = tx.length * 4 + 3; ctx.save(); ctx.translate(Math.round(st.x) + 2, Math.round(st.y) - 13); ctx.scale(0.5, 0.5);
+        P(0, 0, 1, 16, '#555'); P(1, 0, w, 8, '#FFD166'); P(1, 7, w, 1, '#C9A13A'); pixelText(ctx, tx, 3, 1, '#8E3B46'); ctx.restore(); }
     }
     if (jailVis) { // grades por cima de quem está preso
       P(J.x, J.y, J.w, 7, '#5A5560'); pixelText(ctx, 'CADEIA', J.x + 6, J.y + 1, '#FFD166');

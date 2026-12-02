@@ -43,6 +43,14 @@ const T = {
     '{n} chegou de visual novo 😎 Confere teu boneco no mapa (link na bio)!',
     'Cartório da moda aprovou, {n} ✅🎨 Teu boneco já mudou na cidade.',
   ],
+  voto: [
+    'Voto computado! 🗳️ {num} - {c} agradece. Apuração ao vivo no site (link na bio)',
+    'A urna recebeu: {num} - {c} ✅ Acompanhe a apuração ao vivo no site!',
+    'Voto registrado pro {c} ({num}) 🗳️ Agora chama a galera pra votar também!',
+  ],
+  votoInvalido: [
+    'Esse número não tá na urna 🤔 Comenta VOTO + número: {lista}',
+  ],
   visualSemCasa: [
     'Que visual! 🎨 Mas pra aparecer na cidade, primeiro comenta teu NOME + PROFISSÃO que tu ganha casa 🏠',
   ],

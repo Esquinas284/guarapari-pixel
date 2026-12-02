@@ -53,6 +53,17 @@ function decide(c) {
   const u = c.username || c.from?.username;
   if (!u) return null;
   // "VISUAL GPXXXXXXXXX": o visual que a pessoa montou no site (só vale pro próprio @, por isso vem pelo comentário)
+  // ELEIÇÃO: "VOTO 10" ou "voto Godzilla" (1 voto por @, o primeiro vale)
+  const el = db.d.eleicao;
+  if (el && el.aberta && Date.now() < Date.parse(el.fecha) && /\bvoto\b|\bvoto\s*n[º°o]?\b/i.test(c.text || '')) {
+    const t = norm(c.text || ''), num = (t.match(/\b(\d{2})\b/) || [])[1];
+    const cand = el.candidatos.find(x => String(x.num) === num) || el.candidatos.find(x => t.includes(norm(x.n)) || t.includes(norm(x.u)));
+    if (!cand) return { acao: 'responder', texto: pickReply('votoInvalido', { lista: el.candidatos.map(x => `${x.num} ${x.n}`).join(' · ') }) };
+    el.votos ||= {};
+    if (el.votos[u]) return { acao: 'nada' };
+    el.votos[u] = cand.num; log(`voto @${u}: ${cand.num} ${cand.n}`);
+    return { acao: 'responder', texto: pickReply('voto', { c: cand.n, num: cand.num }) };
+  }
   const cod = String(c.text || '').toUpperCase().match(/\bG(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11})\b/);
   if (cod && lerCodigo(cod[0])) {
     const m = db.byUser(u);

@@ -472,12 +472,35 @@ function openBairros() {
   body.querySelectorAll('[data-b]').forEach(el => el.onclick = () => openBairro(BAIRRO[el.dataset.b]));
 }
 
+// ---------- ELEIÇÃO: apuração ao vivo ----------
+function openEleicao() {
+  const e = city.eleicao; if (!e) return;
+  const tot = Math.max(1, e.total), ord = [...e.candidatos].sort((a, b) => b.votos - a.votos);
+  const fecha = new Date(e.fecha), falta = fecha - Date.now();
+  const tempo = falta > 0 ? `Fecha em ${Math.floor(falta / 3600e3)}h${String(Math.floor(falta / 60e3) % 60).padStart(2, '0')}` : 'Votação encerrada';
+  openSheet(`<h2>🗳️ Eleição para prefeito</h2>
+    <p class="hint">${e.aberta ? '🔴 AO VIVO · ' : ''}${tempo} · <b>${e.total.toLocaleString('pt-BR')}</b> votos · atualiza sozinho</p>
+    ${ord.map((c, i) => { const m = byU.get(c.u), pct = Math.round(c.votos / tot * 100);
+      return `<div class="cand ${i === 0 && e.total ? 'lider' : ''}">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt="">` : ''}
+        <span class="nm"><b>${c.num} · ${esc(c.n)}</b> <small>@${esc(c.u)}</small><br><small>📜 ${esc(c.promessa)}</small>
+        <div class="bar"><i style="width:${pct}%"></i></div></span><span class="ct">${pct}%<br><small>${c.votos}</small></span></div>`; }).join('')}
+    ${e.aberta ? `<div class="comovota"><b>Como votar:</b> comente <code>VOTO</code> + o número do candidato no último vídeo da <a href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">@${SITE.instagram}</a>. Um voto por pessoa.</div>
+      <p class="hint small">Quem ganhar vê a promessa virar de verdade no mapa. Tudo de mentirinha 😉</p>` : ''}`, 'eleicao');
+}
+function updEleChip() {
+  const b = $('#eleChip'), e = city?.eleicao; if (!b) return;
+  if (!e || !e.candidatos?.length) { b.hidden = true; return; }
+  b.hidden = false; const l = [...e.candidatos].sort((a, c) => c.votos - a.votos)[0], pct = e.total ? Math.round(l.votos / e.total * 100) : 0;
+  b.innerHTML = e.aberta ? `🗳️ <b>AO VIVO</b> · ${esc(l.n)} ${pct}% · ${e.total} votos` : `🗳️ Resultado da eleição`;
+}
+
 function openJornal() {
   const [ult, ...ant] = city.episodios || [];
   const mi = city.misterio, v = city.votacao;
   const pref = city.prefeito && byU.get(city.prefeito);
   const tot = v ? v.opcoes.reduce((s, o) => s + (o.votos || 0), 0) || 1 : 1;
   openSheet(`<h2>📰 Hoje em Guarapari Pixel</h2>
+    ${city.eleicao ? `<button class="btn primary wide" id="jEle">🗳️ ${city.eleicao.aberta ? 'Apuração ao vivo da eleição' : 'Resultado da eleição'}</button>` : ''}
     ${ult ? `<article class="ep"><small>EPISÓDIO ${ult.n}</small><h3>${esc(ult.titulo)}</h3>
       <ul>${ult.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${ult.url ? `<a class="btn primary wide" href="${esc(ult.url)}" target="_blank" rel="noopener">▶ Assistir</a>` : ''}</article>`
@@ -491,6 +514,7 @@ function openJornal() {
     ${pref ? `<p class="hint">👑 Prefeitura: <button class="lk" data-u="${esc(pref.u)}">${esc(pref.n)}</button> · ◆ ${fmt(city.tesouro)} no cofre</p>` : ''}
     ${ant.length ? `<h3>Episódios anteriores</h3>${ant.map(e => `<details><summary>#${e.n} · ${esc(e.titulo)}</summary><ul>${e.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`).join('')}` : ''}`, 'jornal');
   body.querySelectorAll('.lk').forEach(el => el.onclick = () => openPerfil(byU.get(el.dataset.u)));
+  $('#jEle')?.addEventListener('click', openEleicao);
 }
 
 function openEntrar() {
@@ -643,6 +667,7 @@ const jogoUI = {
     b.hidden = false; b.textContent = p.label;
   },
   falar: m => falarCom(m),
+  eleicao: () => openEleicao(),
   tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');
@@ -1026,7 +1051,8 @@ async function atualizar() {
     const n = await loadCity({ refresh: true });
     if (!n || assinatura(n) === assinatura(city)) return;
     const antes = new Set(city.moradores.map(m => m.u));
-    city = n; montar(); hud(); ticker();
+    city = n; montar(); hud(); ticker(); updEleChip();
+    if (sheet.classList.contains('eleicao') && !sheet.classList.contains('hidden')) openEleicao();
     const chegaram = city.moradores.filter(m => !antes.has(m.u));
     const t = performance.now() / 1000;
     chegaram.forEach((m, i) => gente.novos.set(m.u, t + i * 1.5));
@@ -1053,6 +1079,7 @@ async function boot() {
     setInterval(atualizar, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
     $('#agoraChip').onclick = openAgora;
+    $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;

@@ -19,6 +19,7 @@ import { gerarIlha, ILHAS, BICHOS, livreIlha, tileIlha, IT, desenharIlhaViva } f
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
 const NEAR = 14;
+const L_CAMARA = LANDMARKS.find(l => l.id === 'camara');
 const PRAIAS = [...LANDMARKS, ...AREAS_INFO].filter(l => l.praia).map(l => l.id);
 export const N_CONCHAS = 24;
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
@@ -287,6 +288,7 @@ export class Jogo {
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) return { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
     if (!this.dentro && p.modo === 'pe' && dist(this.mirante, p) < 12) return { tipo: 'mirante', label: '🔭 Olhar a vista do Mirante' };
+    if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) return { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
       const sj = this.spotsJogo, rec = this.recordes;
       if (p.modo === 'pe' && dist(sj.surf, p) < 14) return { tipo: 'surf', label: `🏄 Surfar na Guaibura${rec.surf ? ` (recorde ${rec.surf})` : ''}` };
@@ -359,6 +361,7 @@ export class Jogo {
     const a = this.perto(); if (!a) return;
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
+    if (a.tipo === 'urna') return this.ui.eleicao();
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
       await this.ui.tutorial(a.tipo);
@@ -628,6 +631,11 @@ export class Jogo {
       for (let x = pr.x0 + 4; x < pr.x1; x += 10) { P(x, pr.y0 + 6, 1, 3, '#5A3A22'); P(x, pr.y0 - 2, 1, 2, '#5A3A22'); }
       const bx = pr.ponta.x + 8, by = pr.y0 + 1 + Math.round(Math.sin(t * 2)); P(bx - 6, by, 14, 4, '#F2F2F2'); P(bx - 4, by + 4, 10, 1, '#1A5276'); P(bx - 3, by - 4, 6, 4, '#2E86C1'); P(bx + 1, by - 9, 1, 5, '#555'); P(bx + 2, by - 9, 4, 3, '#FFD166');
     } }
+    if (this.city.eleicao) { // urna eletrônica em frente à Câmara
+      const ux = (L_CAMARA.x + 2) * TS, uy = (L_CAMARA.y + L_CAMARA.h) * TS + 6;
+      P(ux - 5, uy - 2, 10, 7, '#3B3A40'); P(ux - 4, uy - 1, 8, 3, '#8ECAE6'); P(ux - 4, uy + 3, 8, 1, '#1B1B1B'); P(ux - 1, uy + 5, 2, 4, '#5A3A22');
+      if (Math.sin(t * 3) > 0) P(ux + 3, uy - 4, 1, 1, '#E63946');
+    }
     if (this.spotsJogo) {
       const sj = this.spotsJogo, vis = (q) => q.x > view.x - 30 && q.x < view.x + view.w + 30 && q.y > view.y - 30 && q.y < view.y + view.h + 30;
       if (vis(sj.surf)) { const q = sj.surf; for (const [i, c] of ['#E63946', '#FFD166', '#2EC4B6'].entries()) { P(q.x - 6 + i * 4, q.y - 12, 3, 12, c); P(q.x - 6 + i * 4, q.y - 13, 3, 1, '#FFFFFF'); } P(q.x - 8, q.y, 14, 1, '#8A5A35'); pixelText(ctx, 'SURF', q.x - 7, q.y - 20, '#0B2545'); }

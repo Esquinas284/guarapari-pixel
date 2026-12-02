@@ -275,3 +275,12 @@ body.na-ilha #gViajar { visibility: hidden; }
 .avbuy .tag.on { background: var(--sun); }
 #gRoleta { background: var(--sun) !important; color: var(--ink) !important; animation: pulse 1.4s ease-in-out infinite; }
 #gRoleta[hidden] { display: none; }
+#eleChip { background: #C0392B; color: #fff; border: 3px solid #000; padding: 4px 8px; font-size: 13px; pointer-events: auto; animation: pulse 1.6s ease-in-out infinite; }
+#eleChip[hidden] { display: none; }
+.cand { display: flex; gap: 10px; align-items: center; padding: 8px 2px; border-bottom: 2px solid rgba(0,0,0,.35); }
+.cand img { image-rendering: pixelated; background: #8ECAE6; flex: none; }
+.cand .nm { flex: 1; min-width: 0; }
+.cand .ct { font: 10px/1.5 var(--px); color: var(--sun); text-align: right; }
+.cand.lider { background: rgba(255,209,102,.12); }
+.comovota { background: #fff; color: var(--ink); padding: 10px; border: 3px solid #000; margin-top: 10px; font-size: 15px; }
+.comovota a { color: #8E3B46; }

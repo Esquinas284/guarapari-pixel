@@ -33,6 +33,13 @@ export function exportSite(db, file, dia) {
   const out = { ...base, demo: false, dia, populacao: db.d.seguidores, atualizado_em: new Date().toISOString(),
     moradores: db.d.moradores.map(({ u, n, p, pt, b, bt, d, o, s, ep, v }) => ({ u, n, p, pt, b, bt, d, o, s, ep, v })) };
   delete out.demo_moradores;
+  // eleição: só os totais (quem votou em quem fica só no servidor)
+  const el = db.d.eleicao;
+  if (el) {
+    const cont = {}; for (const n of Object.values(el.votos || {})) cont[n] = (cont[n] || 0) + 1;
+    out.eleicao = { cargo: el.cargo, aberta: el.aberta && Date.now() < Date.parse(el.fecha), abre: el.abre, fecha: el.fecha,
+      total: Object.keys(el.votos || {}).length, candidatos: el.candidatos.map(c => ({ ...c, votos: cont[c.num] || 0 })) };
+  }
   // só grava (e muda atualizado_em) quando algo mudou de verdade: evita commit à toa a cada ciclo
   const semData = o => JSON.stringify({ ...o, atualizado_em: null });
   if (semData(out) === semData({ ...base, demo: false, demo_moradores: undefined })) return false;
