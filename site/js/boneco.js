@@ -56,7 +56,7 @@ export function lerCodigo(cod) {
 // ---------- individualidade: objeto na mão e acessório pelo que a pessoa escreveu ----------
 const semAc = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const REGRAS = [ // [regex, objeto na mão, ajustes no visual]
-  [/tequila/, 'tequila'], [/cachac|pinga|pingu|bebad|mendigo/, 'cachaca'], [/cervej/, 'cerveja'],
+  [/homem.?aranha|spider/, null, { fantasia: 'aranha' }], [/\bcabo\b/, null, { fantasia: 'policial' }], [/tequila/, 'tequila'], [/cachac|pinga|pingu|bebad|mendigo/, 'cachaca'], [/cervej/, 'cerveja'],
   [/futebol|gabigol|jogador|jogadora|estadio/, 'bola'], [/mecanic/, 'chave'], [/muay|lutador|boxe/, 'luvas'],
   [/presidente|ministro|vereador|candidat|politic/, 'microfone', { fantasia: 'prefeito' }], [/trapper|rapper|cantor|cantora|funk/, 'microfone', { acc: 'colar' }],
   [/roqueiro|musico|guitarr|banda/, 'guitarra'], [/dentista/, 'escova'], [/radiolog|cirurg|doutor|medic/, 'prancheta'],
@@ -114,6 +114,7 @@ const UNIF = {
   preso: { shirt: '#FF8C42', pants: '#FF8C42' }, astronauta: { shirt: '#F2F2F2', pants: '#F2F2F2', shoes: '#9AA3AD' },
   batman: { shirt: '#4A4A58', pants: '#2B2B3A', shoes: '#1B1B1B' }, tartaruga: { skin: '#4C9A2A', shirt: '#4C9A2A', pants: '#4C9A2A', shoes: '#3D7F21' },
   mulhermaravilha: { shirt: '#C0392B', pants: '#1A3A6B', shoes: '#C0392B' },
+  aranha: { shirt: '#D62828', pants: '#1F4E9C', shoes: '#D62828', skin: '#D62828' },
 };
 
 // p(cx, cy, w, h, cor) em pixels finos, (0,0) = canto do boneco; (x, y) = pés no espaço de quem chama
@@ -162,6 +163,7 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   if (f === 'tartaruga') { p(1, 6, 7, 5, '#8A5A35'); p(2, 7, 5, 3, '#C9A15A'); p(3, 7, 3, 1, '#E0BE76'); p(2, 10, 5, 1, '#FF8C42'); }
   if (f === 'astronauta') { p(2, 7, 2, 2, '#2E86C1'); p(5, 7, 2, 1, '#E63946'); p(5, 8, 2, 1, '#F2F2F2'); }
   if (f === 'mulhermaravilha') { p(1, 6, 7, 1, '#FFD166'); p(3, 7, 3, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
+  if (f === 'aranha') { p(1, 8, 7, 1, '#1F4E9C'); p(0, 8, 1, 1, '#1F4E9C'); p(8, 8, 1, 1, '#1F4E9C'); p(3, 7, 3, 1, '#1B1B1B'); p(4, 6, 1, 3, '#1B1B1B'); p(3, 8, 1, 1, '#1B1B1B'); p(5, 8, 1, 1, '#1B1B1B'); }
   if (o.acc === 'colar') { p(3, 6, 3, 1, '#FFD166'); p(4, 7, 1, 1, '#FFD166'); }
   if (o.acc === 'mochila') { p(1, 6, 1, 4, '#6E2D37'); p(7, 6, 1, 4, '#6E2D37'); }
   // cabeça
@@ -173,6 +175,7 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   // cabelo / máscara / capacete
   if (f === 'batman') { p(1, 0, 7, 4, '#1B1B1B'); p(1, -1, 1, 1, '#1B1B1B'); p(7, -1, 1, 1, '#1B1B1B'); p(3, 2, 1, 1, '#FFFFFF'); p(5, 2, 1, 1, '#FFFFFF'); p(2, 4, 5, 1, skin); p(4, 5, 1, 1, tom(skin, -0.35)); }
   else if (f === 'tartaruga') { p(1, 2, 7, 1, '#FF8C42'); p(0, 2, 1, 1, '#FF8C42'); p(-1, 3, 1, 2, '#FF8C42'); p(3, 2, 1, 1, '#FFFFFF'); p(5, 2, 1, 1, '#FFFFFF'); p(3, 5, 3, 1, '#2F6B1F'); }
+  else if (f === 'aranha') { p(1, 0, 7, 1, '#D62828'); p(2, 2, 2, 2, '#F4F4F4'); p(5, 2, 2, 2, '#F4F4F4'); p(2, 2, 2, 1, '#1B1B1B'); p(5, 2, 2, 1, '#1B1B1B'); p(4, 1, 1, 5, '#8E1B1B'); p(1, 3, 7, 1, 'rgba(0,0,0,.25)'); }
   else if (f === 'astronauta') { p(0, -1, 9, 7, '#F2F2F2'); p(1, 0, 7, 5, '#2E86C1'); p(2, 0, 2, 1, '#8ECAE6'); p(8, -1, 1, 7, '#C9D1D9'); }
   else {
     if (hs === 'curto') { p(1, 0, 7, 1, hair); p(1, 1, 1, 2, hair); p(7, 1, 1, 1, hair); p(2, 1, 4, 1, hair); p(3, 0, 2, 1, ha3); }

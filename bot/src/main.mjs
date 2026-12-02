@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IG, MockIG } from './ig.mjs';
-import { parseComment } from './parse.mjs';
+import { parseComment, norm } from './parse.mjs';
 import { pickReply } from './replies.mjs';
 import { DB, exportSite } from './db.mjs';
 import { criarPublicador } from './publicar.mjs';
@@ -76,7 +76,24 @@ function decide(c) {
   // cidadão
   const prof = PROF[p.profId] || PROF['faz-tudo'];
   const pt = p.profTexto || null; // do jeito que a pessoa escreveu (respeita o gênero)
-  const { m, novo, atualizado } = db.upsert(u, { n: p.nome, p: p.profId, pt, b: p.bairroId, bt: p.bairroTexto, s: 'ativo' }, diaAtual());
+  // já mora aqui: comentário novo com o MESMO nome é correção (troca profissão/bairro); outro nome = campanha, recado, amigo… ignora
+  const ex = db.byUser(u);
+  if (ex) {
+    const nomeDoArroba = norm(ex.n) === norm(u.replace(/[._\d]+/g, ' '));
+    const mesmoNome = norm(p.nome).split(' ')[0] === norm(ex.n).split(' ')[0];
+    if (!mesmoNome && !nomeDoArroba) return { acao: 'nada' };
+    if (ex.corrigidoEm && Date.now() - Date.parse(ex.corrigidoEm) < 7 * 864e5) return { acao: 'nada' }; // 1 correção por semana
+    const mud = {};
+    if (nomeDoArroba && !mesmoNome) mud.n = p.nome;
+    if (pt && norm(pt) !== norm(ex.pt || '')) { mud.pt = pt; mud.p = p.profId; }
+    if (!p.sorteado && p.bairroId && p.bairroId !== ex.b) { mud.b = p.bairroId; mud.bt = p.bairroTexto; }
+    if (!Object.keys(mud).length) return { acao: 'nada' };
+    if (ex.s === 'ilha_rasa' && !mud.pt) return { acao: 'nada' };
+    Object.assign(ex, mud, { s: 'ativo', atualizadoEm: new Date().toISOString(), corrigidoEm: new Date().toISOString() });
+    log(`correção @${u}: ${JSON.stringify(mud)}`);
+  }
+  const { m, novo, atualizado: at0 } = ex ? { m: ex, novo: false, atualizado: true } : db.upsert(u, { n: p.nome, p: p.profId, pt, b: p.bairroId, bt: p.bairroTexto, s: 'ativo' }, diaAtual());
+  const atualizado = at0;
   const nomeProf = (m.pt || prof.nome).replace('(a)', '').replace(/\/.*/, '');
   const bTxt = m.b !== 'outros' ? ` em ${BAIRRO[m.b]?.nome}${novo && p.sorteado ? ' (bairro sorteado 🎲)' : ''}` : '';
   const k = db.d.moradores.filter(x => x.s === 'ativo').indexOf(m) + 1; // nº entre os moradores ativos
