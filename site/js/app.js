@@ -1125,7 +1125,7 @@ async function boot() {
   $('#loading').remove();
   readyResolve();
   const ep = params.get('ep');
-  if (VIDEO && ep && /^ep\d+$/.test(ep)) { const mod = await import(`../video/${ep}.js`); mod.start(window.GP); return; }
+  if (VIDEO && ep && /^(ep|stories)\d+$/.test(ep)) { const mod = await import(`../video/${ep}.js`); mod.start(window.GP); return; }
   if (!MANUAL) requestAnimationFrame(loop);
   else render(0);
 }
