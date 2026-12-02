@@ -57,7 +57,7 @@ function decide(c) {
     return { acao: 'responder', texto: pickReply('convite', {}) };
   }
   if (p.kind === 'crime') {
-    const { m, novo } = db.upsert(u, { n: p.nome, p: 'pescador', pt: 'Pescador(a) (em reabilitação)', b: 'outros', s: 'ilha_rasa' }, diaAtual());
+    const { m, novo } = db.upsert(u, { n: p.nome, p: 'pescador', pt: 'Preso(a) de mentirinha', b: 'outros', s: 'ilha_rasa' }, diaAtual());
     return novo ? { acao: 'responder', texto: pickReply('crime', { n: m.n }) } : { acao: 'nada' };
   }
   // cidadão

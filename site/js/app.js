@@ -2,6 +2,7 @@ import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, F
 import { buildWorld } from './world.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
+import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { loadCity } from './data.js';
 import { gerarCartao } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
@@ -18,7 +19,7 @@ const cv = $('#map'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const cam = { x: 0, y: 0, z: 2 };   // z = px de tela (CSS) por px do mundo
 let fly = null, highlight = null;
-let city, world, staticCv, live, stats, byU = new Map(), info;
+let city, world, staticCv, live, stats, byU = new Map(), info, gente = null, follow = null;
 
 // ---------- câmera (zoom em degraus inteiros = pixels sempre nítidos) ----------
 const lvlMin = () => Math.max(1, Math.ceil((W * DPR) / WORLD_W));
@@ -55,7 +56,7 @@ function sheetOpen() { return !$('#sheet').classList.contains('hidden'); }
 function flyTo(wx, wy, z = cam.z, ms = 900) {
   z = snapZ(z);
   const mobile = W < 760;
-  const fy = sheetOpen() && mobile ? H * 0.22 : H / 2;
+  const fy = sheetOpen() && mobile ? H * 0.3 : H / 2;
   const fx = sheetOpen() && !mobile ? (W - 420) / 2 : W / 2;
   fly = { t0: performance.now(), ms, from: { ...cam }, to: { z, x: wx - fx / z, y: wy - fy / z } };
 }
@@ -67,6 +68,30 @@ function stepFly(now) {
   cam.x = fly.from.x + (fly.to.x - fly.from.x) * e; cam.y = fly.from.y + (fly.to.y - fly.from.y) * e;
   if (k >= 1) { cam.z = fly.to.z; cam.x = fly.to.x; cam.y = fly.to.y; fly = null; }
   clampCam();
+}
+
+// ---------- seguir um morador ----------
+function stepFollow() {
+  if (!follow || fly) return;
+  const st = gente.cur.get(follow); if (!st) return;
+  const mobile = W < 760, fy = sheetOpen() && mobile ? H * 0.3 : H / 2, fx = sheetOpen() && !mobile ? (W - 420) / 2 : W / 2;
+  const tx = st.x - fx / cam.z, ty = st.y - fy / cam.z;
+  cam.x += (tx - cam.x) * 0.12; cam.y += (ty - cam.y) * 0.12; clampCam();
+}
+function startFollow(m) {
+  const st = gente?.cur.get(m); if (!st) return;
+  follow = st.hidden ? null : m; gente.focus = m; highlight = null;
+  if (st.hidden && m.home) highlight = { x: m.home.x * TS, y: m.home.y * TS, top: buildingTop(m.home) };
+  flyTo(st.x, st.y, Math.max(cam.z, 6), 1000);
+  updFollowChip();
+}
+function stopFollow() { if (!follow) return; follow = null; updFollowChip(); }
+function updFollowChip() {
+  const el = $('#seguindo');
+  if (!follow) { el.hidden = true; return; }
+  const st = gente.cur.get(follow);
+  el.hidden = false;
+  el.querySelector('span').innerHTML = `📍 <b>@${esc(follow.u)}</b> · ${st ? st.emoji + ' ' + esc(st.nome) : ''}`;
 }
 
 // ---------- entrada ----------
@@ -87,7 +112,7 @@ cv.addEventListener('pointermove', e => {
     pinch.mx = (a.x + b.x) / 2; pinch.my = (a.y + b.y) / 2;
   } else if (drag) {
     cam.x = drag.cx - (e.clientX - drag.x) / cam.z; cam.y = drag.cy - (e.clientY - drag.y) / cam.z; clampCam();
-    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) tap = null;
+    if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8) { tap = null; stopFollow(); }
   }
 });
 const up = e => {
@@ -112,6 +137,8 @@ function buildingTop(lot) {
 }
 function onTap(sx, sy) {
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
+  const who = gente?.hit(wx, wy, Math.max(5, 16 / cam.z));
+  if (who) return openPerfil(who, true);
   if (Math.hypot(wx - live.crab.x, wy - live.crab.y) < 12) { toast('🦀 "' + FRASES_MONAZITO[Math.floor(Math.random() * FRASES_MONAZITO.length)] + '"'); return; }
   const tx = Math.floor(wx / TS);
   for (let dy = 0; dy <= 8; dy++) {
@@ -138,6 +165,12 @@ function lightAt(h) {
   else if (h < 6) night = 1 - (h - 4.5) / 1.5;
   const golden = Math.max(0, 1 - Math.abs(h - 17.6) / 1.1) + 0.6 * Math.max(0, 1 - Math.abs(h - 5.8) / 0.8);
   return { night, golden: Math.min(1, golden) };
+}
+const brtOff = Math.round((brtNow().getTime() - Date.now()) / 60000) * 60000;
+function clockNow() { // segundos do dia em Guarapari (contínuo) + fim de semana
+  if (forcedHour != null) { const s = forcedHour * 3600 + performance.now() / 1000; return { s: s % 86400, fds: params.has('fds') }; }
+  const d = new Date(Date.now() + brtOff);
+  return { s: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() + d.getMilliseconds() / 1000, fds: params.has('fds') || d.getDay() === 0 || d.getDay() === 6 };
 }
 function hourNow() { if (forcedHour != null) return forcedHour; const d = brtNow(); return d.getHours() + d.getMinutes() / 60; }
 
@@ -166,6 +199,7 @@ function drawLabels() {
     if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 20) continue;
     label(l.nome, sx, sy + 10, 8, '#FFE8D6');
   }
+  if (gente) gente.labels(ctx, toScreen, z, W, H);
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
     if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
@@ -180,6 +214,7 @@ function drawLabels() {
 }
 function render(tMs) {
   const t = tMs / 1000;
+  if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -202,6 +237,7 @@ function openSheet(html, cls = '') {
 }
 function closeSheet() {
   sheet.classList.add('hidden'); highlight = null;
+  if (gente && !follow) gente.focus = null;
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   document.querySelectorAll('#dock button').forEach(b => b.classList.remove('on'));
 }
@@ -213,13 +249,13 @@ function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList
 function hideHint() { const h = $('#hint'); if (h && !h.hidden) { h.hidden = true; try { localStorage.setItem('gp_hint', '1'); } catch {} } }
 
 const igUrl = () => `https://www.instagram.com/${SITE.instagram}/`;
-const profOf = m => { const p = PROF[m.p] || PROF['faz-tudo']; return m.pt ? { ...p, nome: m.pt } : p; }; // pt = profissão como a pessoa escreveu
+const profOf = m => { if (m.s === 'ilha_rasa') return { emoji: '🚔', nome: profTxt(m) }; const p = PROF[m.p] || PROF['faz-tudo']; return m.pt ? { ...p, nome: m.pt } : p; }; // pt = profissão como a pessoa escreveu
 const linkMorador = m => `${location.origin}${location.pathname}#m/${encodeURIComponent(m.u)}`;
 const avCache = new Map();
 function avatarImg(m, s = 4) {
   const k = m.u + s; if (avCache.has(k)) return avCache.get(k);
   const c = document.createElement('canvas'); c.width = 16 * s; c.height = 24 * s;
-  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; drawAvatar(x, 0, 0, s, m);
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false; avatarFantasia(drawAvatar, x, 0, 0, s, m);
   const url = c.toDataURL(); avCache.set(k, url); return url;
 }
 function linhaMorador(m, prefix = '') {
@@ -250,10 +286,11 @@ function openBusca(q = '') {
 
 function openPerfil(m) {
   if (!m) return;
+  const st0 = gente?.cur.get(m);
   history.replaceState(null, '', location.pathname + location.search + '#m/' + encodeURIComponent(m.u));
   const p = profOf(m), b = BAIRRO[m.b];
   let casa;
-  if (m.s === 'ilha_rasa') casa = `⛵ Pescando 3 dias na <b>Ilha Rasa</b>. Volta como pescador(a).`;
+  if (m.s === 'ilha_rasa') casa = `🚔 Na <b>cadeia da Ilha Rasa</b>. Pediu profissão de bandido e foi direto pra cá (tudo de mentirinha).`;
   else if (!m.home) casa = `🏠 Mora em ${esc(b?.nome)}`;
   else casa = m.andar > 1 ? `🏢 ${m.andar}º andar · ${esc(b?.nome)}` : `🏠 Casa em ${esc(b?.nome)}`;
   openSheet(`<div class="perfil">
@@ -261,6 +298,7 @@ function openPerfil(m) {
       <div><h2>${esc(m.n)}</h2><p class="prof">${p.emoji} ${esc(p.nome)}</p>
       ${m.c ? `<p class="cargo">${esc(m.c)}</p>` : ''}<p class="at">Morador nº ${fmt(m.o + 1)} · chegou no dia ${m.d ?? '?'}</p></div>
     </div>
+    ${st0 ? `<p class="agora" id="agoraM"></p>` : ''}
     <p class="casa">${casa}</p>
     <div class="acts">
       <button id="bCard" class="primary">📸 Postar nos Stories</button>
@@ -278,10 +316,41 @@ function openPerfil(m) {
       else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); toast('Imagem salva! Poste nos Stories e marque @' + SITE.instagram); }
     } finally { btn.textContent = '📸 Postar nos Stories'; btn.disabled = false; }
   };
-  if (m.home) {
+  if (st0) {
+    startFollow(m);
+    const upd = () => {
+      const el = $('#agoraM'), st = gente.cur.get(m); if (!el || !st) return false;
+      el.innerHTML = `<b>Agora:</b> ${st.emoji} ${esc(st.nome)}`; return true;
+    };
+    upd(); clearInterval(perfilT); perfilT = setInterval(() => { if (!upd()) clearInterval(perfilT); }, 1000);
+  } else if (m.home) {
     const lot = m.home; highlight = { x: lot.x * TS, y: lot.y * TS, top: buildingTop(lot) };
     flyTo(lot.x * TS + 8, lot.y * TS + 4, Math.max(cam.z, 5));
   } else if (b) { highlight = null; flyTo(b.lx * TS, b.ly * TS, Math.max(cam.z, 3)); }
+}
+let perfilT;
+
+// ---------- agora: o que a cidade está fazendo neste minuto ----------
+const GRUPOS = [['praia', '🏖️ Na praia'], ['trabalho', '💼 Trabalhando'], ['almoco', '🍽️ Almoçando'], ['indo', '🚶 No caminho'],
+  ['orla', '🌙 Curtindo a orla'], ['casa', '🏠 Em casa'], ['dormindo', '😴 Dormindo'], ['cadeia', '🚔 Na cadeia']];
+function horaTxt() { const s = clockNow().s; return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`; }
+function updAgoraChip() {
+  if (!gente) return;
+  const g = gente.resumo(), n = k => g[k]?.length || 0;
+  const acord = gente.cur.size - n('dormindo') - n('cadeia');
+  $('#agoraChip').innerHTML = `🕐 <b>${horaTxt()}</b> · ${acord ? `🏖️ ${n('praia')} · 💼 ${n('trabalho')} · 😴 ${n('dormindo')}` : `😴 todo mundo dormindo`}`;
+  updFollowChip();
+}
+function openAgora() {
+  const g = gente.resumo();
+  const acordados = [...gente.cur.entries()].filter(([m, st]) => !st.hidden && m.s !== 'ilha_rasa').map(([m]) => m);
+  openSheet(`<h2>📍 Agora em Guarapari Pixel</h2>
+    <p class="hint">São ${horaTxt()} em Guarapari. Cada morador tem a sua rotina: trabalha, almoça na orla, vai pra praia no fim da tarde e dorme à noite.</p>
+    ${acordados.length ? `<button class="btn primary wide" id="bSorte">🎲 Seguir alguém aleatório</button>` : ''}
+    ${GRUPOS.filter(([k]) => g[k]?.length).map(([k, nome], i) => `<details ${i === 0 ? 'open' : ''}><summary><b>${nome}</b> · ${g[k].length}</summary>
+      ${g[k].map(m => linhaMorador(m)).join('')}</details>`).join('')}`, 'agora');
+  bindRows();
+  $('#bSorte')?.addEventListener('click', () => openPerfil(acordados[Math.floor(Math.random() * acordados.length)]));
 }
 
 function openLote(lot) {
@@ -373,7 +442,7 @@ function openLandmark(l) {
   }
   if (l.id === 'ilha-rasa') {
     const v = city.moradores.filter(m => m.s === 'ilha_rasa');
-    extra = v.length ? `<h3>Pescando agora</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
+    extra = v.length ? `<h3>Na cadeia agora</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
   }
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
@@ -438,7 +507,7 @@ window.GP = {
   view: () => ({ W, H, cam: { ...cam }, s: cam.z * DPR }),
   /** troca a camada estática (ex.: cidade vazia -> cidade cheia num vídeo) */
   setStatic(c) { staticCv = c; },
-  state: () => ({ city, stats, staticCanvas: staticCv, world, live, info, ctx, canvas: cv }),
+  state: () => ({ city, stats, staticCanvas: staticCv, world, live, info, ctx, canvas: cv, gente }),
 };
 
 // ---------- boot ----------
@@ -452,11 +521,15 @@ async function boot() {
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
   ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO }));
   live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
+  if (!VIDEO) { gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v); const c = clockNow(); gente.update(c.s, c.fds, 0); }
   // câmera inicial: a orla da Praia do Morro ao Centro
   const zTarget = snapZ(W < 760 ? 2.6 : 3);
   if (VIDEO) { GP.camera(52, 132, zTarget); }
   else {
     hud(); tick(); setInterval(tick, 1000); ticker();
+    updAgoraChip(); setInterval(updAgoraChip, 2000);
+    $('#agoraChip').onclick = openAgora;
+    $('#seguindo button').onclick = () => { stopFollow(); gente.focus = null; };
     document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());
     $('#zIn').onclick = () => zoomAt(W / 2, H / 2, stepZ(1));
     $('#zOut').onclick = () => zoomAt(W / 2, H / 2, stepZ(-1));

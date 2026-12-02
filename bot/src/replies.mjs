@@ -23,8 +23,8 @@ const T = {
     '{n} veio de {b0}! {p} de temporada em Guarapari Pixel 🏝️',
   ],
   crime: [
-    'Essa profissão não passou no cartório 😅 {n} vai passar 3 dias pescando na Ilha Rasa ⛵',
-    '{n}, o cartório recusou 😂 Rumo à Ilha Rasa: 3 dias de pescaria e volta como pescador(a) ⛵',
+    'Pediu pra ser bandido? 🚔 {n} foi direto pra cadeia da Ilha Rasa (de mentirinha) 😂',
+    '{n}, o cartório chamou a polícia 😂 Cadeia da Ilha Rasa pra você 🚔 Tudo de mentirinha!',
   ],
   piada: [
     '{n} quis ser dono da cidade 😂 O cartório registrou como "Síndico geral (não reconhecido)". Bem-vindo(a)!',

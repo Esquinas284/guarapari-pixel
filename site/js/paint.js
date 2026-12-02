@@ -259,8 +259,8 @@ function drawBeach(ctx, world, pop) {
       P(ctx, x, py, 5, 2, c); P(ctx, x + 1, py - 1, 3, 1, c); P(ctx, x + 2, py, 1, 2, '#FFFFFF'); P(ctx, x + 2, py + 2, 1, 3, '#6B4423');
     } else P(ctx, x, py, 2, 4, c);
   }
-  // cabana na Ilha Rasa
-  P(ctx, 79 * TS, 127 * TS + 2, 8, 5, '#B5651D'); P(ctx, 79 * TS + 1, 127 * TS, 6, 2, '#7A4A2E');
+  // cadeia da Ilha Rasa (base de concreto; grades e presos ficam na camada viva)
+  P(ctx, 77 * TS + 2, 126 * TS, 40, 26, '#8A8A8A'); P(ctx, 77 * TS + 3, 126 * TS + 24, 38, 2, 'rgba(0,0,0,.25)');
 }
 
 function drawFence(ctx, b, count) {

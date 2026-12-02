@@ -103,7 +103,7 @@ export const AREAS_INFO = [
   { id: 'lagoa', nome: 'Lagoa de Caraís', x: 46, y: 5, w: 13, h: 8,
     info: 'No Parque Estadual Paulo César Vinha: 1.500 hectares de restinga e uma lagoa de água escura.' },
   { id: 'ilha-rasa', nome: 'Ilha Rasa Correcional', x: 76, y: 125, w: 9, h: 7,
-    info: 'Quem pede profissão de crime vem pra cá: 3 dias pescando. Volta como pescador.' },
+    info: 'A cadeia de Guarapari Pixel. Quem pede profissão de bandido no comentário vem direto pra cá. Tudo de mentirinha 😉' },
   { id: 'tres-ilhas', nome: 'Três Ilhas', x: 73, y: 67, w: 12, h: 14,
     info: 'Passeio de barco saindo de Perocão.' },
   { id: 'siribeira', nome: 'Pedra da Paquera (Siribeira)', x: 64, y: 149, w: 4, h: 4,
