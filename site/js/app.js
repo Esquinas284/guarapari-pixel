@@ -238,7 +238,7 @@ function drawLabels() {
     }
   }
   if (gente) gente.labels(ctx, toScreen, z, W, H);
-  if (jogo) jogo.labels(ctx, toScreen);
+  if (jogo) { jogo.labels(ctx, toScreen); multiplayer.labels(ctx, toScreen); }
   if (!VIDEO && live.somPos && z >= 3 && city.anuncios?.length) {
     const [sx, sy0] = toScreen(live.somPos[0], live.somPos[1]); const sy = sy0 - 16;
     if (sx > -50 && sx < W + 50 && sy > 40 && sy < H - 80) {
@@ -771,17 +771,42 @@ function sairJogo() {
 }
 function openQuem() {
   let salvo; try { salvo = JSON.parse(localStorage.getItem('gp_eu')); } catch {}
-  openSheet(`<h2>Entrar na cidade</h2>
-    ${salvo ? '<button class="btn primary wide" id="qVoltar">Continuar meu personagem</button>' : ''}
-    <p>Sua conta salva o progresso no servidor. Use o indicador online para guardar seu c\u00f3digo de recupera\u00e7\u00e3o e jogar em outro aparelho.</p>
-    <input id="qNome" type="text" maxlength="16" placeholder="Nome do personagem" autocomplete="nickname">
-    <button class="btn wide" id="qVis">Entrar como visitante</button>
-    <p class="hint small">O @ p\u00fablico do Instagram n\u00e3o comprova a identidade. Os moradores e suas casas continuam na cidade; a vincula\u00e7\u00e3o verificada ser\u00e1 disponibilizada separadamente.</p>
-    <button class="btn wide" id="qConta">Minha conta e recupera\u00e7\u00e3o</button>
+  const meu = multiplayer.meuArroba();
+  const mor = meu && byU.get(meu.u);
+  openSheet(`<h2>🎮 Entrar na cidade</h2>
+    ${mor ? `<button class="btn primary wide" id="qVoltar">▶ Continuar como @${esc(mor.u)}</button>` : salvo && !salvo.u ? `<button class="btn primary wide" id="qVoltar">▶ Continuar como ${esc(salvo.nome || 'Visitante')}</button>` : ''}
+    <h3>Já mora aqui? Entra com seu @</h3>
+    <div class="qlogin"><span>@</span><input id="qU" type="text" inputmode="email" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="31" placeholder="seu.arroba" value="${esc(meu?.u || '')}"></div>
+    <input id="qPin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN (só se você criou um)" hidden>
+    <button class="btn primary wide" id="qEntrar">Entrar com meu @</button>
+    <p class="hint small" id="qMsg">Seu progresso fica salvo no @: entra de qualquer celular.</p>
+    <details class="qvis"><summary>Ainda não mora? Jogar como visitante</summary>
+      <input id="qNome" type="text" maxlength="16" placeholder="Nome do personagem" autocomplete="nickname">
+      <button class="btn wide" id="qVis">Entrar como visitante</button>
+      <p class="hint small">Pra ganhar casa e personagem: comenta NOME + PROFISSÃO no Instagram da @${SITE.instagram}.</p>
+    </details>
     <p class="hint small">Andar: setas/WASD, joystick ou toque no mapa.</p>`, 'jogar');
-  $('#qVoltar')?.addEventListener('click', () => iniciarJogo(salvo));
-  $('#qVis').onclick = () => iniciarJogo({ nome: ($('#qNome').value.trim() || 'Visitante').slice(0,16), v: Math.floor(Math.random()*1e6) });
-  $('#qConta').onclick = () => document.querySelector('#onlineStatus').click();
+  $('#qVoltar')?.addEventListener('click', () => iniciarJogo(mor ? { u: mor.u } : salvo));
+  const msg = (t, erro) => { const el = $('#qMsg'); el.innerHTML = t; el.style.color = erro ? '#FF8A8A' : ''; };
+  const entrar = async () => {
+    const u = $('#qU').value.trim().replace(/^@+/, '').toLowerCase(), pin = $('#qPin').value.trim();
+    if (!u) return msg('Digite seu @ do Instagram 🙂', true);
+    $('#qEntrar').disabled = true; msg('Entrando…');
+    try {
+      await multiplayer.entrarComArroba(u, pin);
+      msg('✅ Entrou! Carregando teu progresso…'); sessionStorage.setItem('gp_auto', '1'); { const q = new URLSearchParams(location.search); q.set('jogar', ''); location.replace(location.pathname + '?' + q.toString().replace('jogar=', 'jogar')); }
+    } catch (e) {
+      $('#qEntrar').disabled = false;
+      if (e.data?.naoMora) { msg(`@${esc(u)} ainda não mora na cidade. Comenta <b>NOME + PROFISSÃO</b> no Instagram e em poucos minutos você chega! Enquanto isso, joga como visitante 👇`, true); $('.qvis').open = true; }
+      else if (e.data?.precisaPin) { $('#qPin').hidden = false; $('#qPin').focus(); msg(e.data.erro === 'PIN errado' ? '❌ PIN errado. Tenta de novo.' : '🔒 Esse @ tem PIN. Digite o seu PIN.', e.data.erro !== 'Esse @ é protegido por PIN'); }
+      else if (e.status === 404 || e.status === 401) { // servidor antigo, sem entrada pelo @: joga como o morador neste aparelho
+        const m = byU.get(u); if (!m) return msg('Não achei esse @ na cidade.', true);
+        localStorage.setItem('gp_arroba', JSON.stringify({ u })); iniciarJogo({ u });
+      } else msg(esc(e.message || 'Sem conexão. Tenta de novo.'), true);
+    }
+  };
+  $('#qEntrar').onclick = entrar; $('#qU').onkeydown = $('#qPin').onkeydown = e => { if (e.key === 'Enter') entrar(); };
+  $('#qVis').onclick = () => iniciarJogo({ nome: ($('#qNome').value.trim() || 'Visitante').slice(0, 16), v: Math.floor(Math.random() * 1e6) });
 }
 function openMissoes(boasVindas = false) {
   if (!jogo) return;
@@ -790,13 +815,13 @@ function openMissoes(boasVindas = false) {
     ${boasVindas ? `<p>Ande pela cidade, converse com os moradores (cada um é um seguidor de verdade!) e cumpra as missões do dia.</p>` : ''}
     ${ms.map(m => `<div class="miss ${m.ok ? 'ok' : ''} ${jogo.dia.foco === m.id ? 'foco' : ''}" data-m="${m.id}"><span>${m.ok ? '✅' : jogo.dia.foco === m.id ? '🎯' : '⬜'} ${esc(m.txt)}</span><span class="ct">${m.n}/${m.meta}</span>
       <div class="bar"><i style="width:${m.n / m.meta * 100}%"></i></div></div>`).join('')}
-    <p class="hint">Toque numa missão e a <b style="color:#8ECAE6">seta azul</b> te leva até lá. Novas missões todo dia, as mesmas pra todo mundo!</p>
+    <p class="hint">Quer ajuda pra achar? Toque numa missão e uma <b style="color:#8ECAE6">seta azul</b> te leva até lá. Novas missões todo dia, as mesmas pra todo mundo!</p>
     <div class="acts"><button id="mAlbum">📒 Álbum ${jogo.album.size}/${city.moradores.filter(m => m.s === 'ativo').length}</button><button id="mConchas">🎒 Minhas coisas</button></div>
     <button class="btn wide" id="mVisual">🎨 Mudar meu visual</button>
     ${boasVindas ? `<p class="hint">Dá pra pegar bike na orla, dirigir os carros, cavalgar no Haras, adotar um caramelo, entrar nas casas, pescar e jogar frescobol na areia!</p>` : ''}
     ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
     <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
-  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; jogo.dia.foco = el.dataset.m; closeSheet(); toast('🎯 Siga a seta azul!'); });
+  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; const ja = jogo.dia.foco === el.dataset.m; jogo.dia.foco = ja ? null : el.dataset.m; closeSheet(); toast(ja ? '🧭 Seta desligada' : '🎯 Siga a seta azul! (toque de novo na missão pra desligar)'); });
   $('#mAlbum').onclick = openAlbum;
   $('#mConchas').onclick = openColecao; $('#mVisual').onclick = openVisual;
   $('#mBora')?.addEventListener('click', closeSheet);
@@ -885,10 +910,18 @@ function openEu() {
       <span class="tag">🏁 ${jogo.recordes.corrida ? (jogo.recordes.corrida / 1000).toFixed(1) + 's' : '—'}</span>
       ${Object.entries(jogo.recordes.peixe || {}).map(([id, cm]) => `<span class="tag">🐟 ${esc((PEIXES.find(p => p.id === id)?.nome || id).toLowerCase())} ${cm} cm</span>`).join('')}</div>
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
+    ${multiplayer.meuArroba() ? `<button class="btn wide" id="ePin">${multiplayer.meuArroba().temPin ? '🔒 Trocar ou tirar meu PIN' : '🔓 Proteger meu @ com um PIN'}</button>` : ''}
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
   $('#eRank').onclick = openRanking;
+  $('#ePin')?.addEventListener('click', async () => {
+    const tem = multiplayer.meuArroba()?.temPin;
+    const pin = prompt(tem ? 'Novo PIN (4 a 6 números). Deixe vazio pra tirar o PIN:' : 'Crie um PIN de 4 a 6 números. Ele vai ser pedido quando você entrar com seu @ em outro celular:');
+    if (pin === null) return;
+    try { await multiplayer.definirPin(pin.trim()); toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
+    catch (e) { toast('⚠️ ' + (e.message || 'Não deu pra salvar o PIN')); }
+  });
   $('#eQual').onclick = () => { try { localStorage.setItem('gp_qualidade', LEVE ? 'alta' : 'leve'); } catch {} location.reload(); }; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
 }
 const CATS = [['xp', '⭐ Nível'], ['peixes', '🎣 Pescador'], ['fresco', '🏓 Frescobol'], ['album', '📒 Amigos']];
@@ -1113,7 +1146,9 @@ async function boot() {
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
-    if (params.has('jogar')) setTimeout(openQuem, 600);
+    if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
+      const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u);
+      if (m && sessionStorage.getItem('gp_auto')) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);
     $('#seguindo button').onclick = () => { stopFollow(); gente.focus = null; };
     document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());
     $('#zIn').onclick = () => zoomAt(W / 2, H / 2, stepZ(1));

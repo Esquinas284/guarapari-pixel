@@ -291,3 +291,9 @@ body.jogando #eleChip { display: none !important; }
 body.jogando #toast { top: calc(var(--top) + 124px); }
 @media (max-width: 420px) { #gTop { right: 8px; flex-wrap: wrap; } #gTop > * { font-size: 13px; padding: 4px 7px; } }
 .miss[data-m] { cursor: pointer; } .miss.foco { outline: 3px solid #8ECAE6; }
+.qlogin { display: flex; align-items: center; background: #fff; border: 3px solid #000; margin: 6px 0; }
+.qlogin span { font: 18px var(--px); color: var(--ink); padding: 0 6px 0 10px; }
+.qlogin input { flex: 1; border: 0; outline: 0; font-size: 18px; padding: 12px 8px; min-width: 0; }
+#qPin { width: 100%; font-size: 18px; padding: 10px; border: 3px solid #000; margin-bottom: 6px; box-sizing: border-box; }
+.qvis { margin-top: 12px; } .qvis summary { cursor: pointer; color: var(--sun); padding: 8px 0; }
+.qvis input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; margin: 6px 0; }

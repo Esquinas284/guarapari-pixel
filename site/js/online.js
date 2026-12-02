@@ -1,4 +1,4 @@
-import { desenharBoneco } from './boneco.js';
+import { desenharBonecoHD } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
 const KEY='gp_online', REC='gp_online_recovery';
@@ -21,7 +21,7 @@ function apply(b,preservePending=false){
 export async function initialize(){
   try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
     if(!token){const recovery=localStorage.getItem(REC);b=await request('/api/session',{method:'POST',body:JSON.stringify(recovery?{recovery}:{})});token=b.token;localStorage.setItem(KEY,token);if(b.recovery)localStorage.setItem(REC,b.recovery);}
-    apply(b,true);ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});
+    apply(b,true);if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
@@ -37,7 +37,12 @@ function connect(){if(!ready||stopped)return;ws=new WebSocket(BACKEND.replace(/^
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
 setInterval(()=>{if(!game||ws?.readyState!==1)return;if(!game.on){if(!stopped)ws.send(JSON.stringify({type:'leave'}));return;}const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
-export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;desenharBoneco(P,Math.round(p.dx),Math.round(p.dy),p.look,t,{walk:p.moving});P(p.dx-3,p.dy+2,7,1,'#64e9d3');/* text in world coordinates shares the game's camera transform */ctx.save();ctx.font='3px monospace';ctx.textAlign='center';ctx.fillStyle='#64e9d3';ctx.strokeStyle='#142e36';ctx.lineWidth=1;const label='● '+p.nome+' · '+p.nivel;ctx.strokeText(label,p.dx,p.dy-15);ctx.fillText(label,p.dx,p.dy-15);ctx.restore();}}
+export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
+  // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');desenharBonecoHD(ctx,p.dx,p.dy+1,p.look||{},t,{walk:p.moving});}}
+// nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
+export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
+  for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt='● '+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
 badge.onclick=()=>{
   const dialog=document.createElement('dialog');Object.assign(dialog.style,{maxWidth:'min(420px,90vw)',background:'#142e36',color:'#fff',border:'2px solid #64e9d3',borderRadius:'10px',padding:'20px'});
   dialog.innerHTML='<h3>Sua conta na cidade</h3><p>Guarde seu código de recuperação em local privado. Ele permite acessar seu progresso em outro aparelho.</p><button id="showRecovery">Mostrar meu código</button><pre id="privateCode" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p>Recuperar conta ou receber progresso de outro endereço:</p><input id="accountCode" type="password" autocomplete="off" placeholder="Cole o código" style="width:100%;box-sizing:border-box"><p><button id="recoverAccount">Recuperar conta</button> <button id="receiveTransfer">Receber transferência</button></p><p>Para levar o progresso deste endereço ao oficial, gere um código temporário e cole na opção Receber transferência do site oficial. O código expira em 5 minutos e só funciona uma vez.</p><button id="createTransfer">Gerar transferência</button><p id="accountMessage" role="status"></p><button id="closeAccount">Fechar</button>';
@@ -51,3 +56,15 @@ badge.onclick=()=>{
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(!ready)location.reload();});window.addEventListener('pagehide',()=>save());
 
 setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});},15000);
+// ---- entrar com o @ do Instagram (moradores). Guarda o @ confirmado pelo servidor; o PIN é opcional.
+export function meuArroba(){try{return JSON.parse(localStorage.getItem('gp_arroba')||'null');}catch{return null;}}
+export async function entrarComArroba(u,pin){
+  const b=await request('/api/login',{method:'POST',body:JSON.stringify({u,pin:pin||undefined})});
+  ready=false;stopped=true;try{ws?.close();}catch{}
+  localStorage.setItem('guarapari_backup_before_login',JSON.stringify(snapshot()));
+  token=b.token;localStorage.setItem(KEY,token);localStorage.removeItem(REC);apply(b);
+  localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));localStorage.setItem('gp_eu',JSON.stringify({u:b.u}));
+  return b;
+}
+export async function definirPin(pin){const b=await request('/api/pin',{method:'POST',body:JSON.stringify({pin})});const a=meuArroba();if(a){a.temPin=b.temPin;localStorage.setItem('gp_arroba',JSON.stringify(a));}return b;}
+export async function sairDaConta(){localStorage.removeItem(KEY);localStorage.removeItem('gp_arroba');localStorage.removeItem('gp_eu');token=null;}

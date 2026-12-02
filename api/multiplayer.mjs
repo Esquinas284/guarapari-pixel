@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
 const dir = process.env.DATA_DIR || './data';
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -11,7 +11,21 @@ CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, recovery TEXT UNIQUE NO
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER DEFAULT 0, peixes INTEGER DEFAULT 0, fresco INTEGER DEFAULT 0, album INTEGER DEFAULT 0, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
-PRAGMA user_version=1;`);
+CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
+PRAGMA user_version=2;`);
+// ---- entrar com o @ do Instagram (só moradores da cidade). Quem quiser protege o @ com um PIN de 4 a 6 números.
+const CIDADE_ARQ = process.env.CIDADE_FILE || '/srv/apps/guaraparipixel/site/data/cidade.json';
+const CIDADE_URL = process.env.CIDADE_URL || 'https://esquinas284.github.io/guarapari-pixel/data/cidade.json';
+let moradores = new Map(), moradoresEm = 0;
+async function carregaMoradores() {
+  if (Date.now() - moradoresEm < 120000 && moradores.size) return moradores;
+  let j = null; try { j = JSON.parse(readFileSync(CIDADE_ARQ, 'utf8')); } catch {}
+  if (!j) try { j = await (await fetch(CIDADE_URL + '?v=' + Date.now(), { signal: AbortSignal.timeout(8000) })).json(); } catch {}
+  if (j?.moradores?.length) { moradores = new Map(j.moradores.map(m => [String(m.u).toLowerCase(), m])); moradoresEm = Date.now(); }
+  return moradores;
+}
+const normU = u => String(u || '').trim().replace(/^@+/, '').toLowerCase();
+const handleOf = id => one('SELECT u, pin FROM handles WHERE account=?', id);
 const origins = new Set(['https://guaraparipixel.vercel.app','https://guaraparipixel-ten.vercel.app','https://esquinas284.github.io', ...(process.env.ORIGINS || '').split(',').filter(Boolean)]);
 const hash = s => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -31,7 +45,7 @@ function score(a,b) {
   const old=one('SELECT * FROM scores WHERE account=?',a.id);
   const elapsed=Math.min(60,Math.max(0,(now()-(old?.updated||a.created))/60000));
   const row={};for(const k of Object.keys(caps)){const v=b[k]??0;if(!Number.isSafeInteger(v)||v<0||v>abs[k])throw new Error('Pontuação inválida');if(v>(old?.[k]||0)+Math.floor(caps[k]*elapsed)+(old?0:caps[k]))throw new Error('Pontuação excede limite de evolução');row[k]=Math.max(old?.[k]||0,v);}
-  const name=String(b.nome||'Visitante').normalize('NFC').replace(/[^\p{L}\p{N} ._'\-]/gu,'').trim().slice(0,24)||'Visitante';
+  const h=handleOf(a.id);const name=h?'@'+h.u:String(b.nome||'Visitante').normalize('NFC').replace(/[^\p{L}\p{N} ._'\-]/gu,'').trim().slice(0,24)||'Visitante';
   run('INSERT INTO scores VALUES(?,?,?,?,?,?,?) ON CONFLICT(account) DO UPDATE SET name=excluded.name,xp=excluded.xp,peixes=excluded.peixes,fresco=excluded.fresco,album=excluded.album,updated=excluded.updated',a.id,name,row.xp,row.peixes,row.fresco,row.album,now());
 }
 const server=http.createServer(async(req,res)=>{
@@ -49,6 +63,28 @@ const server=http.createServer(async(req,res)=>{
       return reply(req,res,200,{...publicAccount(a),token:issue(a.id),...(recovery?{recovery}:{})});
     }
     const a=session((req.headers.authorization||'').replace(/^Bearer /,''));
+    if(p==='/api/login'&&req.method==='POST'){
+      if(!limit('login:'+ip,40,60000))return reply(req,res,429,{erro:'Muitas tentativas. Espera um minutinho.'});
+      const b=await body(req);const u=normU(b.u);
+      if(!/^[a-z0-9._]{1,30}$/.test(u))return reply(req,res,400,{erro:'Digite seu @ do Instagram'});
+      const m=(await carregaMoradores()).get(u);
+      if(!m)return reply(req,res,404,{erro:'Esse @ ainda não mora na cidade',naoMora:true});
+      const h=one('SELECT * FROM handles WHERE u=?',u);
+      let conta;
+      if(!h){ // primeira vez: o @ fica com esta conta (se ela ainda não tem @) ou com uma conta nova
+        conta=a&&!handleOf(a.id)?a:null;
+        if(!conta){const id='p'+randomBytes(12).toString('hex');run('INSERT INTO accounts(id,recovery,created) VALUES(?,?,?)',id,hash(secret()),now());conta=one('SELECT * FROM accounts WHERE id=?',id);}
+        run('INSERT INTO handles VALUES(?,?,?,?)',u,conta.id,null,now());
+      } else {
+        if(h.pin){
+          if(!b.pin)return reply(req,res,401,{erro:'Esse @ é protegido por PIN',precisaPin:true});
+          if(!limit('pin:'+u,8,15*60000))return reply(req,res,429,{erro:'Muitas tentativas de PIN. Tenta de novo em 15 minutos.',precisaPin:true});
+          if(hash(u+':'+String(b.pin))!==h.pin)return reply(req,res,401,{erro:'PIN errado',precisaPin:true});
+        }
+        conta=one('SELECT * FROM accounts WHERE id=?',h.account);
+      }
+      return reply(req,res,200,{...publicAccount(conta),token:issue(conta.id),u,temPin:!!(h&&h.pin),morador:{n:m.n,pt:m.pt,p:m.p,b:m.b}});
+    }
     if(p==='/api/ranking'&&req.method==='GET'){
       const cat=Object.hasOwn(caps,u.searchParams.get('cat'))?u.searchParams.get('cat'):'xp';
       const rows=db.prepare(`SELECT * FROM scores WHERE ${cat}>0 ORDER BY ${cat} DESC,updated ASC LIMIT 50`).all();
@@ -58,7 +94,13 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
-    if(p==='/api/state'&&req.method==='GET')return reply(req,res,200,publicAccount(a));
+    if(p==='/api/state'&&req.method==='GET'){const h=handleOf(a.id);return reply(req,res,200,{...publicAccount(a),u:h?.u||null,temPin:!!h?.pin});}
+    if(p==='/api/pin'&&req.method==='POST'){
+      const h=handleOf(a.id);if(!h)return reply(req,res,400,{erro:'Entre com seu @ primeiro'});
+      const b=await body(req);const pin=String(b.pin??'');
+      if(pin&&!/^\d{4,6}$/.test(pin))return reply(req,res,400,{erro:'O PIN tem de 4 a 6 números'});
+      run('UPDATE handles SET pin=? WHERE u=?',pin?hash(h.u+':'+pin):null,h.u);return reply(req,res,200,{ok:true,temPin:!!pin});
+    }
     if(p==='/api/state'&&req.method==='PUT'){
       const b=await body(req);if(b.version!==a.version)return reply(req,res,409,{erro:'Outra sessão salvou seu progresso. Recarregue para continuar.',...publicAccount(a)});
       const state=cleanState(b.state),saved=now();
@@ -93,7 +135,7 @@ wss.on('connection',ws=>{
     const peer=peers.get(id);if(peer?.ws!==ws)return;
     const old=peer.state;const t=now();if(old&&old.room===b.room&&Math.hypot(old.x-b.x,old.y-b.y)>Math.max(100,(t-old.at)/1000*160))return;
     const look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v))look[k]=v;
-    peer.state={id,x:b.x,y:b.y,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,look,nome:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
+    peer.state={id,x:b.x,y:b.y,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,look,nome:(h=>h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24))(handleOf(id)),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });

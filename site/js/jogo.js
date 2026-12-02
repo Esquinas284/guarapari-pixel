@@ -158,9 +158,9 @@ export class Jogo {
 
   // ---------- começar ----------
   start(eu) {
-    // A public Instagram handle is not authentication. Legacy looks remain available
-    // as saved outfits, while online accounts always enter with their own visitor identity.
-    if (eu.u) { const legacy = this.city.moradores.find(m => m.u === eu.u); eu = { nome: legacy?.n || 'Visitante', v: eu.v || 0 }; }
+    // só joga como morador quem entrou com o @ (o servidor confirma qual @ é desta conta)
+    let meu = null; try { meu = JSON.parse(localStorage.getItem('gp_arroba') || 'null'); } catch {}
+    if (eu.u && eu.u !== meu?.u) { const legacy = this.city.moradores.find(m => m.u === eu.u); eu = { nome: legacy?.n || 'Visitante', v: eu.v || 0 }; }
     this.eu = eu; ls.set('gp_eu', eu);
     let x, y, nome, look;
     const m = eu.u && this.city.moradores.find(mm => mm.u === eu.u);
@@ -693,7 +693,9 @@ export class Jogo {
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {
-    if (!this.dia) return null;
+    // a seta só aparece quando o jogador escolhe o que quer fazer (missão do dia ou quest rastreada)
+    if (this.questAlvo) { const q = this.questAlvo(); if (q) return q; }
+    if (!this.dia?.foco || this.dia.feitas.includes(this.dia.foco)) return null;
     const p = this.p, perto = arr => arr.reduce((a, b) => (!a || dist(b, p) < dist(a, p) ? b : a), null);
     const frente = id => { const l = LANDMARKS.find(x => x.id === id); return l ? { x: (l.x + l.w / 2) * TS, y: (l.y + l.h) * TS + 4 } : null; };
     const beira = molhada => { // ponto da praia mais perto (na beira d'água pra pescar, no meio da areia pro resto)
@@ -716,7 +718,7 @@ export class Jogo {
       surf40: () => sj.surf, carang15: () => sj.carang, corrida: () => sj.corrida,
       falar3: () => morador(true), falar6: () => morador(true), presente: () => morador(false), casa: () => morador(false),
     };
-    const ordem = this.dia.foco && !this.dia.feitas.includes(this.dia.foco) ? [this.dia.foco, ...this.dia.ids] : this.dia.ids;
+    const ordem = [this.dia.foco];
     for (const mi of MISSOES) if (!ALVO[mi.id] && mi.ev.startsWith('falar:')) { const k = mi.ev.slice(6); ALVO[mi.id] = () => morador(false, m => k === 'fundador' ? m.fundador : PROF[m.p]?.setor === k); }
     for (const id of ordem) { if (this.dia.feitas.includes(id) || !ALVO[id]) continue; const a = ALVO[id](); if (a) return { x: a.x, y: a.y, missao: MISSOES.find(m => m.id === id) }; }
     return null;
