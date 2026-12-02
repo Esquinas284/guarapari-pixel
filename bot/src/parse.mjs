@@ -103,6 +103,8 @@ function findSpan(nwords, index, skip = new Set()) {
  */
 export function parseComment(raw, username = '') {
   let text = String(raw || '').replace(/@[\w.]+/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+  // "Felipe quero trabalhar de entregador", "Ana queria ser médica": o desejo vira separador entre nome e profissão
+  text = text.replace(/(^|\s)(?:eu\s+)?(?:quero|queria|gostaria\s+de|vou|posso|quer)\s+(?:ser|trabalhar|virar|atuar)(?:\s+(?:de|como|um|uma|o|a))?(?=\s)/giu, ', ');
   const nAll = norm(text);
   if (!nAll) return { kind: 'ignorar' };
   if (PESADO.some(w => (' ' + nAll + ' ').includes(' ' + w) )) return { kind: 'ofensa' };
