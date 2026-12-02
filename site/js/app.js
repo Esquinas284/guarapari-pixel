@@ -533,7 +533,7 @@ function ofertaQuest(q, m) {
     <h3>O que fazer</h3>${q.passos.map((p, i) => `<div class="miss"><span>${i + 1}. ${esc(p.txt)}</span><span class="ct">${p.meta > 1 ? '0/' + p.meta : ''}</span></div>`).join('')}
     <p class="qpremio">🎁 Recompensa: ${premioTxt(q.premio)}</p>
     <button class="btn primary wide" id="qAceita">✅ Aceitar quest</button><button class="btn wide" id="qDepois">Agora não</button>`, 'quest-oferta');
-  $('#qAceita').onclick = () => { jogo.quests.aceitar(q.id); jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
+  $('#qAceita').onclick = () => { jogo.quests.aceitar(q.id); jogo.alvoFixo=null; jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
   $('#qDepois').onclick = closeSheet;
 }
 function entregarQuest(q, m) {
@@ -559,7 +559,7 @@ function openQuests() {
     ${disp.slice(0, 14).map(({ q, m }) => { const npc = jogo.npcs?.find(n => n.u === m.u), quem = npc ? npc.n : '@' + m.u;
       return `<div class="row" ${npc ? '' : `data-u="${esc(m.u)}"`}><img src="${avatarImg(npc ? { u: npc.u, look: npc.look } : m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com ${esc(quem)}${npc ? '' : ' · ' + esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`; }).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
     <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
-  body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
+  body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
   body.querySelectorAll('[data-larga]').forEach(b => b.onclick = () => { if (confirm('Desistir dessa quest? Dá pra pegar de novo depois.')) { jogo.quests.abandonar(b.dataset.larga); openQuests(); } });
   body.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation();
     const npc = jogo.npcs?.find(n => n.u === b.dataset.ir); if (npc) { jogo.alvoFixo = { x: npc.x, y: npc.y }; closeSheet(); return toast(`🧭 A seta te leva até ${npc.n}`); }
@@ -617,6 +617,7 @@ function ligarChat() {
   $('#gChat').onclick = () => { box.hidden = !box.hidden; if (!box.hidden) { naoLidas = 0; badge(); desenha(); if (!multiplayer.conectadoChat()) toast('💬 Conectando ao chat…'); } };
   $('#chatX').onclick = () => { box.hidden = true; };
   inp.addEventListener('keydown', e => e.stopPropagation()); inp.addEventListener('keyup', e => e.stopPropagation());
+  $('#chatQuick')?.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>{if(!multiplayer.enviarChat(b.dataset.say))toast('💬 Sem conexão com a cidade agora.');});
   $('#chatForm').onsubmit = e => { e.preventDefault(); const t = inp.value.trim(); if (!t) return; if (!multiplayer.enviarChat(t)) return toast('💬 Sem conexão com a cidade agora.'); inp.value = ''; };
 }
 
@@ -950,7 +951,7 @@ function openMissoes(boasVindas = false) {
     ${boasVindas ? `<p class="hint">Dá pra pegar bike na orla, dirigir os carros, cavalgar no Haras, adotar um caramelo, entrar nas casas, pescar e jogar frescobol na areia!</p>` : ''}
     ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
     <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
-  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; const ja = jogo.dia.foco === el.dataset.m; jogo.dia.foco = ja ? null : el.dataset.m; closeSheet(); toast(ja ? '🧭 Seta desligada' : '🎯 Siga a seta azul! (toque de novo na missão pra desligar)'); });
+  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; const ja = jogo.dia.foco === el.dataset.m; jogo.dia.foco = ja ? null : el.dataset.m; jogo.alvoFixo=null; if(!ja&&jogo.quests.d.rastreada)jogo.quests.rastrear(jogo.quests.d.rastreada); closeSheet(); toast(ja ? '🧭 Seta desligada' : '🎯 Siga a seta azul! (toque de novo na missão pra desligar)'); });
   $('#mAlbum').onclick = openAlbum;
   $('#mConchas').onclick = openColecao; $('#mVisual').onclick = openVisual;
   $('#mBora')?.addEventListener('click', closeSheet);
@@ -1102,7 +1103,7 @@ function updateExploreHud(t) {
   $('#gPlace').textContent=place?.nome||'Guarapari';
   const label=target&&jogo.alvoFixo?'Destino marcado':q?(step?.txt||'Entregue a missão'):daily?.txt||'Escolha sua próxima aventura';
   $('#gTargetText').textContent=label;
-  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' quadras de mapa':'';
+  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos de mapa':'';
   const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
   x.imageSmoothingEnabled=false;x.clearRect(0,0,w,h);x.drawImage(staticCv,left*R,top*R,sw*R,sh*R,0,0,w,h);
@@ -1135,13 +1136,25 @@ function openAdventure(){
   $('#goActive')?.addEventListener('click',()=>navigateTo(target,'missão ativa'));$('#advQuests').onclick=openQuests;$('#advDaily').onclick=()=>openMissoes();
   body.querySelectorAll('[data-activity]').forEach(b=>b.onclick=()=>{const a=activities[+b.dataset.activity];if(!a[3]){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');return openViajar();}navigateTo(a[3],a[1]);});
 }
+function openCityEvents(){
+  const e=city.eleicao, items=[
+    ['🏓','Desafio da orla','Seu melhor frescobol: '+(jogo.frescoBest||0)+' pontos',jogo.beira(false)],
+    ['🏄','Desafio de surf','Seu recorde: '+(jogo.recordes.surf||0)+' pontos',jogo.spotsJogo?.surf],
+    ['🏁','Corrida da orla','Seu tempo: '+(jogo.recordes.corrida?(jogo.recordes.corrida/1000).toFixed(1)+' s':'ainda não registrado'),jogo.spotsJogo?.corrida],
+    ['🦀','Exploração da Areia Preta','Seu recorde: '+(jogo.recordes.carang||0)+' pontos',jogo.spotsJogo?.carang],
+    ['🏛️','Vida pública',e?(e.aberta?'Eleição em andamento':'Resultado da eleição'):'Acompanhe as decisões da cidade',null]
+  ];
+  openSheet(`<h2>📅 Agenda da cidade</h2><p class="hint">Atividades abertas para jogar quando quiser. Seus resultados são reais; não há prazo nem perda de progresso.</p>${items.map(([ic,n,d,a],i)=>`<button class="activity" data-event="${i}"><span>${ic}</span><div><b>${n}</b><small>${esc(d)}</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="eventNews">📰 Notícias e episódios</button>`,'events');
+  body.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>{const a=items[+b.dataset.event];if(a[3])navigateTo(a[3],a[1]);else if(e)openEleicao();else openJornal();});
+  $('#eventNews').onclick=openJornal;
+}
 function openAchievements(){
   const beaches=AREAS_INFO.filter(a=>a.praia), cards=[['⭐','Nível 20',prog.nivel,20],['🐚','Colecionador de conchas',jogo.conchasPegas.size,N_CONCHAS],['📜','Histórias da cidade',jogo.quests.d.feitas.length,QUESTS.length],['📒','Conhecer 25 moradores',jogo.album.size,25],['🏓','Mestre do frescobol',jogo.frescoBest||0,30],['💼','Profissional sênior',jogo.carreira.atual?jogo.carreira.nivel():0,5]];
   openSheet(`<h2>🏅 Conquistas e passaporte</h2><p class="hint">Seus marcos permanentes. Explore e jogue quando quiser.</p>${cards.map(([ic,n,v,max])=>`<div class="achievement"><b>${v>=max?'✅':ic} ${n}</b><small>${Math.min(v,max)}/${max}</small><div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i></div></div>`).join('')}<h3>🏖️ Passaporte de praias</h3><div class="fund">${beaches.map(a=>`<span class="tag ${jogo.praias.has(a.id)?'on':''}">${jogo.praias.has(a.id)?'✓':'○'} ${esc(a.nome)}</span>`).join('')}</div><button class="btn wide" id="achMap">🗺️ Abrir mapa</button>`,'achievements');
   $('#achMap').onclick=openWorldMap;
 }
 function openGameMenu(){
-  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['🏠','Minha casa',openMyHome],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
