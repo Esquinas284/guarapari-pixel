@@ -1,4 +1,5 @@
 import { scheduleSave } from './online.js';
+import { PATRIMONIO } from './balanco.js';
 // Modo JOGAR: o seu bonequinho em Guarapari Pixel.
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
 // conversa com os moradores, pesca, joga frescobol, acha conchas e cumpre missões do dia.
@@ -108,7 +109,7 @@ export class Jogo {
     this.dia = ls.get('gp_missoes', null);
     if (!this.dia || this.dia.d !== hojeKey() || !this.dia.ids.every(id => MISSOES.some(m => m.id === id))) this.novoDia();
     this.bairrosHoje = new Set(this.dia.bairros || []);
-    this.visto = new Set(); this.fx = []; this.audio = null; this.trilha = []; this.dentro = null; this.bateuEm = 0;
+    this.visto = new Set(); this.visitados=new Set(ls.get('gp_visitados',[]));this.casasVistas=new Set(ls.get('gp_casas_vistas',[])); this.fx = []; this.audio = null; this.trilha = []; this.dentro = null; this.bateuEm = 0;
     this.mudo = ls.get('gp_mudo', false);
     this.praias = new Set(ls.get('gp_praias', [])); this.bichos = ls.get('gp_bichos', {}); this.tesouro = ls.get('gp_tesouro', false);
     this.ilhaDia = ls.get('gp_ilhadia', null); if (!this.ilhaDia || this.ilhaDia.d !== hojeKey()) this.ilhaDia = { d: hojeKey(), pocas: [], naufragio: false, farol: false, mirante: false };
@@ -149,8 +150,8 @@ export class Jogo {
       if (tipo !== et || (det && !(ed || '').split('|').includes(det))) continue;
       this.dia.prog[m.id] = (this.dia.prog[m.id] || 0) + 1;
       if (this.dia.prog[m.id] >= m.meta) {
-        this.dia.feitas.push(m.id); this.som('missao'); this.prog?.ganhar(60, 50, '✅ Missão'); setTimeout(() => this.evento('missao_dia'), 50);
-        if (this.dia.feitas.length === this.dia.ids.length) this.prog?.ganhar(100, 150, '🏆 Dia completo');
+        this.dia.feitas.push(m.id); this.som('missao'); this.prog?.ganhar(60, 30, '✅ Missão'); setTimeout(() => this.evento('missao_dia'), 50);
+        if (this.dia.feitas.length === this.dia.ids.length) this.prog?.ganhar(100, 60, '🏆 Dia completo');
         this.ui.banner(this.dia.feitas.length === this.dia.ids.length ? '🏆 Todas as missões de hoje!' : '✅ Missão cumprida!', m.txt);
       }
     }
@@ -231,6 +232,7 @@ export class Jogo {
   // ---------- passo ----------
   update(dt, t) {
     if (!this.on) return;
+    if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
     dt = Math.min(dt, 0.05);
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
@@ -276,15 +278,15 @@ export class Jogo {
       this.ui.toast(n >= N_CONCHAS ? `🐚 TODAS as ${N_CONCHAS} conchas! Você é lenda da orla.` : `🐚 Concha ${n}/${N_CONCHAS}!`);
     }
     // lixo na praia: passou por cima, recolheu
-    { const l = this.eco.recolher(p.x, p.y); if (l) { this.som('oi'); this.fx.push({ x: l.x, y: l.y, t0: t }); this.evento('lixo'); this.prog?.ganhar(2, 4, '🧹 Lixo recolhido');
+    { const l = this.eco.recolher(p.x, p.y); if (l) { this.som('oi'); this.fx.push({ x: l.x, y: l.y, t0: t }); this.evento('lixo'); this.prog?.ganhar(2, 2, '🧹 Lixo recolhido');
       if (!this.tutLixo) { this.tutLixo = true; this.ui.tutorial('lixo'); } } }
     // lugares e bairros
     const tx = p.x / TS, ty = p.y / TS;
     for (const l of LUGARES) {
       if (tx < l.x - 1.5 || tx > l.x + l.w + 1.5 || ty < l.y - 1.5 || ty > l.y + l.h + 1.5) continue;
-      if (!this.visto.has(l.id)) { this.visto.add(l.id); this.evento('visita:' + l.id); this.ui.lugar(l); this.prog?.ganhar(8, 5, '');
+      if (!this.visto.has(l.id)) { this.visto.add(l.id); this.evento('visita:' + l.id); this.ui.lugar(l); if(!this.visitados.has(l.id)){this.visitados.add(l.id);ls.set('gp_visitados',[...this.visitados]);this.prog?.ganhar(8,3,'');}
         if (l.praia && !this.praias.has(l.id)) { this.praias.add(l.id); ls.set('gp_praias', [...this.praias]); this.evento('praia'); this.prog?.ganhar(30, 25, `📖 Guia de Praias: ${this.praias.size}/${PRAIAS.length}`);
-          if (this.praias.size === PRAIAS.length) { this.prog?.ganhar(300, 1000, '📖 GUIA DE PRAIAS COMPLETO'); this.ui.banner('📖 Guia de Praias completo!', 'Você conhece todas as praias de Guarapari Pixel'); } } }
+          if (this.praias.size === PRAIAS.length) { this.prog?.ganhar(300, 400, '📖 GUIA DE PRAIAS COMPLETO'); this.ui.banner('📖 Guia de Praias completo!', 'Você conhece todas as praias de Guarapari Pixel'); } } }
     }
     const bq = this.bairroAqui();
     if (bq && !this.bairrosHoje.has(bq.id)) { this.bairrosHoje.add(bq.id); this.dia.bairros = [...this.bairrosHoje]; this.prog?.ganhar(10, 5, ''); this.evento('bairro'); this.ui.toast(`📍 Você chegou em ${bq.nome}`); }
@@ -439,7 +441,7 @@ export class Jogo {
       const k = a.tipo, novo = r.pontos > (this.recordes[k] || 0);
       if (novo) { this.recordes[k] = r.pontos; ls.set('gp_recordes', this.recordes); }
       const prot = k === 'surf' && localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1;
-      if (r.pontos > 0) this.prog?.ganhar(k === 'surf' ? Math.round(r.pontos / 2) : r.pontos * 2, Math.round((k === 'surf' ? r.pontos : r.pontos * 4) * prot), `${k === 'surf' ? '🏄 Surf' : '🦀 Caranguejos'}: ${r.pontos} pontos${novo ? ' · 🏅 RECORDE' : ''}`);
+      if (r.pontos > 0) this.prog?.ganharRepetivel(k, Math.min(80,Math.round(r.pontos/2)), Math.min(70,Math.round(r.pontos*.6*prot)), `${k === 'surf' ? '🏄 Surf' : '🦀 Caranguejos'}: ${r.pontos} pontos${novo ? ' · 🏅 RECORDE' : ''}`);
       if (k === 'surf' && r.pontos >= 40) this.evento('surf40'); if (k === 'carang' && r.pontos >= 15) this.evento('carang15');
       return;
     }
@@ -479,8 +481,8 @@ export class Jogo {
     if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganhar(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
-    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n >= 30) this.evento('fresco30'); if (n > 0) this.prog?.ganhar(n * 2, Math.round(n * 2 * (localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1)), `🏓 Frescobol: ${n} pontos`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
+    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
+    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n >= 30) this.evento('fresco30'); if (n > 0) this.prog?.ganharRepetivel('fresco', Math.min(70,n), Math.min(60,Math.round(n*.8*(localStorage.getItem('gp_protetor')===hojeKey()?1.3:1))), `🏓 Frescobol: ${n} pontos`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
   }
   descer() {
     const p = this.p, modo = p.modo;
@@ -497,9 +499,8 @@ export class Jogo {
   // ---------- dentro de casa ----------
   patrimonio() {const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?p.veiculos.filter(x=>['bike','popular','esportivo'].includes(x)):[]};}
   comprarPatrimonio(id) {
-    const p=this.patrimonio(),cat={casa1:[0,650,4],casa2:[1,1800,9],casa3:[2,4200,16],bike:[null,350,2],popular:[null,1800,6],esportivo:[null,4800,14]};
-    if(!Object.hasOwn(cat,id)||!this.prog)return 'Item inválido.';
-    const [base,price,level]=cat[id];if(base!==null&&!this.morador?.home)return 'Entre com um @ que tenha casa.';
+    const p=this.patrimonio();if(!Object.hasOwn(PATRIMONIO,id)||!this.prog)return 'Item inválido.';
+    const {base,preco:price,nivel:level}=PATRIMONIO[id];if(base!==null&&!this.morador?.home)return 'Entre com um @ que tenha casa.';
     if(base!==null?p.casa!==base:p.veiculos.includes(id))return 'Item já adquirido ou etapa anterior necessária.';
     if(this.prog.nivel<level)return 'Disponível no nível '+level+'.';
     if(this.prog.moedas<price)return 'Faltam '+(price-this.prog.moedas).toLocaleString('pt-BR')+' moedas.';
@@ -540,7 +541,7 @@ export class Jogo {
     const minha = this.morador && dono.u === this.morador.u;
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
-    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { (this.casasVistas ||= new Set()).add(dono.u); this.prog?.ganhar(10, 5, '🏠 Visita'); } }
+    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
     this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   // conversa com quem dá pista: quest, pista do passo atual ou uma dica da cidade
@@ -700,8 +701,7 @@ export class Jogo {
     if (C.i >= this.cps.length) {
       const ms = agora - C.t0, rec = this.recordes.corrida, novo = !rec || ms < rec; this.corrida = null;
       if (novo) { this.recordes.corrida = ms; ls.set('gp_recordes', this.recordes); }
-      const moedas = Math.max(20, Math.round(260 - ms / 200));
-      this.prog?.ganhar(40, moedas, `🏁 Corrida em ${(ms / 1000).toFixed(1)}s${novo ? ' · 🏅 RECORDE' : ''}`); this.evento('corrida');
+      const moedas = this.prog?.ganharRepetivel('corrida',40,Math.max(15,Math.min(90,Math.round(100-ms/1000))), `🏁 Corrida em ${(ms / 1000).toFixed(1)}s${novo ? ' · 🏅 RECORDE' : ''}`)||0; this.evento('corrida');
       this.ui.banner(novo ? '🏅 Novo recorde!' : '🏁 Chegou!', `${(ms / 1000).toFixed(1)} segundos · +${moedas} 🪙`);
     } else if (agora - C.t0 > 120000) { this.corrida = null; this.ui.toast('⏱️ Tempo esgotado. Tenta de novo!'); }
   }
@@ -760,8 +760,8 @@ export class Jogo {
     }
     if (a.tipo === 'tesouro') {
       if (!(this.eco.tem('mapa') || this.eco.museu.has('mapa'))) return this.ui.toast('❌ Sem o Mapa do tesouro de 1677 você não sabe onde cavar. Procure cavando os pontos brilhando no continente!');
-      this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 3000, '💰 TESOURO DE 1677'); this.evento('tesouro');
-      return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas. +3.000 🪙');
+      this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');
+      return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas.  +1.200 🪙');
     }
     if (a.tipo === 'poca') {
       D.pocas.push(this.ilha.il.id + a.pc.id); salva();
@@ -771,7 +771,7 @@ export class Jogo {
       else G(10, 5, `📸 ${b.e} ${b.n} (foto e soltou)`);
       return;
     }
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { ilha: true }); if (pe) { this.recordePeixe(pe); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [90, 70], 'LENDÁRIO': [450, 550] }[pe.raro] || [20, 10]; G(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } }
+    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { ilha: true }); if (pe) { this.recordePeixe(pe); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [90, 70], 'LENDÁRIO': [450, 550] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } }
   }
   renderIlha(ctx, cw, ch, t, dpr, z) {
     const I = this.ilha, il = I.il, q = I.p, s = z * dpr, Wp = il.W * 8, Hp = il.H * 8;

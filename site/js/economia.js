@@ -1,4 +1,5 @@
 import { scheduleSave } from './online.js';
+import { cotacaoMercado } from './balanco.js';
 // A vida em Guarapari Pixel: mochila, itens, horta (cresce no tempo real), mercado, pedidos dos moradores,
 // amizade (corações), escavação de artefatos pro museu, cocos e cozinha. Tudo salvo no aparelho.
 import { TS, PROF, LANDMARKS } from './config.js';
@@ -14,19 +15,19 @@ const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
 
 // ---------- catálogo ----------
 export const ITENS = {
-  peroa: { n: 'Peroá', e: '🐟', v: 25, t: 'peixe' }, pescada: { n: 'Pescada', e: '🐟', v: 35, t: 'peixe' }, robalo: { n: 'Robalo', e: '🐟', v: 70, t: 'peixe' },
-  cherne: { n: 'Cherne (só nas ilhas)', e: '🐠', v: 260, t: 'peixe' },
-  badejo: { n: 'Badejo', e: '🐠', v: 130, t: 'peixe' }, garoupa: { n: 'Garoupa', e: '🐠', v: 200, t: 'peixe' }, marlim: { n: 'Marlim azul', e: '🗡️', v: 900, t: 'peixe' },
-  coco: { n: 'Coco verde', e: '🥥', v: 15, t: 'fruta' },
+  peroa: { n: 'Peroá', e: '🐟', v: 18, t: 'peixe' }, pescada: { n: 'Pescada', e: '🐟', v: 25, t: 'peixe' }, robalo: { n: 'Robalo', e: '🐟', v: 45, t: 'peixe' },
+  cherne: { n: 'Cherne (só nas ilhas)', e: '🐠', v: 140, t: 'peixe' },
+  badejo: { n: 'Badejo', e: '🐠', v: 75, t: 'peixe' }, garoupa: { n: 'Garoupa', e: '🐠', v: 110, t: 'peixe' }, marlim: { n: 'Marlim azul', e: '🗡️', v: 450, t: 'peixe' },
+  coco: { n: 'Coco verde', e: '🥥', v: 10, t: 'fruta' },
   s_milho: { n: 'Semente de milho', e: '🌱', v: 4, c: 10, t: 'semente', planta: 'milho' }, s_mandioca: { n: 'Muda de mandioca', e: '🌱', v: 8, c: 25, t: 'semente', planta: 'mandioca' },
   s_abobora: { n: 'Semente de abóbora', e: '🌱', v: 15, c: 50, t: 'semente', planta: 'abobora' }, s_maracuja: { n: 'Muda de maracujá', e: '🌱', v: 30, c: 110, t: 'semente', planta: 'maracuja' },
-  milho: { n: 'Milho', e: '🌽', v: 30, t: 'colheita' }, mandioca: { n: 'Mandioca', e: '🥔', v: 70, t: 'colheita' }, abobora: { n: 'Abóbora', e: '🎃', v: 150, t: 'colheita' }, maracuja: { n: 'Maracujá', e: '🟡', v: 320, t: 'colheita' },
-  ceramica: { n: 'Cerâmica tupiniquim', e: '🏺', v: 120, t: 'artefato' }, garrafa: { n: 'Garrafa com mensagem', e: '🍾', v: 80, t: 'artefato' },
-  fossil: { n: 'Fóssil de concha', e: '🐚', v: 100, t: 'artefato' }, ancora: { n: 'Âncora antiga', e: '⚓', v: 160, t: 'artefato' },
-  monazita: { n: 'Pedra de monazita', e: '💎', v: 220, t: 'artefato' }, ficha: { n: 'Ficha do cassino do Radium', e: '🎰', v: 300, t: 'artefato' },
-  mapa: { n: 'Mapa do tesouro de 1677', e: '📜', v: 800, t: 'artefato' },
-  moqueca: { n: 'Moqueca capixaba', e: '🍲', v: 650, t: 'prato' }, pastel: { n: 'Pastel de peixe', e: '🥟', v: 140, t: 'prato' },
-  suco: { n: 'Suco de maracujá com coco', e: '🧃', v: 420, t: 'prato' }, canjica: { n: 'Canjica', e: '🥣', v: 160, t: 'prato' },
+  milho: { n: 'Milho', e: '🌽', v: 20, t: 'colheita' }, mandioca: { n: 'Mandioca', e: '🥔', v: 45, t: 'colheita' }, abobora: { n: 'Abóbora', e: '🎃', v: 95, t: 'colheita' }, maracuja: { n: 'Maracujá', e: '🟡', v: 190, t: 'colheita' },
+  ceramica: { n: 'Cerâmica tupiniquim', e: '🏺', v: 75, t: 'artefato' }, garrafa: { n: 'Garrafa com mensagem', e: '🍾', v: 45, t: 'artefato' },
+  fossil: { n: 'Fóssil de concha', e: '🐚', v: 60, t: 'artefato' }, ancora: { n: 'Âncora antiga', e: '⚓', v: 95, t: 'artefato' },
+  monazita: { n: 'Pedra de monazita', e: '💎', v: 130, t: 'artefato' }, ficha: { n: 'Ficha do cassino do Radium', e: '🎰', v: 180, t: 'artefato' },
+  mapa: { n: 'Mapa do tesouro de 1677', e: '📜', v: 500, t: 'artefato' },
+  moqueca: { n: 'Moqueca capixaba', e: '🍲', v: 150, t: 'prato' }, pastel: { n: 'Pastel de peixe', e: '🥟', v: 55, t: 'prato' },
+  suco: { n: 'Suco de maracujá com coco', e: '🧃', v: 230, t: 'prato' }, canjica: { n: 'Canjica', e: '🥣', v: 90, t: 'prato' },
 };
 export const PLANTAS = { // minutos reais até colher
   milho: { n: 'Milho', min: 8, cor: '#FFD166' }, mandioca: { n: 'Mandioca', min: 30, cor: '#8A5A35' },
@@ -75,6 +76,9 @@ export class Economia {
   setWorld(world) { this.w = world; this.lg = lugaresEco(world); this.cant = canteiros(this.lg); this.spots = this.gerarSpots(); this.lixos = this.gerarLixo(); }
   salvar() { ls.set('gp_inv', this.inv); ls.set('gp_horta', this.horta); ls.set('gp_amizade', this.amizade); ls.set('gp_museu', [...this.museu]); ls.set('gp_upg', [...this.upg]); ls.set('gp_diario', this.diario); }
 
+  atualizarDia(){const d=hoje();if(this.diaK===d)return;this.diaK=d;this.diario={d,cavados:[],cocos:[],pedidos:[],conversas:[],presentes:[],lixo:[]};this.spots=this.gerarSpots();this.lixos=this.gerarLixo();this.salvar();}
+  cotarVenda(id,n){this.atualizarDia();const it=ITENS[id];if(!it||!Number.isInteger(n)||n<=0||it.t==='semente')return 0;return cotacaoMercado(this.diario.vendas?.[it.t]||0,it.v*n);}
+  vender(id,n){const it=ITENS[id];if(!it||it.t==='semente'||!Number.isInteger(n)||n<=0||!this.tem(id,n))return null;const v=this.cotarVenda(id,n);this.tirar(id,n);const sales=this.diario.vendas||={};sales[it.t]=(sales[it.t]||0)+it.v*n;this.salvar();return v;}
   // ---------- mochila ----------
   tem(id, n = 1) { return (this.inv[id] || 0) >= n; }
   add(id, n = 1) { this.inv[id] = (this.inv[id] || 0) + n; this.salvar(); this.ui.hud?.(); }
@@ -99,7 +103,7 @@ export class Economia {
     const P = PLANTAS[h.p], tot = P.min * 60e3 * (h.regado ? 0.6 : 1), k = Math.min(1, (agora - h.em) / tot);
     return { fase: k >= 1 ? 'pronto' : 'crescendo', k, p: h.p, regado: !!h.regado, falta: Math.max(0, tot - (agora - h.em)) };
   }
-  plantar(c, semente) { const it = ITENS[semente]; if (!it?.planta || !this.tirar(semente)) return false; this.horta[c.id] = { p: it.planta, em: Date.now(), regado: false }; this.salvar(); return true; }
+  plantar(c, semente) { const it = ITENS[semente]; if (this.horta[c.id] || !it?.planta || !this.tirar(semente)) return false; this.horta[c.id] = { p: it.planta, em: Date.now(), regado: false }; this.salvar(); return true; }
   regar(c) { const h = this.horta[c.id]; if (!h || h.regado) return false; h.regado = true; this.salvar(); return true; }
   regarTudo() { let n = 0; for (const c of this.cant) if (this.regar(c)) n++; return n; }
   colher(c) { const e = this.estado(c); if (e.fase !== 'pronto') return null; delete this.horta[c.id]; const n = e.regado ? 2 : 1; this.add(e.p, n); return { id: e.p, n }; }
@@ -118,18 +122,18 @@ export class Economia {
 
   // ---------- pedidos do dia (moradores de verdade) ----------
   pedidos(moradores) {
-    const r = rng(hashStr('pedidos' + this.diaK)), ativos = moradores.filter(m => m.s === 'ativo');
+    this.atualizarDia();const r = rng(hashStr('pedidos' + this.diaK)), ativos = moradores.filter(m => m.s === 'ativo');
     const tipos = [['peixe', 2], ['coco', 3], ['milho', 2], ['artefato', 1], ['mandioca', 1], ['prato', 1], ['peixe', 3], ['abobora', 1]];
     const out = [];
     for (let i = 0; i < 4 && ativos.length; i++) {
       const m = ativos[Math.floor(r() * ativos.length)], [k, n] = tipos[Math.floor(r() * tipos.length)];
-      const valor = (ITENS[k]?.v || { peixe: 40, artefato: 150, prato: 300 }[k] || 50) * n;
-      out.push({ id: i, m, k, n, moedas: Math.round(valor * 2 + 40), xp: 40 + Math.round(valor / 10), feito: this.diario.pedidos.includes(i) });
+      const valor = (ITENS[k]?.v || { peixe: 25, artefato: 70, prato: 100 }[k] || 50) * n;
+      out.push({ id: i, m, k, n, moedas: Math.round(valor * 1.25 + 15), xp: 20 + Math.round(valor / 15), feito: this.diario.pedidos.includes(i) });
     }
     return out;
   }
   temPedido(p) { return ITENS[p.k] ? this.tem(p.k, p.n) : this.contaTipo(p.k) >= p.n; }
-  entregar(p) { if (p.feito || !this.temPedido(p)) return false; ITENS[p.k] ? this.tirar(p.k, p.n) : this.tirarTipo(p.k, p.n); this.diario.pedidos.push(p.id); this.somar(p.m.u, 40); this.salvar(); return true; }
+  entregar(p) { if (p.feito || this.diario.pedidos.includes(p.id) || !this.temPedido(p)) return false; ITENS[p.k] ? this.tirar(p.k, p.n) : this.tirarTipo(p.k, p.n); this.diario.pedidos.push(p.id); this.somar(p.m.u, 40); this.salvar(); return true; }
 
   // ---------- lixo nas praias (novo todo dia): recolher dá moedas ----------
   gerarLixo() {

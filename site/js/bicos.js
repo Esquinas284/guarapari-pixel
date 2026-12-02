@@ -31,7 +31,7 @@ export class Bicos {
     if (tipo === 'busca') b.item = pick(ITENS_PEDIDO);
     if (tipo === 'foto' || tipo === 'visita') b.lugar = pick(FOTOS.filter(id => LUG[id]));
     if (tipo === 'cachorro') { const d = pick(dogs.filter(d => d.id !== pet?.id)); b.dog = d.id; b.dogn = d.nome; }
-    b.moedas = { entrega: 70, busca: 90, foto: 110, visita: 80, cachorro: 130 }[tipo] + Math.floor(Math.random() * 40);
+    b.moedas = { entrega: 45, busca: 55, foto: 65, visita: 50, cachorro: 80 }[tipo] + Math.floor(Math.random() * 16);
     b.xp = 30 + Math.floor(Math.random() * 25);
     this.lista.push(b); this.salvar();
     return pick(FALAS[tipo]).replace('{t}', b.t || '').replace('{item}', ITENS[b.item]?.n.toLowerCase() || '').replace('{lugar}', LUG[b.lugar]?.nome || '').replace('{dog}', b.dogn || '');

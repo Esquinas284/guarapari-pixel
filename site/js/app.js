@@ -1,5 +1,6 @@
 import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
 import { buildWorld } from './world.js';
+import { PATRIMONIO } from './balanco.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
@@ -580,10 +581,10 @@ function openAgencia() {
     <p>${c.atual ? `Hoje você é <b>${esc(c.cargo())}</b> · ${c.turnosHoje()}/4 turnos pagos hoje` : 'Escolha uma profissão: cada uma tem seu jogo, seu lugar de trabalho e seu salário. Quanto mais você trabalha, mais sobe de cargo e mais ganha!'}</p>
     ${Object.entries(TRABALHOS).map(([id, t]) => { const nv = c.nivel(id), xp = c.d.xp[id] || 0, prox = xpParaNivel(nv + 1), base = xpParaNivel(nv);
       return `<div class="trab ${c.atual === id ? 'on' : ''}"><span class="em">${t.emoji}</span><span class="nm"><b>${t.nome}</b>${sug === id ? ' <small class="tag">tua profissão no Instagram</small>' : ''}<br>
-        <small>📍 ${esc(t.lugar)} · 🪙 ~${Math.round(t.salario * (1 + 0.15 * (nv - 1)))}/turno · ${CARGOS[nv - 1]}</small>
+        <small>📍 ${esc(t.lugar)} · 🪙 ~${Math.round(t.salario * (1 + 0.08 * (nv - 1)))}/turno · ${CARGOS[nv - 1]}</small>
         ${xp ? `<div class="bar"><i style="width:${nv >= 10 ? 100 : Math.round((xp - base) / (prox - base) * 100)}%"></i></div>` : ''}</span>
         ${c.atual === id ? `<button class="tag" data-irtrab="${id}">🧭 Ir</button>` : `<button class="tag" data-trab="${id}">${preco && c.atual ? `Trocar · ${preco}🪙` : 'Escolher'}</button>`}</div>`; }).join('')}
-    <button class="btn primary wide" id="careerGoals">🏅 Contratos e metas da profissão</button><p class="hint small">Os 4 primeiros turnos do dia pagam salário cheio. Depois disso o turno ainda dá experiência e 20% do salário. Turno com ⭐⭐⭐ paga mais.</p>`, 'agencia');
+    <button class="btn primary wide" id="careerGoals">🏅 Contratos e metas da profissão</button><p class="hint small">Os 4 primeiros turnos pagam salário cheio; do 5º ao 8º pagam 45%; depois 20%. Turnos de experiência também contam. Turnos de qualidade dão mais moedas.</p>`, 'agencia');
   $('#careerGoals').onclick=()=>openCareerGoals();
   body.querySelectorAll('[data-trab]').forEach(b => b.onclick = () => {
     const id = b.dataset.trab, custo = c.atual ? preco : 0;
@@ -898,7 +899,7 @@ function iniciarJogo(eu) {
   else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
   // na 1ª vez o prêmio do dia espera a tela de boas-vindas fechar (uma coisa de cada vez)
   const quandoLivre = f => setTimeout(() => { const k = setInterval(() => { if (sheet.classList.contains('hidden')) { clearInterval(k); setTimeout(f, 500); } }, 400); }, 1600);
-  if (premio) (primeira ? quandoLivre : f => setTimeout(f, 900))(() => { jogo.som('missao'); jogoUI.banner(`🎁 ${premio.dia}º dia seguido!`, `+${premio.moedas} 🪙 · volte amanhã pra ganhar ${PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, premio.dia)]}`); jogoUI.hud(); });
+  if (premio) (primeira ? quandoLivre : f => setTimeout(f, 900))(() => { jogo.som('missao'); jogoUI.banner('🎁 Boas-vindas à cidade!', `+${premio.moedas} 🪙 · boas aventuras pela cidade!`); jogoUI.hud(); });
   jogoUI.hud(); prog.enviar(true);
 }
 function sairJogo() {
@@ -1046,7 +1047,7 @@ function openEu() {
   openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
     <p class="big">Nível ${fx.n}<small>${esc(fx.titulo)}</small></p>
     <div class="bar"><i style="width:${Math.round(fx.de / fx.ate * 100)}%"></i></div><p class="hint">${fx.de}/${fx.ate} XP pro próximo nível</p>
-    <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🔥 ${prog.streak.n || 0} dia(s) seguido(s)</span>
+    <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🏡 Patrimônio nível ${jogo.patrimonio().casa}</span>
       <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
     <h3>🏅 Recordes</h3><div class="fund">
       <span class="tag">🏓 ${jogo.frescoBest || 0} pts</span><span class="tag">🏄 ${jogo.recordes.surf || 0} pts</span><span class="tag">🦀 ${jogo.recordes.carang || 0} pts</span>
@@ -1060,7 +1061,7 @@ function openEu() {
     ${multiplayer.meuArroba() ? `<button class="btn wide" id="ePin">${multiplayer.meuArroba().temPin ? '🔒 Trocar ou tirar meu PIN' : '🔓 Proteger meu @ com um PIN'}</button>` : ''}
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
-    <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
+    <p class="hint small">Como ganhar: missões do dia, conchas, peixes (venda no mercado), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
   $('#eRank').onclick = () => openRanking();
   body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
@@ -1164,7 +1165,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;
 }
 function openGameMenu(){
-  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
@@ -1175,8 +1176,13 @@ function openCareerGoals(id=jogo.carreira.atual){
   body.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{const n=c.claimContract(id,b.dataset.contract);if(n){prog.ganhar(0,n,'🏅 Contrato concluído');jogo.som('missao');openCareerGoals(id);}});
   $('#careerBack').onclick=openAgencia;
 }
+function openEconomyGuide(){
+ const assets=jogo.patrimonio(),owned=(id,x)=>x.base===null?assets.veiculos.includes(id):assets.casa>x.base;
+ openSheet(`<h2>🪙 Economia da cidade</h2><p class="big">${prog.moedas.toLocaleString('pt-BR')}<small>Saldo disponível</small></p><p class="hint">Trabalhe, explore, produza e venda. A variedade de atividades é mais rentável do que repetir um único minijogo. Nenhum patrimônio ou saldo antigo foi removido.</p><h3>Seus próximos objetivos</h3>${Object.entries(PATRIMONIO).filter(([id,x])=>!owned(id,x)).map(([id,x])=>`<div class="achievement"><b>${x.emoji} ${x.nome}</b><small>${x.preco.toLocaleString('pt-BR')} 🪙</small><div class="bar"><i style="width:${Math.min(100,prog.moedas/x.preco*100)}%"></i></div><p class="hint small">Nível ${x.nivel} · faltam ${Math.max(0,x.preco-prog.moedas).toLocaleString('pt-BR')} moedas</p></div>`).join('')}<h3>Como ganhar</h3><p class="hint">Trabalho: 4 turnos integrais, 4 a 45%, depois 20%. Minijogos: 3 partidas com prêmio integral, 5 a 55%, depois 25%. Pesca dá XP; o peixe vale moedas ao vender. O mercado reduz o preço conforme o volume por categoria. Histórias e conquistas únicas têm recompensas próprias.</p><button class="btn primary wide" id="ecoAssets">🏠 Patrimônio e garagem</button><button class="btn wide" id="ecoWork">💼 Agência do Trabalhador</button>`,'economyguide');
+ $('#ecoAssets').onclick=openPatrimonio;$('#ecoWork').onclick=openAgencia;
+}
 function openPatrimonio(){
-  const p=jogo.patrimonio(),catalog=[['casa1','🏡','Casa reformada',650,4],['casa2','🏠','Casa de luxo',1800,9],['casa3','🏛️','Residência premium',4200,16],['bike','🚲','Bicicleta própria',350,2],['popular','🚙','Carro próprio',1800,6],['esportivo','🏎️','Carro esportivo',4800,14]];
+  const p=jogo.patrimonio(),catalog=Object.entries(PATRIMONIO).map(([id,x])=>[id,x.emoji,x.nome,x.preco,x.nivel]);
   const owned=id=>id.startsWith('casa')?p.casa>=Number(id.slice(4)):p.veiculos.includes(id);
   openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b><small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
   body.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=catalog.find(x=>x[0]===b.dataset.buy);if(!it||!confirm('Comprar '+it[2]+' por '+it[3]+' moedas do jogo?'))return;const err=jogo.comprarPatrimonio(it[0]);if(err)return toast(err);jogo.som('missao');toast('✅ '+it[2]+' adquirido!');openPatrimonio();});
@@ -1220,12 +1226,12 @@ function openLavoura() {
 function openMercado() {
   const it = jogo.eco.lista().filter(x => x.t !== 'semente');
   openSheet(`<h2>🐟 Mercado do Peixe <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>
-    <p class="hint">Compro peixe, coco, colheita, artefato e prato pronto. Preço justo, palavra de pescador.</p>
-    ${it.length ? it.map(x => `<div class="loja"><span style="font-size:24px">${x.e}</span><span class="nm"><b>${esc(x.n)}</b> × ${jogo.eco.inv[x.id]}<br><small>${x.v} 🪙 cada</small></span>
-      <button class="tag" data-v="${x.id}" data-q="1">Vender 1</button><button class="tag" data-v="${x.id}" data-q="all">Tudo · ${x.v * jogo.eco.inv[x.id]}🪙</button></div>`).join('')
+    <p class="hint">O preço de cada categoria diminui conforme o volume vendido no dia: até 350 moedas brutas, 100%; nos próximos 450, 65%; depois, 30%. As cotações abaixo já incluem o desconto.</p>
+    ${it.length ? it.map(x => `<div class="loja"><span style="font-size:24px">${x.e}</span><span class="nm"><b>${esc(x.n)}</b> × ${jogo.eco.inv[x.id]}<br><small>${jogo.eco.cotarVenda(x.id,1)} 🪙 pela próxima unidade</small></span>
+      <button class="tag" data-v="${x.id}" data-q="1">Vender 1</button><button class="tag" data-v="${x.id}" data-q="all">Tudo · ${jogo.eco.cotarVenda(x.id,jogo.eco.inv[x.id])}🪙</button></div>`).join('')
       : '<p class="empty">Nada pra vender ainda. Vai pescar!</p>'}`, 'mercado');
-  body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const id = b.dataset.v, q = b.dataset.q === 'all' ? jogo.eco.inv[id] : 1, v = ITENS[id].v * q;
-    if (!jogo.eco.tirar(id, q)) return; jogo.som('concha'); prog.ganhar(Math.max(1, Math.round(v / 20)), v, `💰 Vendeu ${q}× ${ITENS[id].n}`); jogo.evento('vender'); openMercado(); });
+  body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const id = b.dataset.v, q = b.dataset.q === 'all' ? jogo.eco.inv[id] : 1, v = jogo.eco.vender(id,q);
+    if (v===null) return; jogo.som('concha'); prog.ganhar(Math.max(1, Math.round(v / 20)), v, `💰 Vendeu ${q}× ${ITENS[id].n}`); jogo.evento('vender'); openMercado(); });
 }
 function openPedidos() {
   const ps = jogo.eco.pedidos(city.moradores);
@@ -1244,7 +1250,7 @@ function openMuseu() {
     ${arts.map(([id, x]) => `<div class="loja ${jogo.eco.museu.has(id) ? '' : 'nao'}"><span style="font-size:24px">${jogo.eco.museu.has(id) || jogo.eco.tem(id) ? x.e : '❔'}</span><span class="nm"><b>${jogo.eco.museu.has(id) || jogo.eco.tem(id) ? esc(x.n) : '???'}</b></span>
       ${jogo.eco.museu.has(id) ? '<span class="tag on">✓ Exposto</span>' : jogo.eco.tem(id) ? `<button class="tag" data-d="${id}">Doar</button>` : ''}</div>`).join('')}`, 'museu');
   body.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { if (!jogo.eco.doar(b.dataset.d)) return; jogo.som('missao'); prog.ganhar(50, 100, `🏛️ ${ITENS[b.dataset.d].n} no museu`); jogo.evento('doar');
-    if (jogo.eco.museu.size === arts.length) { prog.ganhar(500, 3000, '🏛️ COLEÇÃO COMPLETA'); jogoUI.banner('🏛️ Museu completo!', 'Você é o(a) historiador(a) oficial de Guarapari Pixel'); } openMuseu(); });
+    if (jogo.eco.museu.size === arts.length) { prog.ganhar(500, 1200, '🏛️ COLEÇÃO COMPLETA'); jogoUI.banner('🏛️ Museu completo!', 'Você é o(a) historiador(a) oficial de Guarapari Pixel'); } openMuseu(); });
 }
 function openCozinha() {
   openSheet(`<h2>🍲 Panela de Meaípe</h2><p class="hint">Capital da moqueca. Prato pronto vale muito mais que os ingredientes, e os moradores amam ganhar.</p>

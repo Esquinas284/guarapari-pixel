@@ -1,4 +1,5 @@
 import { scheduleSave } from './online.js';
+import { DIA, premioAtividade } from './balanco.js';
 // Progressão do jogador: XP e nível, moedas, prêmio diário (sequência de dias), loja de visuais e envio pro ranking.
 // Tudo salvo no aparelho; o ranking (quando o servidor estiver no ar) recebe só os números e o apelido.
 import { SITE } from './config.js';
@@ -46,7 +47,7 @@ export const NIVEL_MIN = {
   segura: { trofeu: 15, dinheiro: 5, guitarra: 4 }, fantasia: { rei: 20, robo: 12, mergulhador: 8, capoeira: 6, astronauta: 10, sereia: 9, aranha: 7, batman: 7 },
   acc: { capa: 10, violao: 5, asas: 14 }, calcado: { patins: 7 }, hatT: { coroa: 18, fone: 4, cowboy: 3 }, oculos: { aviador: 6 }, estampa: { time: 3 },
 };
-export const PREMIO_DIA = [50, 75, 100, 150, 200, 250, 400]; // 7º dia em diante: 400
+export const PREMIO_DIA = [15]; // bônus fixo, sem escalada ou perda por ausência
 
 export class Progresso {
   constructor(ui) {
@@ -63,31 +64,35 @@ export class Progresso {
   salvar() { ls.set('gp_xp', this.xp); ls.set('gp_moedas', this.moedas); ls.set('gp_comprados', [...this.comprados]); }
 
   ganhar(xp, moedas = 0, motivo = '') {
+    xp=Math.max(0,Math.floor(Number(xp)||0));moedas=Math.max(0,Math.floor(Number(moedas)||0));
     const antes = this.nivel;
     this.xp += Math.round(xp); this.moedas += Math.round(moedas); this.salvar();
     if (motivo && (xp || moedas)) this.ui.ganho(`${motivo} · +${Math.round(xp)} XP${moedas ? ` · +${Math.round(moedas)} 🪙` : ''}`);
     const depois = this.nivel;
-    if (depois > antes) { const bonus = 40 + depois * 10; this.moedas += bonus; this.salvar(); this.ui.subiu(depois, titulo(depois), bonus); }
+    if (depois > antes) { const bonus = Math.min(60,15 + depois * 2); this.moedas += bonus; this.salvar(); this.ui.subiu(depois, titulo(depois), bonus); }
     this.ui.hud(); this.enviar();
   }
 
-  // prêmio por voltar todo dia (sequência)
+  // Retorno decrescente por atividade repetida; recordes e objetivos continuam disponíveis.
+  repeticoes(){const d=DIA();if(this._repeticoes?.d!==d){const s=ls.get('gp_repeticoes',{});this._repeticoes=s.d===d?s:{d,counts:{}};}return this._repeticoes;}
+  ganharRepetivel(tipo,xp,moedas,motivo){const r=this.repeticoes(),n=r.counts[tipo]||0,p=premioAtividade(n,xp,moedas);r.counts[tipo]=n+1;ls.set('gp_repeticoes',r);this.ganhar(p.xp,p.coins,motivo);return p.coins;}
+  // Bônus de entrada modesto e fixo, sem prêmio crescente por sequência.
   premioDiario() {
     const d = hoje();
     if (this.streak.d === d) return null;
     const n = this.streak.d === ontem() ? this.streak.n + 1 : 1;
     this.streak = { d, n }; ls.set('gp_streak', this.streak);
     const v = PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, n - 1)];
-    this.moedas += v; this.xp += 20; this.salvar(); this.enviar();
+    this.moedas += v; this.xp += 5; this.salvar(); this.enviar();
     return { dia: n, moedas: v };
   }
 
   // loja
   nivelMin(k, v) { return this.comprados.has(k + ':' + v) ? 0 : NIVEL_MIN[k]?.[v] || 0; }
-  preco(k, v, gratis) { const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : p; }
+  preco(k, v, gratis) { const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : Math.round(p * 1.6); }
   comprar(k, v) {
     if (this.nivelMin(k, v) > this.nivel) return false;
-    const p = LOJA[k]?.[v]; if (!p || this.comprados.has(k + ':' + v)) return true;
+    const p = this.preco(k,v); if (!p || this.comprados.has(k + ':' + v)) return true;
     if (this.moedas < p) return false;
     this.moedas -= p; this.comprados.add(k + ':' + v); this.salvar(); this.ui.hud(); this.enviar(); return true;
   }
