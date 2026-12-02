@@ -152,8 +152,8 @@ async function enviar() {
     const item = db.d.fila[0];
     try {
       if (CFG.dryRun) log(`[simulação] ${item.ocultar ? 'ocultaria' : 'responderia'} ${item.id}${item.texto ? ': ' + item.texto : ''}`);
-      else if (item.ocultar) await ig.hide(item.id);
-      else await ig.reply(item.id, item.texto);
+      else if (item.ocultar) { await ig.hide(item.id); log(`ocultou ${item.id}`); }
+      else { await ig.reply(item.id, item.texto); log(`respondeu @${item.u || '?'} (${item.id})`); }
       db.d.fila.shift(); db.d.enviadas.push(Date.now()); db.save();
     } catch (e) {
       log('falha ao enviar:', e.message);
