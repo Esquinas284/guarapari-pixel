@@ -297,3 +297,11 @@ body.jogando #toast { top: calc(var(--top) + 124px); }
 #qPin { width: 100%; font-size: 18px; padding: 10px; border: 3px solid #000; margin-bottom: 6px; box-sizing: border-box; }
 .qvis { margin-top: 12px; } .qvis summary { cursor: pointer; color: var(--sun); padding: 8px 0; }
 .qvis input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; margin: 6px 0; }
+.qgiver { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,.06); padding: 8px; border: 2px solid #000; }
+.qgiver img { image-rendering: pixelated; background: #8ECAE6; flex: none; } .qgiver p { margin: 0; font-style: italic; }
+.qpremio { background: rgba(255,209,102,.12); border-left: 4px solid var(--sun); padding: 6px 8px; }
+.quest { border: 3px solid #000; background: rgba(255,255,255,.05); padding: 8px; margin: 8px 0; } .quest.foco { outline: 3px solid #8ECAE6; }
+.qp { padding: 3px 0; opacity: .7; } .qp.ok { opacity: .5; text-decoration: line-through; } .qp.agora { opacity: 1; color: var(--sun); }
+.trab { display: flex; gap: 8px; align-items: center; padding: 8px 2px; border-bottom: 2px solid rgba(0,0,0,.35); } .trab.on { background: rgba(255,209,102,.12); }
+.trab .em { font-size: 26px; } .trab .nm { flex: 1; min-width: 0; }
+.tag.sel { background: var(--sun); color: var(--ink); }

@@ -9,21 +9,24 @@ const PEIXES = [ // cm: faixa de tamanho; forca: quanto puxa na briga
 ];
 const CHERNE = { id: 'cherne', nome: 'Cherne', cor: '#8E3B46', peso: 14, raro: 'raro', cm: [50, 120], forca: 1.45 };
 export { PEIXES };
-const vib = ms => { try { navigator.vibrate?.(ms); } catch {} };
+export const vib = ms => { try { navigator.vibrate?.(ms); } catch {} };
 
-function overlay(titulo, botao = 'TOCA AQUI') {
+export function overlay(titulo, botao = 'TOCA AQUI') {
   const el = document.createElement('div'); el.id = 'mg';
   el.innerHTML = `<div class="mgbox"><div class="mghead"><b>${titulo}</b><button class="mgx" aria-label="Fechar">✕</button></div>
     <canvas width="300" height="190"></canvas><p class="mgmsg"></p><button class="mgbtn">${botao}</button></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas'), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
-  const txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { c.font = `${tam}px "Press Start 2P", monospace`; c.textAlign = al; c.lineWidth = 4; c.strokeStyle = '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); };
+  // texto com contorno que contrasta com a cor da letra (letra escura ganha contorno claro)
+  const escura = cor => { const m = /^#([0-9a-f]{6})$/i.exec(cor); if (!m) return false; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) < 110; };
+  const txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { c.font = `${tam}px "Press Start 2P", monospace`; c.textAlign = al; const e = escura(cor);
+    c.lineJoin = 'round'; c.lineWidth = e ? 2.5 : 4; c.strokeStyle = e ? 'rgba(255,255,255,.9)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); };
   const msg = t => (el.querySelector('.mgmsg').innerHTML = t);
   return { el, cv, c, P, txt, msg, close: () => el.remove() };
 }
 // entrada: toque (com coordenadas no canvas) e teclado; "segurar" pra pescaria
-function entrada(ui, { toque, segura }) {
+export function entrada(ui, { toque, segura }) {
   const pos = e => { const r = ui.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 300, y: (e.clientY - r.top) / r.height * 190 }; };
   const dn = e => { e.preventDefault(); e.stopPropagation(); segura?.(true); toque?.(e.currentTarget === ui.cv ? pos(e) : null); };
   const up = () => segura?.(false);
@@ -34,8 +37,8 @@ function entrada(ui, { toque, segura }) {
   return () => { removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); };
 }
 const fx = []; // partículas
-function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) P(f.x, f.y, 2, 2, f.c); } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
-const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
+export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) P(f.x, f.y, 2, 2, f.c); } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
+export const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
 
 // ================= PESCARIA 3.0: mais justa e mais gostosa =================
 // espera: a boia belisca antes de afundar (tocar cedo só avisa); fisgou: 1,6 s pra puxar

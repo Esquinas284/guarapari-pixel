@@ -9,6 +9,8 @@ import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
 import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, surf, caranguejos, roleta, PEIXES } from './minigames.js';
+import { JOGOS_TRABALHO } from './trabalhos.js';
+import { TRABALHOS, CARGOS, QUESTS, QID, xpParaNivel, trabalhoDoMorador } from './quests.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
 import { tutorial } from './tutoriais.js';
@@ -491,6 +493,7 @@ function openEleicao() {
 // ---------- POSTO DE SAÚDE (votado pelos moradores nos Stories) ----------
 const DICAS_SAUDE = ['Bebe água! Guarapari no verão não perdoa.', 'Protetor solar de 2 em 2 horas, hein.', 'Caminhada na orla de manhã faz bem pro coração.', 'Dormir bem conta como remédio.', 'Fruta da estação: tem acerola e coco por aqui.', 'Mergulho depois de comer? Espera um pouquinho.'];
 function openPosto() {
+  jogo?.evento('visita:posto');
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), feito = localStorage.getItem('gp_checkup') === hoje;
   const equipe = city.moradores.filter(m => m.s === 'ativo' && (PROF[m.p]?.setor === 'saude'));
   openSheet(`<h2>🏥 Posto de Saúde</h2>
@@ -512,6 +515,78 @@ function updEleChip() {
   if (!e || !e.candidatos?.length) { b.hidden = true; return; }
   b.hidden = false; const l = [...e.candidatos].sort((a, c) => c.votos - a.votos)[0], pct = e.total ? Math.round(l.votos / e.total * 100) : 0;
   b.innerHTML = e.aberta ? `🗳️ <b>AO VIVO</b> · ${esc(l.n)} ${pct}% · ${e.total} votos` : `🗳️ Resultado da eleição`;
+}
+
+
+// ================= QUESTS, PROFISSÕES E TÍTULOS =================
+const premioTxt = p => [p.moedas ? `🪙 ${p.moedas}` : '', p.xp ? `⭐ ${p.xp} XP` : '', p.titulo ? `🏅 título «${esc(p.titulo)}»` : ''].filter(Boolean).join(' · ');
+function ofertaQuest(q, m) {
+  openSheet(`<h2>❗ ${esc(q.titulo)}</h2>
+    <div class="qgiver">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt=""><b>@${esc(m.u)}</b>` : ''}<p>"${esc(q.desc)}"</p></div>
+    <h3>O que fazer</h3>${q.passos.map((p, i) => `<div class="miss"><span>${i + 1}. ${esc(p.txt)}</span><span class="ct">${p.meta > 1 ? '0/' + p.meta : ''}</span></div>`).join('')}
+    <p class="qpremio">🎁 Recompensa: ${premioTxt(q.premio)}</p>
+    <button class="btn primary wide" id="qAceita">✅ Aceitar quest</button><button class="btn wide" id="qDepois">Agora não</button>`, 'quest');
+  $('#qAceita').onclick = () => { jogo.quests.aceitar(q.id); jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
+  $('#qDepois').onclick = closeSheet;
+}
+function entregarQuest(q, m) {
+  const pr = jogo.quests.entregar(q.id); if (!pr) return;
+  jogo.som('missao'); prog.ganhar(pr.xp || 0, pr.moedas || 0, `📜 ${q.titulo}`);
+  jogoUI.banner('🏆 Quest concluída!', pr.titulo ? `Novo título: «${pr.titulo}»` : q.titulo);
+  if (pr.titulo) setTimeout(() => toast('🏅 Troque o título que aparece no seu nome em ⭐ Perfil'), 2600);
+  jogoUI.hud();
+}
+function openQuests() {
+  const at = jogo.quests.ativas(), disp = jogo.quests.disponiveis(city.moradores), rast = jogo.quests.d.rastreada;
+  const onde = m => { const b = BAIRRO[m.b]; return b && m.b !== 'outros' ? b.nome : 'na cidade'; };
+  openSheet(`<h2>📜 Diário de quests</h2>
+    <h3>Em andamento (${at.length})</h3>
+    ${at.length ? at.map(({ q, st }) => { const pronta = jogo.quests.pronta(q.id), m = jogo.quests.doador(q, city.moradores);
+      return `<div class="quest ${rast === q.id ? 'foco' : ''}"><b>${esc(q.titulo)}</b>
+        ${q.passos.map((p, i) => `<div class="qp ${i < st.passo ? 'ok' : i === st.passo ? 'agora' : ''}">${i < st.passo ? '✅' : i === st.passo ? '▶' : '⬜'} ${esc(p.txt)}${i === st.passo && p.meta > 1 ? ` (${st.n}/${p.meta})` : ''}</div>`).join('')}
+        ${pronta ? `<div class="qp agora">❓ Volte e fale com @${esc(m?.u || '')}</div>` : ''}
+        <p class="qpremio">🎁 ${premioTxt(q.premio)}</p>
+        <div class="acts"><button data-rast="${q.id}">${rast === q.id ? '🧭 Parar de seguir' : '🧭 Seguir com a seta'}</button><button data-larga="${q.id}">Desistir</button></div></div>`; }).join('') : '<p class="empty">Nenhuma. Procure os moradores com ❗ em cima da cabeça!</p>'}
+    <h3>Pra pegar (${disp.length})</h3>
+    ${disp.slice(0, 12).map(({ q, m }) => `<div class="row" data-u="${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com @${esc(m.u)} · ${esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
+    <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
+  body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
+  body.querySelectorAll('[data-larga]').forEach(b => b.onclick = () => { if (confirm('Desistir dessa quest? Dá pra pegar de novo depois.')) { jogo.quests.abandonar(b.dataset.larga); openQuests(); } });
+  body.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation(); const m = byU.get(b.dataset.ir), st = m && gente.cur.get(m);
+    jogo.alvoFixo = st && !st.hidden ? { x: st.x, y: st.y, u: m.u } : m?.home ? { x: m.home.x * TS + 8, y: m.home.y * TS + 16, u: m.u } : null; closeSheet(); toast(`🧭 A seta te leva até @${m?.u}`); });
+}
+function openAgencia() {
+  const c = jogo.carreira, preco = c.precoTroca(), sug = trabalhoDoMorador(jogo.morador);
+  openSheet(`<h2>💼 Agência do Trabalhador</h2>
+    <p>${c.atual ? `Hoje você é <b>${esc(c.cargo())}</b> · ${c.turnosHoje()}/4 turnos pagos hoje` : 'Escolha uma profissão: cada uma tem seu jogo, seu lugar de trabalho e seu salário. Quanto mais você trabalha, mais sobe de cargo e mais ganha!'}</p>
+    ${Object.entries(TRABALHOS).map(([id, t]) => { const nv = c.nivel(id), xp = c.d.xp[id] || 0, prox = xpParaNivel(nv + 1), base = xpParaNivel(nv);
+      return `<div class="trab ${c.atual === id ? 'on' : ''}"><span class="em">${t.emoji}</span><span class="nm"><b>${t.nome}</b>${sug === id ? ' <small class="tag">tua profissão no Instagram</small>' : ''}<br>
+        <small>📍 ${esc(t.lugar)} · 🪙 ~${Math.round(t.salario * (1 + 0.15 * (nv - 1)))}/turno · ${CARGOS[nv - 1]}</small>
+        ${xp ? `<div class="bar"><i style="width:${nv >= 10 ? 100 : Math.round((xp - base) / (prox - base) * 100)}%"></i></div>` : ''}</span>
+        ${c.atual === id ? `<button class="tag" data-irtrab="${id}">🧭 Ir</button>` : `<button class="tag" data-trab="${id}">${preco && c.atual ? `Trocar · ${preco}🪙` : 'Escolher'}</button>`}</div>`; }).join('')}
+    <p class="hint small">Os 4 primeiros turnos do dia pagam salário cheio. Depois disso o turno ainda dá experiência e 20% do salário. Turno com ⭐⭐⭐ paga mais.</p>`, 'agencia');
+  body.querySelectorAll('[data-trab]').forEach(b => b.onclick = () => {
+    const id = b.dataset.trab, custo = c.atual ? preco : 0;
+    if (custo && prog.moedas < custo) return toast(`Faltam ${custo - prog.moedas} 🪙 pra trocar de profissão.`);
+    if (custo && !confirm(`Trocar pra ${TRABALHOS[id].nome} por ${custo} 🪙? Teu nível nas outras profissões fica guardado.`)) return;
+    if (custo) { prog.moedas -= custo; prog.salvar(); }
+    c.trocar(id); jogo.som('missao'); jogoUI.banner(`${TRABALHOS[id].emoji} Agora você é ${TRABALHOS[id].nome}!`, `Trabalho em: ${TRABALHOS[id].lugar}`); jogoUI.hud();
+    jogo.alvoFixo = jogo.localTrabalho(); closeSheet(); toast('🧭 Siga a seta até o teu trabalho!');
+  });
+  body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { jogo.alvoFixo = jogo.localTrabalho(); closeSheet(); toast('🧭 Siga a seta até o teu trabalho!'); });
+}
+async function fazerTurno() {
+  const c = jogo.carreira, id = c.atual, tr = TRABALHOS[id]; if (!tr) return openAgencia();
+  await tutorial('turno');
+  let res = await jogoUI.minigame(tr.jogo, { nv: c.nivel(id) });
+  if (!res) return;
+  if (tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
+  if (tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
+  const pg = c.pagar(res, new Date().getHours());
+  jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
+  jogo.evento(`turno:${id}:${res.estrelas || 0}`);
+  if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
+  jogoUI.hud();
 }
 
 function openJornal() {
@@ -677,6 +752,7 @@ const jogoUI = {
     const ms = jogo.missoes(), feitas = ms.filter(m => m.ok).length;
     $('#gMissN').textContent = `${feitas}/${ms.length}`;
     $('#gAlbumN').textContent = `${jogo.album.size}`;
+    { const na = jogo.quests.ativas().length, nd = jogo.quests.disponiveis(city.moradores).length; $('#gQuestN').textContent = na ? `${na}` : nd ? '!' : '0'; }
     $('#gConchasN').textContent = `${jogo.conchasPegas.size}/${N_CONCHAS}`;
     const fx = prog.faixa(); $('#gNivN').textContent = fx.n; $('#gMoedasN').textContent = prog.moedas.toLocaleString('pt-BR');
     $('#gXpBar').style.width = Math.round(fx.de / fx.ate * 100) + '%';
@@ -691,6 +767,8 @@ const jogoUI = {
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
   posto: () => openPosto(),
+  agencia: () => openAgencia(),
+  turno: () => fazerTurno(),
   tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');
@@ -739,6 +817,7 @@ const jogoUI = {
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
       return pe;
     }
+    if (JOGOS_TRABALHO[tipo]) return JOGOS_TRABALHO[tipo](t => jogo.som(t), op.nv || 1);
     if (tipo === 'surf') return surf(t => jogo.som(t));
     if (tipo === 'carang') return caranguejos(t => jogo.som(t));
     return frescobol(t => jogo.som(t));
@@ -877,7 +956,11 @@ function falarCom(m) {
 }
 function mostrarFala() { $('#dlgTxt').textContent = dlg.linhas[dlg.i]; $('#dlgNext').textContent = dlg.i < dlg.linhas.length - 1 ? '▶' : '✕'; }
 function proximaFala() { if (!dlg) return; if (dlg.i < dlg.linhas.length - 1) { dlg.i++; mostrarFala(); } else fecharDlg(); }
-function fecharDlg() { $('#dlg').hidden = true; dlg = null; }
+function fecharDlg() {
+  const q = dlg?.quest, m = dlg?.m; $('#dlg').hidden = true; dlg = null;
+  if (q?.oferta) setTimeout(() => ofertaQuest(q.oferta, m), 150);
+  if (q?.entregar) setTimeout(() => entregarQuest(q.entregar, m), 150);
+}
 function interagir() { if (jogando()) jogo.agir(); }
 async function openVisual() {
   await tutorial('visual');
@@ -909,12 +992,17 @@ function openEu() {
       <span class="tag">🏓 ${jogo.frescoBest || 0} pts</span><span class="tag">🏄 ${jogo.recordes.surf || 0} pts</span><span class="tag">🦀 ${jogo.recordes.carang || 0} pts</span>
       <span class="tag">🏁 ${jogo.recordes.corrida ? (jogo.recordes.corrida / 1000).toFixed(1) + 's' : '—'}</span>
       ${Object.entries(jogo.recordes.peixe || {}).map(([id, cm]) => `<span class="tag">🐟 ${esc((PEIXES.find(p => p.id === id)?.nome || id).toLowerCase())} ${cm} cm</span>`).join('')}</div>
+    ${jogo.carreira.atual ? `<p>💼 ${esc(jogo.carreira.cargo())}</p>` : ''}
+    <h3>🏅 Títulos (${jogo.quests.t.tem.length})</h3>
+    <div class="fund">${jogo.quests.t.tem.map(t => `<button class="tag ${jogo.quests.titulo === t ? 'sel' : ''}" data-tit="${esc(t)}">${esc(t)}</button>`).join('') || '<span class="hint">Complete quests pra ganhar títulos (eles aparecem em cima do teu nome).</span>'}
+      ${jogo.quests.t.tem.length ? `<button class="tag" data-tit="">sem título</button>` : ''}</div>
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
     ${multiplayer.meuArroba() ? `<button class="btn wide" id="ePin">${multiplayer.meuArroba().temPin ? '🔒 Trocar ou tirar meu PIN' : '🔓 Proteger meu @ com um PIN'}</button>` : ''}
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
   $('#eRank').onclick = openRanking;
+  body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
     const tem = multiplayer.meuArroba()?.temPin;
     const pin = prompt(tem ? 'Novo PIN (4 a 6 números). Deixe vazio pra tirar o PIN:' : 'Crie um PIN de 4 a 6 números. Ele vai ser pedido quando você entrar com seu @ em outro celular:');
@@ -1140,7 +1228,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
-    $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };

@@ -1,10 +1,12 @@
 import { scheduleSave } from './online.js';
 // Tutoriais curtinhos: aparecem só na PRIMEIRA vez que a pessoa faz cada coisa (fica salvo no aparelho).
 const TUT = {
-  pescar: ['🎣', 'Como pescar', ['Espere a boia mexer. <b>Não puxe antes!</b>', 'Quando aparecer <b>PUXA AGORA!</b>, toque rápido.', 'Na briga, toque quando a agulha amarela estiver no <b style="color:#27AE60">verde</b>. São 3 acertos; 3 erros arrebentam a linha.', 'Píer e ilhas dão peixe maior. O Marlim azul é lendário!']],
+  pescar: ['🎣', 'Como pescar', ['Espere a boia <b>afundar</b>. Beliscada não conta: se tocar cedo, ela só avisa.', 'Quando aparecer <b>AFUNDOU! PUXA!</b>, toque.', 'Na briga: <b>segure</b> pra puxar e <b>solte</b> quando a barra ficar vermelha. A arrancada é avisada antes!']],
   fresco: ['🏓', 'Frescobol', ['A bolinha vai e volta entre você (embaixo) e o parceiro.', 'Toque quando ela chegar em você (aparece uma faixa verde).', 'Cada rebatida deixa mais rápido. 8 rebatidas já é bom!']],
   horta: ['🌱', 'Horta Comunitária', ['Compre sementes na <b>Casa da Lavoura</b>, ao lado.', 'Toque num canteiro vazio para plantar.', '<b>Regue</b>: cresce mais rápido e dá o <b>dobro</b>.', 'As plantas crescem no tempo real, até com o site fechado. Volte pra colher!']],
   cavar: ['⛏️', 'Escavação', ['Pontinhos brilhando no chão escondem coisas.', 'Pare em cima e cave. Às vezes é só areia…', 'Artefatos podem ser doados ao Museu do Radium ou vendidos.', 'Os pontos mudam todo dia.']],
+  turno: ['💼', 'Turno de trabalho', ['Cada profissão tem seu jogo. Faça bem feito: ⭐⭐⭐ paga o salário cheio e dá mais experiência.', 'Com experiência você é promovido(a): Estagiário, Aprendiz, Júnior… até Lenda de Guarapari!', 'Os 4 primeiros turnos do dia pagam salário cheio. Troque de profissão na Agência do Trabalhador (Câmara).']],
+  quest: ['📜', 'Quests', ['Morador com ❗ em cima da cabeça tem uma quest pra você. Fale com ele e aceite.', 'Cumpra os passos (a seta azul ajuda se você quiser) e volte quando aparecer ❓.', 'Quest dá moedas, XP e títulos que aparecem em cima do teu nome!']],
   barco: ['⛵', 'Barco para as ilhas', ['Ida e volta custa 20 🪙.', 'Nas ilhas tem poças de maré (bichos raros), peixes exclusivos e segredos.', 'Para voltar, vá até o cais e toque em <b>Voltar pro continente</b>.']],
   mercado: ['🐟', 'Mercado do Peixe', ['Venda peixe, coco, colheita, artefato e prato pronto.', 'Prato cozinhado vale bem mais que os ingredientes.']],
   lavoura: ['🏪', 'Casa da Lavoura', ['Sementes para a horta e ferramentas que ajudam.', 'Vara de carbono: mais peixe raro. Regador grande: rega tudo. Pá de aço: mais artefato raro.']],

@@ -16,6 +16,7 @@ const desenharBoneco = (P, x, y, o, t, op = {}) => {
 import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
 import { Economia, ITENS, PLANTAS } from './economia.js';
 import { Bicos } from './bicos.js';
+import { Carreira, Quests, TRABALHOS, QID } from './quests.js';
 import { gerarIlha, ILHAS, BICHOS, livreIlha, tileIlha, IT, desenharIlhaViva } from './ilhas.js';
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H } from './casa.js';
 
@@ -95,7 +96,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Jogo {
   constructor(refs, ui) {
-    this.ui = ui; this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.setRefs(refs);
+    this.ui = ui; this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.carreira = new Carreira(); this.quests = new Quests(ui); this.setRefs(refs);
+    this.questAlvo = () => this.quests.alvo(this.ctxQuest(), this.city.moradores, this.gente);
     this.on = false; this.p = null; this.alvo = null; this.keys = new Set(); this.joy = { x: 0, y: 0 }; this.run = false;
     this.album = new Set(ls.get('gp_album', []));
     this.conchasPegas = new Set(ls.get('gp_conchas', []));
@@ -133,6 +135,11 @@ export class Jogo {
   }
   missoes() { return this.dia.ids.map(id => MISSOES.find(m => m.id === id)).filter(Boolean).map(m => ({ ...m, n: Math.min(m.meta, this.dia.prog[m.id] || 0), ok: this.dia.feitas.includes(m.id) })); }
   evento(ev) {
+    for (const r of this.quests.evento(ev)) {
+      const q = QID[r.id], dono = this.quests.doador(q, this.city.moradores);
+      setTimeout(() => this.ui.toast(r.fimPassos ? `📜 ${q.titulo}: pronto! Volte pra falar com @${dono?.u || 'quem te pediu'} ❓` : `📜 ${q.titulo}: ✅ ${r.passo.txt}`), 700);
+      if (r.fimPassos) this.som('missao');
+    }
     { const [et, ed] = ev.split(':'); if ((et === 'foto' || et === 'visita') && ed && this.bicos?.evento(et, ed)) setTimeout(() => this.ui.toast('📜 Etapa do bico feita! Agora volte e conte pro morador.'), 600); }
     for (const m of this.missoes()) {
       if (m.ok) continue;
@@ -140,7 +147,7 @@ export class Jogo {
       if (tipo !== et || (det && !(ed || '').split('|').includes(det))) continue;
       this.dia.prog[m.id] = (this.dia.prog[m.id] || 0) + 1;
       if (this.dia.prog[m.id] >= m.meta) {
-        this.dia.feitas.push(m.id); this.som('missao'); this.prog?.ganhar(60, 50, '✅ Missão');
+        this.dia.feitas.push(m.id); this.som('missao'); this.prog?.ganhar(60, 50, '✅ Missão'); setTimeout(() => this.evento('missao_dia'), 50);
         if (this.dia.feitas.length === this.dia.ids.length) this.prog?.ganhar(100, 150, '🏆 Dia completo');
         this.ui.banner(this.dia.feitas.length === this.dia.ids.length ? '🏆 Todas as missões de hoje!' : '✅ Missão cumprida!', m.txt);
       }
@@ -165,6 +172,7 @@ export class Jogo {
     let x, y, nome, look;
     const m = eu.u && this.city.moradores.find(mm => mm.u === eu.u);
     this.morador = m || null;
+    if (m) this.carreira.inicial(m);
     if (m) { nome = '@' + m.u; look = m.look || outfitOf(m); if (m.home) { x = m.home.x * TS + 8; y = m.home.y * TS + 15; } }
     else {
       nome = eu.nome || 'Visitante';
@@ -297,6 +305,8 @@ export class Jogo {
     if (!this.on) return null;
     const p = this.p, t = this.t || 0;
     if (this.ilha) return this.pertoIlha();
+    if (!this.dentro && p.modo === 'pe' && dist(this.agencia, p) < 13) return { tipo: 'agencia', label: '💼 Agência do Trabalhador' };
+    if (!this.dentro && p.modo === 'pe' && this.carreira.atual) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 14) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); return { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) return { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
     if (!this.dentro && p.modo === 'pe' && dist(this.mirante, p) < 12) return { tipo: 'mirante', label: '🔭 Olhar a vista do Mirante' };
@@ -374,7 +384,9 @@ export class Jogo {
     const a = this.perto(); if (!a) return;
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
-    if (a.tipo === 'urna') return this.ui.eleicao();
+    if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
+    if (a.tipo === 'agencia') { this.evento('agencia'); return this.ui.agencia(); }
+    if (a.tipo === 'turno') return this.ui.turno();
     if (a.tipo === 'posto') return this.ui.posto();
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
@@ -422,7 +434,7 @@ export class Jogo {
     if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganhar(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); } return; }
+    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganhar(g[0], g[1], '🎣 ' + pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
     if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n >= 30) this.evento('fresco30'); if (n > 0) this.prog?.ganhar(n * 2, n * 2, `🏓 Frescobol: ${n} pontos`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
   }
   descer() {
@@ -516,7 +528,10 @@ export class Jogo {
     if (subiu) { linhas.push(`❤️ A gente tá ficando amigo! (${cor} coração${cor > 1 ? 'ões' : ''})`); this.prog?.ganhar(10, 20, '❤️ Amizade'); }
     const ped = this.eco.pedidos(this.city.moradores).find(p => p.m.u === m.u && !p.feito);
     if (ped) linhas.splice(1, 0, `Ah! Deixei um pedido no Quadro da Câmara: preciso de ${ped.n}× ${ITENS[ped.k]?.n || { peixe: 'peixe', artefato: 'artefato', prato: 'prato pronto' }[ped.k]}. Me ajuda?`);
-    return { m, linhas, novo, total: this.album.size, coracoes: cor, bicoNovo };
+    const quest = this.dentro ? null : this.quests.conversar(m, this.city.moradores);
+    if (quest?.oferta) linhas.splice(1, 0, `❗ Ei, ${this.p.nome.replace(/^@/, '')}! Preciso da tua ajuda com uma coisa…`);
+    if (quest?.entregar) linhas.splice(1, 0, `❓ E aí, conseguiu? "${quest.entregar.titulo}"… Conseguiu mesmo! Muito obrigado(a)! 🎉`);
+    return { m, linhas, novo, total: this.album.size, coracoes: cor, bicoNovo, quest };
   }
 
   tap(wx, wy) { if (this.on && !this.dentro && !this.ilha) this.alvo = { x: wx, y: wy }; }
@@ -646,6 +661,10 @@ export class Jogo {
       for (let x = pr.x0 + 4; x < pr.x1; x += 10) { P(x, pr.y0 + 6, 1, 3, '#5A3A22'); P(x, pr.y0 - 2, 1, 2, '#5A3A22'); }
       const bx = pr.ponta.x + 8, by = pr.y0 + 1 + Math.round(Math.sin(t * 2)); P(bx - 6, by, 14, 4, '#F2F2F2'); P(bx - 4, by + 4, 10, 1, '#1A5276'); P(bx - 3, by - 4, 6, 4, '#2E86C1'); P(bx + 1, by - 9, 1, 5, '#555'); P(bx + 2, by - 9, 4, 3, '#FFD166');
     } }
+    { const ag = this.agencia; if (ag.y > view.y - 30 && ag.y < view.y + view.h + 30) { // placa da Agência do Trabalhador
+      P(ag.x - 1, ag.y - 12, 1, 12, '#555'); P(ag.x - 9, ag.y - 19, 18, 8, '#0B2545'); P(ag.x - 9, ag.y - 19, 18, 1, '#2E86C1'); pixelText(ctx, 'VAGAS', ag.x - 9 + 0.5, ag.y - 18, '#FFD166'); } }
+    if (this.on && this.carreira.atual && !this.dentro) { const lt = this.localTrabalho(); if (lt && lt.y > view.y - 20 && lt.y < view.y + view.h + 20) { // marca do teu lugar de trabalho
+      const b = Math.abs(Math.sin(t * 3)) * 2; P(lt.x - 4, lt.y + 2, 9, 1, 'rgba(255,209,102,.7)'); P(lt.x - 3, lt.y - 9 - b, 7, 5, '#8A5A35'); P(lt.x - 1, lt.y - 10 - b, 3, 1, '#5A3A22'); P(lt.x - 3, lt.y - 7 - b, 7, 1, '#FFD166'); } }
     if (this.city.eleicao) { // urna eletrônica em frente à Câmara
       const ux = (L_CAMARA.x + 2) * TS, uy = (L_CAMARA.y + L_CAMARA.h) * TS + 6;
       P(ux - 5, uy - 2, 10, 7, '#3B3A40'); P(ux - 4, uy - 1, 8, 3, '#8ECAE6'); P(ux - 4, uy + 3, 8, 1, '#1B1B1B'); P(ux - 1, uy + 5, 2, 4, '#5A3A22');
@@ -723,6 +742,19 @@ export class Jogo {
     for (const id of ordem) { if (this.dia.feitas.includes(id) || !ALVO[id]) continue; const a = ALVO[id](); if (a) return { x: a.x, y: a.y, missao: MISSOES.find(m => m.id === id) }; }
     return null;
   }
+  beira(molhada) { // ponto da praia mais perto (na beira d'água pra pescar, no meio da areia pro resto)
+    const p = this.p, y0 = Math.floor(p.y / TS);
+    for (let d = 0; d < 60; d++) for (const y of [y0 + d, y0 - d]) if (this.w.sandW[y] > 0 && !isRocky(y)) return { x: (this.w.coast[y] + (molhada ? SAND_W - 0.6 : SAND_W / 2)) * TS, y: y * TS + 4 };
+    return null;
+  }
+  get agencia() { return { x: (L_CAMARA.x + L_CAMARA.w) * TS + 8, y: (L_CAMARA.y + L_CAMARA.h) * TS + 4 }; }
+  get urna() { return { x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }; }
+  localTrabalho(id = this.carreira.atual) { const t = TRABALHOS[id]; return t ? t.onde(this.ctxQuest()) : null; }
+  ctxQuest() {
+    const self = this;
+    return { w: this.w, lg: this.eco?.lg, pier: this.pier, spotsJogo: this.spotsJogo, get agencia() { return self.agencia; }, get urna() { return self.urna; },
+      orla: y => ({ x: (this.w.coast[y] - 1) * TS + 4, y: y * TS + 4 }), beira: m => this.beira(m), localTrabalho: () => this.localTrabalho() };
+  }
   alvoBico() {
     const b = this.bicos.lista[0]; if (!b) return null;
     this.byU ||= new Map(); if (this.byU.size !== this.city.moradores.length) this.byU = new Map(this.city.moradores.map(m => [m.u, m]));
@@ -731,7 +763,8 @@ export class Jogo {
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.alvoBico() || this.alvoMissao());
+    if (this.alvoFixo && dist(this.alvoFixo, this.p) < 16) { this.alvoFixo = null; }
+    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.alvoBico() || (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
       if (d > 14) {
@@ -743,11 +776,29 @@ export class Jogo {
         const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(al.missao ? '🎯' : '📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
       }
     }
+    // ❗ / ❓ em cima de quem tem quest (atualiza a cada 1,5 s)
+    if (!this.ilha) {
+      if (!this._marc || (this.t || 0) - this._marcT > 1.5) { this._marcT = this.t || 0; this._marc = new Map();
+        for (const q of Object.values(QID)) { const m = this.quests.doador(q, this.city.moradores); if (!m) continue;
+          if (this.quests.pronta(q.id)) this._marc.set(m.u, '?'); else if (this.quests.livre(q) && !this._marc.has(m.u)) this._marc.set(m.u, '!'); } }
+      const bob = Math.abs(Math.sin((this.t || 0) * 3)) * 4;
+      for (const [u, mk] of this._marc) {
+        const m = this.gente.list.find(x => x.m.u === u)?.m, st = m && this.gente.cur.get(m); if (!st || st.hidden || (this.dentro && !this.dentro.dono)) continue;
+        if (this.dentro) continue;
+        const [mx, my] = toScreen(st.x, st.y - 11); if (mx < -20 || my < -20 || mx > ctx.canvas.width + 20 || my > ctx.canvas.height + 20) continue;
+        const y = my - 22 - bob;
+        ctx.fillStyle = '#0B1730'; ctx.beginPath(); ctx.arc(mx, y, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = mk === '?' ? '#8ECAE6' : '#FFD166'; ctx.beginPath(); ctx.arc(mx, y, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0B1730'; ctx.font = '900 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mk, mx, y + 1);
+      }
+    }
     const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 11 : this.p.modo === 'carro' ? 9 : 15));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = '600 13px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
+    const tit = this.quests.titulo || this.carreira.cargo();
+    if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle = '#B8E0D2'; ctx.fillText('« ' + tit + ' »', sx, sy - 19); }
     if (this.pet && this.p.modo !== 'carro') {
       const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
