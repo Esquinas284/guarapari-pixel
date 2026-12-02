@@ -706,7 +706,7 @@ export class Jogo {
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
     }
   }
-  velocidade() { return this.p ? Math.round(Math.hypot(this.p.vx, this.p.vy) / TS * 3.6 * 2) : 0; } // "km/h" de mentirinha
+  velocidade() { return this.p ? Math.round(Math.hypot(this.p.vx, this.p.vy) / TS * 3.6 * 2) : 0; } // "km/h" do jogo
 
   // ---------- sons curtinhos ----------
   som(tipo) {

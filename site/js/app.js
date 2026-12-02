@@ -363,7 +363,7 @@ function openPerfil(m) {
   history.replaceState(null, '', location.pathname + location.search + '#m/' + encodeURIComponent(m.u));
   const p = profOf(m), b = BAIRRO[m.b];
   let casa;
-  if (m.s === 'ilha_rasa') casa = `🚔 Na <b>cadeia da Ilha Rasa</b>. Pediu profissão de bandido e foi direto pra cá (tudo de mentirinha).`;
+  if (m.s === 'ilha_rasa') casa = `🚔 Na <b>cadeia da Ilha Rasa</b>. Pediu profissão de bandido e foi direto pra cá.`;
   else if (!m.home) casa = `🏠 Mora em ${esc(b?.nome)}`;
   else casa = m.andar > 1 ? `🏢 ${m.andar}º andar · ${esc(b?.nome)}` : `🏠 Casa em ${esc(b?.nome)}`;
   openSheet(`<div class="perfil">
@@ -485,7 +485,7 @@ function openEleicao() {
         <span class="nm"><b>${c.num} · ${esc(c.n)}</b> <small>@${esc(c.u)}</small><br><small>📜 ${esc(c.promessa)}</small>
         <div class="bar"><i style="width:${pct}%"></i></div></span><span class="ct">${pct}%<br><small>${c.votos}</small></span></div>`; }).join('')}
     ${e.aberta ? `<div class="comovota"><b>Como votar:</b> comente <code>VOTO</code> + o número do candidato no último vídeo da <a href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">@${SITE.instagram}</a>. Um voto por pessoa.</div>
-      <p class="hint small">Quem ganhar vê a promessa virar de verdade no mapa. Tudo de mentirinha 😉</p>` : ''}`, 'eleicao');
+      <p class="hint small">Só morador vota. Quem ganhar vê a promessa virar de verdade no mapa.</p>` : ''}`, 'eleicao');
 }
 function updEleChip() {
   const b = $('#eleChip'), e = city?.eleicao; if (!b) return;
@@ -527,7 +527,7 @@ function openEntrar() {
     </ol>
     ${falta.length ? `<p class="falta">A cidade precisa de: ${falta.map(p => `${p.emoji} ${esc(p.nome)}`).join(' · ')}</p>` : ''}
     <a class="btn primary wide" href="${igUrl()}" target="_blank" rel="noopener">Abrir o Instagram</a>
-    <p class="hint small">Cidade e cargos de mentira 😉 · Ao comentar, você topa virar personagem. <a href="privacidade.html">Privacidade</a> · <a href="sair.html">Sair</a></p>`, 'entrar');
+    <p class="hint small">Ao comentar, você topa virar personagem. <a href="privacidade.html">Privacidade</a> · <a href="sair.html">Sair</a></p>`, 'entrar');
 }
 
 function openLandmark(l) {

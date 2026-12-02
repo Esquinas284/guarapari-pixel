@@ -61,6 +61,9 @@ function decide(c) {
     if (!cand) return { acao: 'responder', texto: pickReply('votoInvalido', { lista: el.candidatos.map(x => `${x.num} ${x.n}`).join(' · ') }) };
     el.votos ||= {};
     if (el.votos[u]) return { acao: 'nada' };
+    const eleitor = db.byUser(u); // só morador vota (e preso não vota)
+    if (!eleitor) return { acao: 'responder', texto: pickReply('votoSemCasa', {}) };
+    if (eleitor.s === 'ilha_rasa') return { acao: 'responder', texto: pickReply('votoPreso', { n: eleitor.n }) };
     el.votos[u] = cand.num; log(`voto @${u}: ${cand.num} ${cand.n}`);
     return { acao: 'responder', texto: pickReply('voto', { c: cand.n, num: cand.num }) };
   }
@@ -81,7 +84,7 @@ function decide(c) {
     return { acao: 'responder', texto: pickReply('convite', {}) };
   }
   if (p.kind === 'crime') {
-    const { m, novo } = db.upsert(u, { n: p.nome, p: 'pescador', pt: 'Preso(a) de mentirinha', b: 'outros', s: 'ilha_rasa' }, diaAtual());
+    const { m, novo } = db.upsert(u, { n: p.nome, p: 'pescador', pt: 'Preso(a)', b: 'outros', s: 'ilha_rasa' }, diaAtual());
     return novo ? { acao: 'responder', texto: pickReply('crime', { n: m.n }) } : { acao: 'nada' };
   }
   // cidadão

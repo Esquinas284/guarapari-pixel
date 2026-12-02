@@ -1,72 +1,69 @@
-# Ep. 03: "A eleição começou"
+# Ep. 03: "Essa cidade não tem prefeito"
 
-## Onde estamos (2/12, 11h)
-- **466 seguidores**: eram 142 ontem, ou seja, 3,3× em um dia.
-- **Ep. 01:** 574 curtidas e 339 comentários. **Ep. 02:** 112 curtidas e 140 comentários.
-- O Ep. 02 caiu em curtidas, mas ainda gerou comentário. Comentário é o que traz morador novo e o que o Instagram mais valoriza.
-- **14 pessoas pediram pra ser prefeito (ou presidente)** nos comentários, algumas com plano de governo de verdade (o do Paulo tem mais de 30 itens).
-- **Concorrente (Caraguá Pixel):** já elegeu uma prefeita, tem mapa 3D, chat, loja VIP e "casos da cidade". O nosso diferencial é a eleição com voto por comentário, apuração ao vivo e a promessa do vencedor construída no mapa.
-
-## A ideia do episódio
-Uma frase: **"Guarapari Pixel não tem prefeito. Cinco moradores de verdade querem o cargo. Quem decide é você."**
-
-O que segura a pessoa até o fim:
-1. **Gancho de conflito** no 1º segundo: cadeira vazia na Câmara.
-2. **Personagens reais com promessas absurdas** (aeroporto, shopping, VLT), uma por corte, com o @ na tela.
-3. **Recompensa visível:** "a promessa vira de verdade no mapa". Isso gera curiosidade para o próximo episódio.
-4. **CTA com ação simples:** "comenta VOTO e o número". Cada voto é um comentário.
-5. **Gancho de série:** "amanhã, a apuração" (o resultado sai no Ep. 04).
+## Estratégia
+- **Objetivo:** seguidores novos. O vídeo é feito para quem **nunca ouviu falar** de Guarapari Pixel.
+- **Por quê:** o Ep. 01 (gancho que qualquer pessoa entende) fez 574 curtidas. O Ep. 02 (conteúdo para quem já mora aqui) caiu para 112.
+- **Estrutura:** prova de que é real, humor, mostrar o que dá pra fazer, conflito aberto, regra que obriga a entrar e CTA.
+- **Gancho de série:** "no próximo episódio, a gente elege o prefeito". O Ep. 04 é a eleição.
+- **Regra nova:** **só morador vota**. Quem chega pelo vídeo precisa comentar nome e profissão para participar, e isso vira comentário, morador e seguidor.
+- **Sem "de mentirinha"** no vídeo e na legenda. A imersão manda.
 
 ## Falas para gravar (ElevenLabs, a mesma voz dos episódios anteriores)
-Grave as 8 falas numa faixa só, com uma pausa curta entre elas.
+Grave as 8 falas numa faixa só, com uma pausa curta entre elas. Ritmo rápido: dá pra usar o +18% de novo.
 
-1. Guarapari Pixel tem quatrocentos e sessenta e seis moradores… e nenhum prefeito.
-2. Mais de dez pessoas se candidataram. Só cinco chegaram na urna.
-3. O Godzilla promete um aeroporto internacional.
-4. O Dav diz que, quem votar nele, ganha um shopping.
-5. O Paulo quer um trem ligando as praias… e tirar a cadeia da ilha.
-6. O Pedro quer um centro cultural. E o Yuri quer a orla cheia de barcos.
-7. Quem ganhar vê a promessa virar de verdade no mapa.
-8. Comenta VOTO e o número do seu candidato. A apuração é ao vivo no site.
+1. Essa cidade tem quatrocentos e sessenta e seis moradores. E todos são de verdade.
+2. Cada um comentou o nome… e virou um bonequinho com o próprio arroba.
+3. Teve gente que pediu pra ser bandido. Foi preso na hora.
+4. Aqui dá pra pescar um Marlim de três metros… e achar um tesouro enterrado desde mil seiscentos e setenta e sete.
+5. Mas Guarapari Pixel tem um problema: não tem prefeito.
+6. Cinco moradores querem o cargo. Um prometeu um aeroporto internacional.
+7. No próximo episódio, a gente elege o prefeito. E só morador vota.
+8. Comenta seu nome e sua profissão. Em poucos minutos, você tá aqui.
 
-## Mapa de retenção (cerca de 30 s)
-| Tempo | Tela | Por que segura |
-|---|---|---|
-| 0–2,5 s | Zoom na Câmara: cadeira vazia com a placa "VAGO" e o contador "466 moradores · 0 prefeitos" | Conflito imediato |
-| 2,5–5 s | Parede de rostos dos 14 candidatos, que se apaga e deixa só 5 com os números 10 a 50 | Escala, depois escolha |
-| 5–8 s | Godzilla no caixote, avião cruzando o mapa | Absurdo e engraçado |
-| 8–11 s | Dav, prédio de shopping "fantasma" surgindo | Ritmo: uma promessa por corte |
-| 11–15 s | Paulo, trenzinho correndo na orla e a cadeia da ilha "voando" | Visual forte |
-| 15–19 s | Pedro e Yuri lado a lado, barcos enchendo a orla | Fecha o elenco |
-| 19–22 s | Planta "fantasma" do aeroporto sobre o mapa: "pode virar real" | Recompensa e curiosidade |
-| 22–30 s | Urna com os números e a barra de apuração, CTA grande "VOTO + NÚMERO" | Ação clara |
+## Mapa de retenção (cerca de 26 s)
+| Tempo | Fala | Tela | O que prende |
+|---|---|---|---|
+| 0–2,5 s | 1 | Zoom de um rosto até a cidade inteira cheia de @ | Movimento forte no 1º frame e "de verdade" |
+| 2,5–5 s | 2 | Print de um comentário real que vira casa brotando e o boneco andando com o @ | Prova e vontade de "quero o meu" |
+| 5–7,5 s | 3 | Grades descendo na cadeia da Ilha Rasa com os 3 presos | Risada, que faz rever e compartilhar |
+| 7,5–11 s | 4 | Cortes de 1 s: Marlim saltando na pesca, X na ilha, baú abrindo | Novidade a cada segundo |
+| 11–13 s | 5 | Câmara vazia, cadeira com a placa "VAGO" e um silêncio de 0,3 s na trilha | Conflito: pergunta aberta |
+| 13–16 s | 6 | Os 5 candidatos com plaquinha (10 a 50) e um avião cruzando o céu no "aeroporto" | Absurdo e personagens |
+| 16–19 s | 7 | Urna, letreiro "Ep. 04: ELEIÇÃO" e um cadeado "SÓ MORADOR" | Urgência: preciso entrar já |
+| 19–26 s | 8 | Casa vazia piscando com "VOCÊ?" e o boneco cinza chegando; CTA grande | Ação simples |
 
 ## Legenda do post
 ```
-🗳️ Guarapari Pixel não tem prefeito. Ainda.
+Essa cidade não tem prefeito. Ainda. 🗳️
 
+466 moradores, todos seguidores de verdade. E no próximo episódio a gente elege o prefeito.
+
+Os candidatos:
 10 · Godzilla: aeroporto internacional
 20 · Dav: "quem votar em mim eu faço um shopping"
 30 · Paulo: VLT nas praias e a cadeia saindo da ilha
 40 · Pedro: centro cultural e prefeitura reformada
 50 · Yuri: orla cheia de barcos, praça e prefeitura nova
 
-Comenta VOTO + o número 👇 (um voto por pessoa)
-📊 Apuração AO VIVO no site: link na bio
-⏰ Fecha sexta às 22h. Quem ganhar vê a promessa virar realidade no mapa.
+Só morador vota:
+1️⃣ Comenta NOME + PROFISSÃO (+ bairro) e ganhe sua casa
+2️⃣ Comenta VOTO + o número do seu candidato
+📊 Apuração ao vivo no site: link na bio
 
-Não mora aqui ainda? Comenta NOME + PROFISSÃO que você ganha casa 🏠
-Eleição e cargos de mentirinha 😉
+Marca aquele amigo que ia parar na cadeia no primeiro dia 👇
 #guarapari #guaraparies #espiritosanto #capixaba #pixelart
 ```
-Marque os 5 candidatos no post (Marcar pessoas) e fixe um comentário com "VOTO 10 · VOTO 20 · VOTO 30 · VOTO 40 · VOTO 50".
 
-## Stories (no mesmo dia)
-1. **Logo depois de postar:** print da apuração com o adesivo "Novo post".
+**Comentário fixado:** "🗳️ Pra votar: 1) NOME + PROFISSÃO pra virar morador 2) VOTO 10 · 20 · 30 · 40 ou 50".
+Marque os 5 candidatos no post (Marcar pessoas).
+
+## Stories
+1. **Ao postar:** print da apuração com o adesivo "Novo post".
 2. **3 h depois:** "Godzilla lidera com X%. Vai deixar?", com o link do site.
-3. **Na véspera do fim:** contagem regressiva "Eleição fecha em…" (adesivo de contagem).
+3. **Sexta à tarde:** contagem regressiva "Urna fecha às 22h".
 
-## Ep. 04 (sábado): resultado e posse
-- Abre com a apuração final.
-- O vencedor toma posse na Câmara, e a promessa dele **aparece construída no mapa** (aeroporto, shopping, VLT…).
-- Fecha com "o primeiro decreto do prefeito", um gancho para os próximos episódios.
+## Ep. 04 (sábado): a eleição
+- Apuração final, com a contagem subindo voto a voto.
+- Posse do vencedor na Câmara.
+- A promessa dele **aparece construída no mapa**.
+- Fecha com o "primeiro decreto do prefeito", que é o gancho do Ep. 05.

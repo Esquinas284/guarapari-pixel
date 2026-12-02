@@ -23,8 +23,8 @@ const T = {
     '{n} veio de {b0}! {p} de temporada em Guarapari Pixel 🏝️',
   ],
   crime: [
-    'Pediu pra ser bandido? 🚔 {n} foi direto pra cadeia da Ilha Rasa (de mentirinha) 😂',
-    '{n}, o cartório chamou a polícia 😂 Cadeia da Ilha Rasa pra você 🚔 Tudo de mentirinha!',
+    'Pediu pra ser bandido? 🚔 {n} foi direto pra cadeia da Ilha Rasa 😂',
+    '{n}, o cartório chamou a polícia 😂 Cadeia da Ilha Rasa pra você 🚔'
   ],
   piada: [
     '{n} quis ser dono da cidade 😂 O cartório registrou como "Síndico geral (não reconhecido)". Bem-vindo(a)!',
@@ -47,6 +47,13 @@ const T = {
     'Voto computado! 🗳️ {num} - {c} agradece. Apuração ao vivo no site (link na bio)',
     'A urna recebeu: {num} - {c} ✅ Acompanhe a apuração ao vivo no site!',
     'Voto registrado pro {c} ({num}) 🗳️ Agora chama a galera pra votar também!',
+  ],
+  votoSemCasa: [
+    'Só morador vota 🗳️ Comenta teu NOME + PROFISSÃO pra ganhar casa em Guarapari Pixel… e depois manda o VOTO de novo!',
+    'Urna só pra morador 🏠 Comenta NOME + PROFISSÃO primeiro, aí teu VOTO vale!',
+  ],
+  votoPreso: [
+    '{n}, preso não vota 🚔😂 Cumpre a pena na Ilha Rasa primeiro!',
   ],
   votoInvalido: [
     'Esse número não tá na urna 🤔 Comenta VOTO + número: {lista}',

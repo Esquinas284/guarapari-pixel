@@ -325,7 +325,7 @@ export class Gente {
 }
 
 export const profTxt = m => {
-  if (m.s === 'ilha_rasa') return 'Preso(a) de mentirinha';
+  if (m.s === 'ilha_rasa') return 'Preso(a)';
   const p = PROF[m.p] || PROF['faz-tudo'];
   return m.pt || p.nome;
 };

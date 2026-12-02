@@ -15,4 +15,4 @@ Guarapari em pixel art, começando do zero. **Cada seguidor é um morador**: que
 
 Rodar a cidade localmente: `node site/server.js` e abrir http://localhost:5178
 
-Cidade e cargos de mentirinha 😉. Não tem relação com a Prefeitura de Guarapari. Para sair da cidade, mande uma DM para @guaraparipixel.
+Projeto independente de entretenimento, sem relação com a Prefeitura de Guarapari. Para sair da cidade, mande uma DM para @guaraparipixel.
