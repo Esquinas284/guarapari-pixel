@@ -3,6 +3,7 @@
 import { TS, LANDMARKS, BAIRRO, PROF } from './config.js';
 import { hashStr } from './util.js';
 import { scheduleSave } from './online.js';
+import { PISTAS } from './tesouro.js';
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -67,6 +68,9 @@ export class Carreira {
 // quem dá a quest: um morador escolhido de forma fixa (sempre o mesmo) pelo filtro
 const giver = (filtro, chave) => moradores => { const l = moradores.filter(m => m.s === 'ativo' && m.home && filtro(m)).sort((a, b) => hashStr(a.u + chave) - hashStr(b.u + chave)); return l[0] || null; };
 const setor = s => m => PROF[m.p]?.setor === s;
+// quest dada por um personagem fixo da cidade (pescador/mergulhador das pistas)
+const NPCS = { ze: { u: 'npc:ze', n: 'Seu Zé Mergulhador' }, cida: { u: 'npc:cida', n: 'Dona Cida Pescadora' }, tito: { u: 'npc:tito', n: 'Tito do Barco' } };
+const npc = id => () => NPCS[id];
 // passo: { txt, ev (evento do jogo, "tipo:detalhe"), meta, alvo(ctx) pro rastreio no mapa }
 export const QUESTS = [
   { id: 'boas-vindas', titulo: 'Boas-vindas a Guarapari Pixel', de: giver(m => m.fundador, 'bv'), desc: 'Todo mundo aqui é gente de verdade. Conheça a cidade antes de tudo!',
@@ -114,6 +118,16 @@ export const QUESTS = [
   { id: 'dedicado', titulo: 'Dedicação total', de: giver(m => !!m.fundador, 'dd'), desc: 'Quem cumpre as missões do dia vira lenda. Cumpra 6 missões do dia (pode ser em dias diferentes).',
     passos: [{ txt: 'Cumpra 6 missões do dia', ev: 'missao_dia', meta: 6 }],
     premio: { moedas: 300, xp: 200, titulo: 'Dedicado(a)' } },
+  { id: 'tesouro-1', titulo: 'A lenda do tesouro de 1677', de: npc('ze'), desc: PISTAS.ze1.join(' '), npc: true,
+    passos: [{ txt: 'Cave o X na Praia do Morro (perto do Marlim)', ev: 'buraco:morro', meta: 1, cavar: 'morro', alvo: c => c.buraco('morro') },
+      { txt: 'Fale com a Dona Cida na Areia Preta', ev: 'conversa:npc:cida', meta: 1, quem: 'npc:cida', pista: 'cida1', alvo: c => c.npc('cida') },
+      { txt: 'Cave o X na Areia Preta', ev: 'buraco:areia', meta: 1, cavar: 'areia', alvo: c => c.buraco('areia') },
+      { txt: 'Mostre os pedaços pro Tito do Barco, no píer', ev: 'conversa:npc:tito', meta: 1, quem: 'npc:tito', pista: 'tito1', alvo: c => c.npc('tito') },
+      { txt: 'Cave o X em Peracanga', ev: 'buraco:peracanga', meta: 1, cavar: 'peracanga', alvo: c => c.buraco('peracanga') }],
+    premio: { moedas: 300, xp: 200, item: 'mapa' } },
+  { id: 'tesouro-2', req: ['tesouro-1'], titulo: 'O X da Ilha Escalvada', de: npc('tito'), desc: PISTAS.tito2.join(' '), npc: true,
+    passos: [{ txt: 'Pegue o barco pra Ilha Escalvada (no píer)', ev: 'ilha', meta: 1, alvo: c => c.pier?.ponta }, { txt: 'Suba no farol da ilha', ev: 'farol', meta: 1 }, { txt: 'Cave o tesouro no X da ilha', ev: 'tesouro', meta: 1 }],
+    premio: { moedas: 500, xp: 300, titulo: 'Caçador(a) de Tesouros' } },
   { id: 'carreira', req: ['primeiro-emprego'], titulo: 'Subindo na carreira', de: giver(m => !!m.fundador, 'cr'), desc: 'Chegue ao nível 3 na sua profissão. Turno bem feito dá mais experiência!',
     passos: [{ txt: 'Chegue ao nível 3 numa profissão', ev: 'cargo3', meta: 1, alvo: c => c.localTrabalho() }],
     premio: { moedas: 300, xp: 180, titulo: 'Profissional' } },
@@ -145,8 +159,9 @@ export class Quests {
       const p = QID[id]?.passos[st.passo]; if (!p) continue;
       const [pt, pd, px] = p.ev.split(':');
       if (pt !== et) continue;
-      if (pd && !(ed || '').split('|').includes(pd)) continue;
-      if (px && !(Number(ex) >= Number(px))) continue;
+      if (pt === 'conversa') { if (ev !== p.ev) continue; }
+      else if (pd && !(ed || '').split('|').includes(pd)) continue;
+      if (pt !== 'conversa' && px && !(Number(ex) >= Number(px))) continue;
       st.n++; if (st.n >= p.meta) { st.passo++; st.n = 0; mudou.push({ id, fimPassos: st.passo >= QID[id].passos.length, passo: p }); }
     }
     if (mudou.length) this.salvar();
@@ -164,20 +179,24 @@ export class Quests {
   get titulo() { return this.t.ativo; }
   // marcador em cima da cabeça do morador: '!' tem quest pra dar, '?' é só voltar pra entregar
   marcador(u, moradores) {
+    for (const { q, st } of this.ativas()) { const p = q.passos[st.passo]; if (p?.quem === u) return '💬'; }
     for (const { q, st } of this.ativas()) if (this.pronta(q.id) && this.doador(q, moradores)?.u === u) return '?';
     for (const q of QUESTS) if (this.livre(q) && this.doador(q, moradores)?.u === u) return '!';
     return null;
   }
   // o que a conversa com o morador faz com as quests
   conversar(m, moradores) {
+    for (const { q, st } of this.ativas()) { const p = q.passos[st.passo]; if (p?.quem === m.u) return { pista: PISTAS[p.pista] || [], quest: q }; }
     for (const { q } of this.ativas()) if (this.pronta(q.id) && this.doador(q, moradores)?.u === m.u) return { entregar: q };
     const nova = QUESTS.find(q => this.livre(q) && this.doador(q, moradores)?.u === m.u);
     return nova ? { oferta: nova } : null;
   }
+  buracosAtivos() { const out = new Set(); for (const { q, st } of this.ativas()) { const p = q.passos[st.passo]; if (p?.cavar) out.add(p.cavar); } return out; }
   // pra seta: o passo atual da quest rastreada (ou voltar pro doador)
   alvo(ctx, moradores, gente) {
     const id = this.d.rastreada; if (!id || !this.d.ativas[id]) return null;
     const q = QID[id];
+    if (this.pronta(id) && q.npc) { const a = ctx.npc(q.de().u.slice(4)); return a ? { x: a.x, y: a.y, quest: q, entregar: true } : null; }
     if (this.pronta(id)) { const m = this.doador(q, moradores), st = m && gente.cur.get(m); return st && !st.hidden ? { x: st.x, y: st.y, quest: q, entregar: true } : m?.home ? { x: m.home.x * TS + 8, y: m.home.y * TS + 16, quest: q, entregar: true } : null; }
     const p = this.passoAtual(id); const a = p?.alvo?.(ctx); return a ? { x: a.x, y: a.y, quest: q } : null;
   }

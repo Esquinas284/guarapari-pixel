@@ -101,3 +101,40 @@ function movel(P, ctx, f, room, t) {
     default: sombra(); P(x, y, w, h, '#8A5A35'); P(x, y + 3, w, 1, '#FFD166');
   }
 }
+
+// ================= POSTO DE SAÚDE (por dentro) =================
+// recepção (check-up), consultório com 2 macas (turno de médico), sala de vacina, farmácia e espera
+export function gerarPosto() {
+  const m = [];
+  const add = (tipo, x, y, w, h, solid = true, cor) => m.push({ tipo, x, y, w, h, solid, cor });
+  add('balcao', 34, 24, 28, 8); add('maca', 6, 22, 12, 22); add('maca', 20, 22, 12, 22);
+  add('vacina', 72, 22, 16, 9); add('armario', 86, 20, 8, 14); add('cadeiras', 58, 50, 30, 6); add('cadeiras', 8, 54, 30, 6);
+  add('planta', 44, 60, 6, 8); add('bebedouro', 90, 52, 5, 8);
+  return { posto: true, tema: 'posto', espelho: false, piso: ['#E8EEF0', '#DCE4E8'], parede: '#FFFFFF', moveis: m, porta: { x: 42, y: ROOM_H - 4, w: 12, h: 4 }, janela: true,
+    pontos: { recepcao: { x: 48, y: 36 }, maca: { x: 19, y: 48 }, vacina: { x: 80, y: 35 }, farmacia: { x: 86, y: 38 } } };
+}
+export function desenharPosto(P, ctx, room, t) {
+  const [p1, p2] = room.piso;
+  for (let y = PAREDE; y < ROOM_H; y += 6) for (let x = 0; x < ROOM_W; x += 6) P(x, y, 6, 6, ((x + y) / 6) % 2 ? p1 : p2); // piso de lajota
+  P(0, 0, ROOM_W, PAREDE, room.parede); P(0, PAREDE - 3, ROOM_W, 3, '#E63946'); P(0, 0, ROOM_W, 1, 'rgba(0,0,0,.2)');
+  P(36, 2, 24, 9, '#0B6E4F'); pixelText(ctx, 'POSTO', 38, 4, '#FFFFFF'); // placa
+  P(4, 3, 26, 11, '#BFE3E0'); pixelText(ctx, 'CONSULTA', 5, 6, '#0B2545');
+  P(68, 3, 24, 11, '#FFF1B8'); pixelText(ctx, 'VACINA', 70, 6, '#8E3B46');
+  P(62, 4, 4, 8, '#FFFFFF'); P(63, 5, 2, 6, '#E63946'); P(61, 7, 6, 2, '#E63946');
+  // divisória do consultório (cortina)
+  P(34, PAREDE, 1, 26, '#9AA3AD'); for (let y = PAREDE; y < PAREDE + 24; y += 3) P(33, y, 3, 2, Math.sin(t + y) > 0 ? '#8ECAE6' : '#7FB8D3');
+  P(room.porta.x, ROOM_H - 3, room.porta.w, 3, '#9AA3AD'); P(room.porta.x + 1, ROOM_H - 2, room.porta.w - 2, 1, '#8ECAE6');
+  for (const f of [...room.moveis].sort((a, b) => a.y + a.h - (b.y + b.h))) moveisPosto(P, ctx, f, t);
+}
+function moveisPosto(P, ctx, f, t) {
+  const { x, y, w, h } = f, sombra = () => P(x + 1, y + h, w, 2, 'rgba(0,0,0,.12)');
+  switch (f.tipo) {
+    case 'balcao': sombra(); P(x, y, w, h, '#2E86C1'); P(x, y, w, 2, '#5DADE2'); P(x + 3, y + 3, 6, 3, '#1B1B1B'); P(x + 4, y + 3, 4, 2, Math.sin(t * 2) > 0 ? '#8ECAE6' : '#2EC4B6'); P(x + 14, y - 2, 6, 2, '#FFFFFF'); pixelText(ctx, 'INFO', x + 12, y + 3, '#FFFFFF'); break;
+    case 'maca': sombra(); P(x, y, w, h, '#9AA3AD'); P(x + 1, y + 1, w - 2, h - 2, '#FFFFFF'); P(x + 2, y + 2, w - 4, 4, '#BFE3E0'); P(x + 1, y + h - 1, 2, 2, '#555'); P(x + w - 3, y + h - 1, 2, 2, '#555'); break;
+    case 'vacina': sombra(); P(x, y, w, h, '#F2F2F2'); P(x, y, w, 1, '#DDD'); P(x + 2, y + 2, 2, 4, '#8ECAE6'); P(x + 5, y + 2, 2, 4, '#F7B2AD'); P(x + 9, y + 3, 5, 1, '#9AA3AD'); P(x + 13, y + 2, 1, 3, '#9AA3AD'); break;
+    case 'armario': sombra(); P(x, y, w, h, '#FFFFFF'); P(x, y + 6, w, 1, '#DDD'); P(x + 2, y + 1, 4, 4, '#E63946'); P(x + 3, y + 1, 2, 4, '#FFFFFF'); P(x + 2, y + 2, 4, 2, '#FFFFFF'); for (let i = 0; i < 3; i++) P(x + 1 + i * 2, y + 8, 1, 3, ['#27AE60', '#FFD166', '#8E6CCF'][i]); break;
+    case 'cadeiras': for (let i = 0; i < w; i += 6) { P(x + i, y, 5, 4, '#FF8C42'); P(x + i, y - 2, 5, 2, '#E8A33D'); P(x + i, y + 4, 1, 2, '#555'); P(x + i + 4, y + 4, 1, 2, '#555'); } break;
+    case 'bebedouro': sombra(); P(x, y, w, h, '#DADADA'); P(x + 1, y - 3, w - 2, 4, '#8ECAE6'); P(x + 2, y + 2, 1, 1, '#2E86C1'); break;
+    case 'planta': P(x + 1, y + 4, 4, 4, '#B5651D'); P(x, y, 6, 4, '#2F8F3A'); P(x + 2, y - 2, 2, 2, '#3FAE4A'); break;
+  }
+}
