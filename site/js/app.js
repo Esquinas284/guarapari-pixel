@@ -277,6 +277,14 @@ function render(tMs) {
   }
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
   if (!VIDEO && !LEVE) vinheta();
+  if(!VIDEO&&!LEVE&&jogando()&&!sheetOpen())drawWeather(t);
+}
+function weatherNow(){const h=Math.floor(Date.now()/1800000);return h%11===3||h%11===4?'chuva':h%11===7?'nublado':'limpo';}
+function drawWeather(t){
+  const weather=weatherNow();if(weather==='limpo')return;
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle=weather==='chuva'?'rgba(27,50,80,.14)':'rgba(66,92,115,.08)';ctx.fillRect(0,0,W,H);
+  if(weather==='chuva'){ctx.strokeStyle='rgba(190,222,247,.34)';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<65;i++){const x=((i*101.27+t*55)%(W+30))-15,y=((i*73.13+t*205)%(H+30))-15;ctx.moveTo(x,y);ctx.lineTo(x-4,y+13);}ctx.stroke();}
+  ctx.restore();
 }
 let lastT = null, VIN = null;
 function vinheta() { // bordas levemente escuras: dá profundidade e foco no centro
@@ -575,7 +583,8 @@ function openAgencia() {
         <small>📍 ${esc(t.lugar)} · 🪙 ~${Math.round(t.salario * (1 + 0.15 * (nv - 1)))}/turno · ${CARGOS[nv - 1]}</small>
         ${xp ? `<div class="bar"><i style="width:${nv >= 10 ? 100 : Math.round((xp - base) / (prox - base) * 100)}%"></i></div>` : ''}</span>
         ${c.atual === id ? `<button class="tag" data-irtrab="${id}">🧭 Ir</button>` : `<button class="tag" data-trab="${id}">${preco && c.atual ? `Trocar · ${preco}🪙` : 'Escolher'}</button>`}</div>`; }).join('')}
-    <p class="hint small">Os 4 primeiros turnos do dia pagam salário cheio. Depois disso o turno ainda dá experiência e 20% do salário. Turno com ⭐⭐⭐ paga mais.</p>`, 'agencia');
+    <button class="btn primary wide" id="careerGoals">🏅 Contratos e metas da profissão</button><p class="hint small">Os 4 primeiros turnos do dia pagam salário cheio. Depois disso o turno ainda dá experiência e 20% do salário. Turno com ⭐⭐⭐ paga mais.</p>`, 'agencia');
+  $('#careerGoals').onclick=()=>openCareerGoals();
   body.querySelectorAll('[data-trab]').forEach(b => b.onclick = () => {
     const id = b.dataset.trab, custo = c.atual ? preco : 0;
     if (custo && prog.moedas < custo) return toast(`Faltam ${custo - prog.moedas} 🪙 pra trocar de profissão.`);
@@ -593,7 +602,7 @@ async function fazerTurno(como = null) {
   if (!res) return;
   if (tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
   if (tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
-  const pg = c.pagar(res, new Date().getHours(), como);
+  const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
   jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
   if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);
@@ -1012,7 +1021,7 @@ function fecharDlg() {
   if (q?.oferta) setTimeout(() => ofertaQuest(q.oferta, m), 150);
   if (q?.entregar) setTimeout(() => entregarQuest(q.entregar, m), 150);
 }
-function interagir() { if (jogando()) jogo.agir(); }
+let interacting=false;async function interagir() { if(!jogando()||sheetOpen()||interacting)return;interacting=true;try{await jogo.agir();}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
 async function openVisual() {
   await tutorial('visual');
   const m = jogo.morador;
@@ -1100,7 +1109,7 @@ function updateExploreHud(t) {
   if (t-exploreTick < .25 || !$('#gMiniCanvas') || !jogo?.p) return;
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
   const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
-  $('#gPlace').textContent=place?.nome||'Guarapari';
+  $('#gPlace').textContent=place?.nome||'Guarapari';$('#gMini').title='Mapa · clima do jogo: '+weatherNow();
   const label=target&&jogo.alvoFixo?'Destino marcado':q?(step?.txt||'Entregue a missão'):daily?.txt||'Escolha sua próxima aventura';
   $('#gTargetText').textContent=label;
   $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos de mapa':'';
@@ -1142,10 +1151,11 @@ function openCityEvents(){
     ['🏄','Desafio de surf','Seu recorde: '+(jogo.recordes.surf||0)+' pontos',jogo.spotsJogo?.surf],
     ['🏁','Corrida da orla','Seu tempo: '+(jogo.recordes.corrida?(jogo.recordes.corrida/1000).toFixed(1)+' s':'ainda não registrado'),jogo.spotsJogo?.corrida],
     ['🦀','Exploração da Areia Preta','Seu recorde: '+(jogo.recordes.carang||0)+' pontos',jogo.spotsJogo?.carang],
+    ['🌦️','Clima da cidade','Agora: '+weatherNow()+' (clima simulado)',null],
     ['🏛️','Vida pública',e?(e.aberta?'Eleição em andamento':'Resultado da eleição'):'Acompanhe as decisões da cidade',null]
   ];
   openSheet(`<h2>📅 Agenda da cidade</h2><p class="hint">Atividades abertas para jogar quando quiser. Seus resultados são reais; não há prazo nem perda de progresso.</p>${items.map(([ic,n,d,a],i)=>`<button class="activity" data-event="${i}"><span>${ic}</span><div><b>${n}</b><small>${esc(d)}</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="eventNews">📰 Notícias e episódios</button>`,'events');
-  body.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>{const a=items[+b.dataset.event];if(a[3])navigateTo(a[3],a[1]);else if(e)openEleicao();else openJornal();});
+  body.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>{const a=items[+b.dataset.event];if(a[3])navigateTo(a[3],a[1]);else if(a[0]==='🌦️')toast('🌦️ Clima virtual: '+weatherNow());else if(e)openEleicao();else openJornal();});
   $('#eventNews').onclick=openJornal;
 }
 function openAchievements(){
@@ -1154,15 +1164,31 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;
 }
 function openGameMenu(){
-  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🏅','Metas da profissão',()=>openCareerGoals()],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
+}
+function openCareerGoals(id=jogo.carreira.atual){
+  const c=jogo.carreira;if(!TRABALHOS[id])return openAgencia();const t=TRABALHOS[id],goals=c.contratos(id);
+  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
+  body.querySelectorAll('[data-career]').forEach(b=>b.onclick=()=>openCareerGoals(b.dataset.career));
+  body.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{const n=c.claimContract(id,b.dataset.contract);if(n){prog.ganhar(0,n,'🏅 Contrato concluído');jogo.som('missao');openCareerGoals(id);}});
+  $('#careerBack').onclick=openAgencia;
+}
+function openPatrimonio(){
+  const p=jogo.patrimonio(),catalog=[['casa1','🏡','Casa reformada',650,4],['casa2','🏠','Casa de luxo',1800,9],['casa3','🏛️','Residência premium',4200,16],['bike','🚲','Bicicleta própria',350,2],['popular','🚙','Carro próprio',1800,6],['esportivo','🏎️','Carro esportivo',4800,14]];
+  const owned=id=>id.startsWith('casa')?p.casa>=Number(id.slice(4)):p.veiculos.includes(id);
+  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b><small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
+  body.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=catalog.find(x=>x[0]===b.dataset.buy);if(!it||!confirm('Comprar '+it[2]+' por '+it[3]+' moedas do jogo?'))return;const err=jogo.comprarPatrimonio(it[0]);if(err)return toast(err);jogo.som('missao');toast('✅ '+it[2]+' adquirido!');openPatrimonio();});
+  body.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{const err=jogo.usarVeiculo(b.dataset.drive);if(err)return toast(err);closeSheet();toast('🚗 Veículo pronto!');});
+  $('#propertyHome').onclick=openMyHome;
 }
 function openMyHome(){
   const m=jogo.morador,home=m?.home;
   const themes=[['original','Original',1],['praia','Casa de praia',3],['moderna','Apartamento moderno',7],['tropical','Tropical',12],['elegante','Elegante',20]];
   const selected=jogo.homeTheme?.()||'original';
   openSheet(`<h2>🏠 Minha casa</h2>${home?`<p>Casa de @${esc(m.u)} · ${esc(BAIRRO[m.b]?.nome||'Guarapari')}</p><button class="btn primary wide" id="homeGo">🧭 Ir para minha casa</button><h3>Decoração</h3><p class="hint">Temas de interior desbloqueados pelo nível. Sua decoração é salva na conta.</p>${themes.map(([id,n,nv])=>`<button class="activity" data-theme="${id}" ${prog.nivel<nv?'disabled':''}><span>🏡</span><div><b>${n}</b><small>${id===selected?'Em uso':prog.nivel<nv?'Nível '+nv:'Disponível'}</small></div><strong>›</strong></button>`).join('')}`:'<p class="hint">Entre com seu @ de morador para ter uma casa.</p>'}`,'myhome');
+  const propertyBtn=document.createElement('button');propertyBtn.className='btn wide';propertyBtn.textContent='🏡 Melhorias e garagem';propertyBtn.onclick=openPatrimonio;body.appendChild(propertyBtn);
   $('#homeGo')?.addEventListener('click',()=>navigateTo({x:home.x*TS+8,y:home.y*TS+16},'minha casa'));
   body.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{const a=themes.find(t=>t[0]===b.dataset.theme);if(!a||prog.nivel<a[2]||!jogo.setHomeTheme)return; jogo.setHomeTheme(a[0]);toast('🏡 Decoração atualizada!');openMyHome();});
 }

@@ -51,6 +51,11 @@ export class Carreira {
   // primeira vez como morador: começa na profissão que comentou no Instagram (de graça)
   inicial(m) { if (this.d.atual) return; const id = trabalhoDoMorador(m); if (id) { this.d.atual = id; this.salvar(); } }
   turnosHoje() { if (this.d.turnos.d !== hoje()) this.d.turnos = { d: hoje(), n: 0 }; return this.d.turnos.n; }
+  contratos(id=this.atual) {
+    const s=this.d.contratos?.[id]||{},n=Number(s.turnos)||0,stars=Number(s.perfeitos)||0,claimed=Array.isArray(s.claimed)?s.claimed:[];
+    return [{id:'inicio',nome:'Primeiros passos',value:n,target:3,coins:100},{id:'qualidade',nome:'Excelência no trabalho',value:stars,target:5,coins:220},{id:'experiencia',nome:'Experiência de verdade',value:n,target:15,coins:400},{id:'mestre',nome:'Domínio da profissão',value:stars,target:20,coins:700}].map(x=>({...x,claimed:claimed.includes(x.id)}));
+  }
+  claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};(s.claimed||=[]).push(key);this.salvar();return x.coins;}
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
   pagar(res, hora, comoId = null) {
     const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !res) return null;
@@ -60,7 +65,7 @@ export class Carreira {
     const qual = 0.4 + 0.6 * (res.estrelas ?? Math.min(3, Math.round((res.pontos || 0) / 15))) / 3;
     const base = tr.salario * (1 + 0.15 * (antes - 1)) * qual * noite * (visita ? 0.5 : n < TURNOS_PAGOS ? 1 : 0.2);
     const xp = Math.round(10 + (res.pontos || 0) * 0.6);
-    this.d.xp[id] = (this.d.xp[id] || 0) + xp; if (!visita) this.d.turnos.n = n + 1; this.salvar();
+    this.d.xp[id] = (this.d.xp[id] || 0) + xp; if (!visita) this.d.turnos.n = n + 1; const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};if((res.estrelas||0)>0)s.turnos=(s.turnos||0)+1;if(res.estrelas>=3)s.perfeitos=(s.perfeitos||0)+1;this.salvar();
     return { moedas: Math.round(base), xp, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: !visita && n >= TURNOS_PAGOS, noite: noite > 1, visita };
   }
 }

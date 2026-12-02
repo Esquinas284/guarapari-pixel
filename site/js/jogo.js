@@ -237,7 +237,7 @@ export class Jogo {
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
     const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift') || Math.hypot(this.joy.x, this.joy.y) > 0.95);
     const fac = terreno(p.modo, this.tile(p.x, p.y)) || 0.3;
-    const max = (correndo ? M.run : M.max) * fac;
+    const max = (correndo ? M.run : M.max) * fac * (p.veic?.proprio==='esportivo'?1.18:1);
     const b = 1 - Math.exp(-M.k * dt * (len ? 1 : p.modo === 'carro' ? 0.9 : 1.6)); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
@@ -488,17 +488,43 @@ export class Jogo {
     let pos = null;
     for (const [dx, dy] of [[0, 8], [8, 0], [-8, 0], [0, -8], [10, 10], [-10, 10]]) if (this.livre(p.x + dx, p.y + dy, 'pe')) { pos = { x: p.x + dx, y: p.y + dy }; break; }
     if (!pos && !this.livre(p.x, p.y, 'pe')) { this.ui.toast('Aqui não dá pra descer.'); return; }
-    if (modo === 'carro') { this.pt.carros.push({ x: p.x, y: p.y, ang: p.ang, cor: p.veic.cor }); this.ui.zoom(1); }
+    if (modo === 'carro') { if(!p.veic?.proprio)this.pt.carros.push({ x: p.x, y: p.y, ang: p.ang, cor: p.veic.cor }); this.ui.zoom(1); }
     if (modo === 'cavalo') this.pt.cavalos.push({ x: p.x, y: p.y, cor: p.veic.cor, ph: 0 });
     if (modo === 'bike') this.ui.toast('🚲 Bike devolvida.');
     Object.assign(p, { modo: 'pe', veic: null, vx: 0, vy: 0 }); if (pos) { p.x = pos.x; p.y = pos.y; }
   }
 
   // ---------- dentro de casa ----------
+  patrimonio() {const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?p.veiculos.filter(x=>['bike','popular','esportivo'].includes(x)):[]};}
+  comprarPatrimonio(id) {
+    const p=this.patrimonio(),cat={casa1:[0,650,4],casa2:[1,1800,9],casa3:[2,4200,16],bike:[null,350,2],popular:[null,1800,6],esportivo:[null,4800,14]};
+    if(!Object.hasOwn(cat,id)||!this.prog)return 'Item inválido.';
+    const [base,price,level]=cat[id];if(base!==null&&!this.morador?.home)return 'Entre com um @ que tenha casa.';
+    if(base!==null?p.casa!==base:p.veiculos.includes(id))return 'Item já adquirido ou etapa anterior necessária.';
+    if(this.prog.nivel<level)return 'Disponível no nível '+level+'.';
+    if(this.prog.moedas<price)return 'Faltam '+(price-this.prog.moedas).toLocaleString('pt-BR')+' moedas.';
+    if(base!==null)p.casa=base+1;else p.veiculos.push(id);
+    this.prog.moedas-=price;this.prog.salvar();ls.set('gp_patrimonio',p);
+    if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));
+    this.ui.hud();return null;
+  }
+  usarVeiculo(id) {
+    if(!this.on||this.dentro||this.ilha||this.p.modo!=='pe')return 'Saia para a cidade e fique a pé primeiro.';
+    if(!this.patrimonio().veiculos.includes(id))return 'Você ainda não possui este veículo.';
+    const mode=id==='bike'?'bike':'carro',p=this.p;
+    let spot=null;for(let r=0;r<=22&&!spot;r+=2)for(let k=0;k<12;k++){const ang=k*Math.PI/6,x=p.x+Math.cos(ang)*r,y=p.y+Math.sin(ang)*r;if(this.livre(x,y,mode)&&this.livre(x,y,'pe')){spot={x,y};break;}}
+    if(!spot)return 'Aproxime-se de uma rua ou área livre.';
+    this.alvo=null;this.rota=[];Object.assign(p,{...spot,modo:mode,veic:{proprio:id,cor:id==='esportivo'?'#E63946':'#2E86C1'},vx:0,vy:0});
+    if(mode==='carro')this.ui.zoom(-1);this.som(mode==='carro'?'motor':'oi');return null;
+  }
   homeTheme() { return ls.get('gp_casa_tema','original'); }
   applyHomeTheme(room) {
     const themes={praia:['#BFE3E0',['#E8D9B5','#D8C9A5'],'#2E86C1'],moderna:['#E3E0F5',['#9FB7C9','#8FA7B9'],'#3B3A40'],tropical:['#D7EBC6',['#B5C99A','#A5B98A'],'#27AE60'],elegante:['#FFF1B8',['#C8955C','#B8854C'],'#8E6CCF']};
     const t=themes[this.homeTheme()];if(t){room.parede=t[0];room.piso=t[1];for(const f of room.moveis)if(['tapete','sofa','cama'].includes(f.tipo))f.cor=t[2];}
+    const tier=this.patrimonio().casa;
+    if(tier>=1){room.moveis.push({tipo:'estante',x:43,y:18,w:10,h:6,solid:false});room.moveis.push({tipo:'planta',x:34,y:18,w:6,h:8,solid:false});}
+    if(tier>=2){room.moveis.push({tipo:'pc',x:56,y:20,w:10,h:6,solid:false});room.moveis.push({tipo:'som',x:58,y:55,w:10,h:6,solid:false});}
+    if(tier>=3){room.parede='#FFF1B8';room.piso=['#E8D9B5','#D8C9A5'];room.moveis.push({tipo:'cofre',x:28,y:59,w:10,h:6,solid:false});room.moveis.push({tipo:'tapete',x:40,y:56,w:16,h:10,solid:false,cor:'#8E3B46'});}
     return room;
   }
   setHomeTheme(id) {
@@ -582,7 +608,7 @@ export class Jogo {
     if (D.donoPos) tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.minha ? 'MINHA CASA' : `CASA DE @${D.dono.u}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px, py) { const tf = this.dentro?.tf; if (tf) this.alvo = { x: (px - tf.ox) / tf.s, y: (py - tf.oy) / tf.s }; }
 
@@ -816,6 +842,7 @@ export class Jogo {
     for (const f of this.fx) { const k = (t - f.t0) / 0.8; for (let j = 0; j < 8; j++) { const a = j * 0.785, r = 2 + k * 10; P(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r - k * 6, 1, 1, j % 2 ? '#FFD166' : '#FFFFFF'); } }
     if (!this.on) return;
     const p = this.p, x = Math.round(p.x), y = Math.round(p.y);
+    const tier=this.patrimonio().casa,home=this.morador?.home;if(tier&&home&&vis(home.x*TS+8,home.y*TS+15)){const hx=home.x*TS,hy=home.y*TS;P(hx+1,hy+15,14,1,'#FFD166');P(hx+2,hy+13,2,2,'#2EC4B6');P(hx+12,hy+13,2,2,'#2EC4B6');if(tier>=2){P(hx+1,hy+10,3,2,'#8ECAE6');P(hx+2,hy+10,1,1,'#FFFFFF');}if(tier>=3){P(hx+6,hy+13,4,2,'#FFD166');P(hx+7,hy+12,2,1,'#FFD166');}}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
     if (this.pet && p.modo !== 'carro') {

@@ -380,3 +380,5 @@ body.jogando:has(#sheet:not(.hidden)) #gExplore { visibility:hidden;pointer-even
 @media(prefers-reduced-motion:reduce){#sheet,#gFalar,#bJogar,.crab{animation:none!important;}}
 
 #chatQuick{display:flex;flex-wrap:wrap;gap:4px;padding:5px 6px;}#chatQuick button{background:#13315C;color:#fff;border:2px solid #000;padding:6px;font-size:12px;min-height:32px;}
+
+.activity:disabled,.activity button:disabled,.achievement button:disabled{opacity:.55;cursor:not-allowed;}.patrimonio .activity>span{font-size:25px;}.careergoals .achievement button{margin-top:7px;}.patrimonio .activity .tag{flex:none;max-width:100px;}
