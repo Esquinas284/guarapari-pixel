@@ -132,7 +132,7 @@ cv.addEventListener('pointermove', e => {
   }
 });
 const up = e => {
-  if (tap && ptrs.size === 1 && performance.now() - tap.t < 450) onTap(e.clientX, e.clientY);
+  if (e.type === 'pointerup' && tap && ptrs.size === 1 && performance.now() - tap.t < 450) onTap(e.clientX, e.clientY);
   if (pinch && ptrs.size === 2) zoomAt(pinch.mx ?? W / 2, pinch.my ?? H / 2, cam.z, true); // encaixa no degrau nítido
   ptrs.delete(e.pointerId); tap = null;
   if (ptrs.size < 2) pinch = null;
@@ -152,6 +152,7 @@ function buildingTop(lot) {
   return f <= 1 ? bottom - 17 : f === 2 ? bottom - 20 : bottom - (4 * Math.min(f, 14) + 3) - 4;
 }
 function onTap(sx, sy) {
+  if (jogando() && (sheetOpen() || !$('#dlg').hidden)) return;
   const wx = cam.x + sx / cam.z, wy = cam.y + sy / cam.z;
   if (jogando() && jogo.dentro) return jogo.tapDentro(sx * DPR, sy * DPR);
   if (jogando() && jogo.ilha) return jogo.tapIlha(sx * DPR, sy * DPR);
@@ -256,7 +257,7 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); }
+  if (jogando()) { if (!sheetOpen()) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
   if (jogo?.ilha) { jogo.renderIlha(ctx, cv.width, cv.height, t, DPR, W < 760 ? 5 : 6); return; }
@@ -271,6 +272,9 @@ function render(tMs) {
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
   live.focos = jogando() && !jogo.dentro && !jogo.ilha ? [{ x: jogo.p.x, y: jogo.p.y - 4, r: 30 }, ...multiplayer.presence().players.map(q => ({ x: q.x, y: q.y - 4, r: 22, f: 0.7 }))] : [];
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
+  if (jogando() && !jogo.dentro && !jogo.ilha && !sheetOpen() && jogo.alvo && jogo.rota?.length) {
+    ctx.save(); ctx.setTransform(s,0,0,s,-ox,-oy);ctx.strokeStyle='#FFD166';ctx.lineWidth=0.8;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(jogo.p.x,jogo.p.y);for(const q of [jogo.alvo,...jogo.rota])ctx.lineTo(q.x,q.y);ctx.stroke();ctx.restore();
+  }
   if (!VIDEO || params.has('labels')) drawLabels(); // no vídeo, os textos entram na edição
   if (!VIDEO && !LEVE) vinheta();
 }
@@ -296,7 +300,7 @@ function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro
 const sheet = $('#sheet'), body = $('#sheetBody');
 function openSheet(html, cls = '') {
   hideHint();
-  if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; $('#joy i').style.transform = ''; }
+  if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; jogo.rota = []; if (jogo.p) { jogo.p.vx = 0; jogo.p.vy = 0; } $('#joy i').style.transform = ''; }
   body.innerHTML = html; sheet.className = 'sheet ui ' + cls; body.scrollTop = 0;
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === cls));
 }
@@ -1047,7 +1051,7 @@ function openEu() {
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (o Marlim vale 500 🪙!), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
-  $('#eRank').onclick = openRanking;
+  $('#eRank').onclick = () => openRanking();
   body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
     const tem = multiplayer.meuArroba()?.temPin;
@@ -1074,13 +1078,80 @@ async function openRanking(cat = 'xp') {
     if (!r) { el.innerHTML = '<p class="empty">Ranking temporariamente indispon\u00edvel. Confira o indicador de salvamento e tente novamente.</p>'; }
     else {
       const val = x => cat === 'xp' ? `Nv ${x.nivel} \u00b7 ${x.xp.toLocaleString('pt-BR')} XP` : (x[cat] || 0).toLocaleString('pt-BR');
-      el.innerHTML = `${r.top.map((x,i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i+1}</span><span class="nm">${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
+      const score = x => Number(cat === 'xp' ? x.xp : x[cat]) || 0;
+      const next = r.voce && r.voce.pos > 1 && r.voce.pos <= r.top.length ? r.top[r.voce.pos - 2] : null;
+      const podium = r.top.slice(0,3).map((x,i) => `<div class="rkpod p${i+1}"><span>${['🥇','🥈','🥉'][i]}</span><b>${esc(x.nome)}</b><small>${val(x)}</small></div>`).join('');
+      el.innerHTML = `${r.top.length ? `<div class="rkpodium">${podium}</div>` : '<p class="hint">Ainda não há pontuações nesta categoria.</p>'}${r.voce ? `<div class="rkself"><b>Você está em #${r.voce.pos}</b><small>${next ? `${Math.max(1,score(next)-score(r.voce)+1).toLocaleString('pt-BR')} ${cat==='xp'?'XP':'pontos'} para superar a próxima posição` : r.voce.pos===1?'Liderança nesta categoria!':'Seu progresso aparece no ranking.'}</small></div>` : ''}${r.top.map((x,i) => `<div class="rank ${x.eu ? 'eu' : ''}"><span class="pos">${i+1}</span><span class="nm">${esc(x.nome)}</span><span class="ct">${val(x)}</span></div>`).join('')}
         ${r.voce && r.voce.pos > r.top.length ? `<div class="rank eu"><span class="pos">${r.voce.pos}</span><span class="nm">${esc(r.voce.nome)} (voc\u00ea)</span><span class="ct">${val(r.voce)}</span></div>` : ''}
         <p class="hint">${r.total.toLocaleString('pt-BR')} jogadores \u00b7 atualizado ${new Date().toLocaleTimeString('pt-BR')}</p>`;
     }
     setTimeout(refresh,15000);
   }
   await refresh();
+}
+// Painel de exploração: usa apenas dados reais do jogador e do mundo já carregado.
+let exploreTick = -Infinity;
+function destinationNow() {
+  if (!jogo || jogo.dentro || jogo.ilha) return null;
+  return jogo.alvoFixo || jogo.alvoMissao() || null;
+}
+function updateExploreHud(t) {
+  if (t-exploreTick < .25 || !$('#gMiniCanvas') || !jogo?.p) return;
+  exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
+  const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
+  $('#gPlace').textContent=place?.nome||'Guarapari';
+  const label=target&&jogo.alvoFixo?'Destino marcado':q?(step?.txt||'Entregue a missão'):daily?.txt||'Escolha sua próxima aventura';
+  $('#gTargetText').textContent=label;
+  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' quadras de mapa':'';
+  const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
+  const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
+  x.imageSmoothingEnabled=false;x.clearRect(0,0,w,h);x.drawImage(staticCv,left*R,top*R,sw*R,sh*R,0,0,w,h);
+  if (target) {x.fillStyle='#FFD166';x.beginPath();x.arc(Math.max(4,Math.min(w-4,(target.x-left)*scale)),Math.max(4,Math.min(h-4,(target.y-top)*scale)),4,0,Math.PI*2);x.fill();}
+  x.strokeStyle='#10253e';x.lineWidth=2;x.fillStyle='#fff';x.beginPath();x.arc((jogo.p.x-left)*scale,(jogo.p.y-top)*scale,4,0,Math.PI*2);x.fill();x.stroke();
+  can.style.opacity=jogo.dentro||jogo.ilha?'.55':'1';
+}
+function navigateTo(target,label='Destino') {
+  if (!target || jogo.dentro || jogo.ilha) {toast('Saia para a cidade antes de navegar.');return;}
+  closeSheet();jogo.alvoFixo={x:target.x,y:target.y};const ok=jogo.rotaAte(target.x,target.y);
+  if(!ok) {toast('🧭 Destino marcado. Use o joystick para se aproximar.');return;}
+  toast('🧭 Rota: '+label);
+}
+function openWorldMap() {
+  if(!jogo?.p)return;
+  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota a pé. Branco = você; amarelo = objetivo.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
+  const el=$('#cityMap'),x=el.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(staticCv,0,0,el.width,el.height);
+  function point(p,color){if(!p)return; x.fillStyle=color;x.strokeStyle='#142332';x.lineWidth=2;x.beginPath();x.arc(p.x/WORLD_W*el.width,p.y/WORLD_H*el.height,4,0,Math.PI*2);x.fill();x.stroke();}
+  point(destinationNow(),'#FFD166');point(jogo.p,'#FFFFFF');
+  x.font='10px sans-serif';x.fillStyle='#fff';x.strokeStyle='#0B1730';x.lineWidth=2;
+  for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const px=b.lx/MAP_W*el.width,py=b.ly/MAP_H*el.height;x.strokeText(b.nome,px,py);x.fillText(b.nome,px,py);}
+  el.onclick=e=>{const r=el.getBoundingClientRect();navigateTo({x:(e.clientX-r.left)/r.width*WORLD_W,y:(e.clientY-r.top)/r.height*WORLD_H},'ponto do mapa');};
+  $('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+}
+function openAdventure(){
+  if(!jogo?.p)return;
+  const target=destinationNow(),q=QID[jogo.quests.d.rastreada],step=q&&jogo.quests.passoAtual(q.id),daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok),lg=jogo.eco.lg;
+  const activities=[['🎣','Pescar no píer','Capture peixes e venda no mercado',jogo.pier?.ponta],['🏄','Surfar','Supere seu recorde na Guaibura',jogo.spotsJogo?.surf],['🏓','Frescobol','Pratique na areia',jogo.beira(false)],['🌱','Horta comunitária','Plante e colha ingredientes',{x:lg.horta.x+lg.horta.w/2,y:lg.horta.y+lg.horta.h+4}],['🏛️','Museu do Radium','Descubra e doe artefatos',lg.museu],['💼','Agência do Trabalhador','Escolha uma profissão',jogo.agencia],['🚌','Explorar bairros','Conheça novos lugares',null]];
+  openSheet(`<h2>🧭 O que vamos fazer?</h2>${target?`<div class="rkself"><b>${esc(step?.txt||q?.titulo||daily?.txt||'Destino marcado')}</b><button class="btn primary wide" id="goActive">🧭 Traçar rota até o objetivo</button></div>`:''}<div class="acts"><button id="advQuests">📜 Histórias</button><button id="advDaily">🎯 Missões de hoje</button></div><h3>Explore no seu ritmo</h3>${activities.map(([ic,n,d,a],i)=>`<button class="activity" data-activity="${i}"><span>${ic}</span><div><b>${n}</b><small>${d}</small></div><strong>›</strong></button>`).join('')}`,'adventure');
+  $('#goActive')?.addEventListener('click',()=>navigateTo(target,'missão ativa'));$('#advQuests').onclick=openQuests;$('#advDaily').onclick=()=>openMissoes();
+  body.querySelectorAll('[data-activity]').forEach(b=>b.onclick=()=>{const a=activities[+b.dataset.activity];if(!a[3]){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');return openViajar();}navigateTo(a[3],a[1]);});
+}
+function openAchievements(){
+  const beaches=AREAS_INFO.filter(a=>a.praia), cards=[['⭐','Nível 20',prog.nivel,20],['🐚','Colecionador de conchas',jogo.conchasPegas.size,N_CONCHAS],['📜','Histórias da cidade',jogo.quests.d.feitas.length,QUESTS.length],['📒','Conhecer 25 moradores',jogo.album.size,25],['🏓','Mestre do frescobol',jogo.frescoBest||0,30],['💼','Profissional sênior',jogo.carreira.atual?jogo.carreira.nivel():0,5]];
+  openSheet(`<h2>🏅 Conquistas e passaporte</h2><p class="hint">Seus marcos permanentes. Explore e jogue quando quiser.</p>${cards.map(([ic,n,v,max])=>`<div class="achievement"><b>${v>=max?'✅':ic} ${n}</b><small>${Math.min(v,max)}/${max}</small><div class="bar"><i style="width:${Math.min(100,v/max*100)}%"></i></div></div>`).join('')}<h3>🏖️ Passaporte de praias</h3><div class="fund">${beaches.map(a=>`<span class="tag ${jogo.praias.has(a.id)?'on':''}">${jogo.praias.has(a.id)?'✓':'○'} ${esc(a.nome)}</span>`).join('')}</div><button class="btn wide" id="achMap">🗺️ Abrir mapa</button>`,'achievements');
+  $('#achMap').onclick=openWorldMap;
+}
+function openGameMenu(){
+  const actions=[['🧭','Explorar',openAdventure],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['🏠','Minha casa',openMyHome],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
+  body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
+}
+function openMyHome(){
+  const m=jogo.morador,home=m?.home;
+  const themes=[['original','Original',1],['praia','Casa de praia',3],['moderna','Apartamento moderno',7],['tropical','Tropical',12],['elegante','Elegante',20]];
+  const selected=jogo.homeTheme?.()||'original';
+  openSheet(`<h2>🏠 Minha casa</h2>${home?`<p>Casa de @${esc(m.u)} · ${esc(BAIRRO[m.b]?.nome||'Guarapari')}</p><button class="btn primary wide" id="homeGo">🧭 Ir para minha casa</button><h3>Decoração</h3><p class="hint">Temas de interior desbloqueados pelo nível. Sua decoração é salva na conta.</p>${themes.map(([id,n,nv])=>`<button class="activity" data-theme="${id}" ${prog.nivel<nv?'disabled':''}><span>🏡</span><div><b>${n}</b><small>${id===selected?'Em uso':prog.nivel<nv?'Nível '+nv:'Disponível'}</small></div><strong>›</strong></button>`).join('')}`:'<p class="hint">Entre com seu @ de morador para ter uma casa.</p>'}`,'myhome');
+  $('#homeGo')?.addEventListener('click',()=>navigateTo({x:home.x*TS+8,y:home.y*TS+16},'minha casa'));
+  body.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{const a=themes.find(t=>t[0]===b.dataset.theme);if(!a||prog.nivel<a[2]||!jogo.setHomeTheme)return; jogo.setHomeTheme(a[0]);toast('🏡 Decoração atualizada!');openMyHome();});
 }
 const nomeTipo = k => ITENS[k]?.n || { peixe: 'peixe (qualquer)', artefato: 'artefato (qualquer)', prato: 'prato pronto (qualquer)' }[k] || k;
 const emojiTipo = k => ITENS[k]?.e || { peixe: '🐟', artefato: '🏺', prato: '🍲' }[k] || '📦';
@@ -1275,7 +1346,7 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = openAdventure; if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
