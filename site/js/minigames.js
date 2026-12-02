@@ -27,7 +27,7 @@ function entrada(ui, { toque, segura }) {
   const pos = e => { const r = ui.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 300, y: (e.clientY - r.top) / r.height * 190 }; };
   const dn = e => { e.preventDefault(); e.stopPropagation(); segura?.(true); toque?.(e.currentTarget === ui.cv ? pos(e) : null); };
   const up = () => segura?.(false);
-  for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', dn); t.addEventListener('pointerup', up); t.addEventListener('pointerleave', up); t.addEventListener('pointercancel', up); }
+  for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} dn(e); }); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up); t.addEventListener('contextmenu', e => e.preventDefault()); }
   const kd = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { segura?.(true); toque?.(null); } } };
   const ku = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) segura?.(false); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
@@ -37,7 +37,10 @@ const fx = []; // partículas
 function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) P(f.x, f.y, 2, 2, f.c); } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
 const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
 
-// ================= PESCARIA 2.0: segure pra puxar, solte quando a tensão subir =================
+// ================= PESCARIA 3.0: mais justa e mais gostosa =================
+// espera: a boia belisca antes de afundar (tocar cedo só avisa); fisgou: 1,6 s pra puxar
+// briga: segure pra puxar; a tensão sobe devagar e cai rápido ao soltar; a arrancada é avisada antes; a linha só
+// arrebenta se ficar no vermelho por um instante. Quem perde 2 seguidas ganha "sorte de pescador" na próxima.
 export function pescar(som = () => {}, op = {}) {
   return new Promise(resolve => {
     const ui = overlay('🎣 Pescaria', 'SEGURA PRA PUXAR');
@@ -46,15 +49,24 @@ export function pescar(som = () => {}, op = {}) {
     let tot = 0; pool.forEach(p => (tot += peso(p)));
     let r = Math.random() * tot, peixe = pool[0]; for (const p of pool) { if ((r -= peso(p)) < 0) { peixe = p; break; } }
     const cm = Math.round(peixe.cm[0] + Math.pow(Math.random(), 1.6) * (peixe.cm[1] - peixe.cm[0]));
-    const forca = peixe.forca * (0.85 + (cm - peixe.cm[0]) / (peixe.cm[1] - peixe.cm[0] + 1) * 0.4) * (op.vara ? 0.82 : 1);
-    let fase = 'espera', t0 = performance.now(), espera = 1300 + Math.random() * 2800, puxando = false, tensao = 0.2, progresso = 0.15, fx0 = 150, arrancada = 0, fim = false, raf, last = performance.now();
-    const acaba = ok => { if (fim) return; fim = true; puxando = false; setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? { ...peixe, cm } : null); }, ok ? 2300 : 1600); };
+    let falhas = 0; try { falhas = Number(localStorage.getItem('gp_pesca_falhas')) || 0; } catch {}
+    const sorte = falhas >= 2;
+    const forca = peixe.forca * (0.85 + (cm - peixe.cm[0]) / (peixe.cm[1] - peixe.cm[0] + 1) * 0.4) * (op.vara ? 0.82 : 1) * (sorte ? 0.75 : 1);
+    let fase = 'espera', t0 = performance.now(), espera = 1000 + Math.random() * 1700, cedo = 0, puxando = false, tensao = 0.1, progresso = 0.3, fx0 = 170,
+      arrancada = 0, aviso = 0, vermelho = 0, fim = false, raf, last = performance.now();
+    const janela = peixe.id === 'marlim' ? 1300 : 1600;
+    const registra = ok => { try { localStorage.setItem('gp_pesca_falhas', ok ? '0' : String(falhas + 1)); } catch {} };
+    const acaba = ok => { if (fim) return; fim = true; puxando = false; registra(ok); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? { ...peixe, cm } : null); }, ok ? 2300 : 1800); };
     ui.el.querySelector('.mgx').onclick = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve(null); };
-    ui.msg('Esperando beliscar… <b>não puxa ainda!</b>');
+    ui.msg(sorte ? '🍀 <b>Sorte de pescador!</b> Esse vai ser mais manso. Espera a boia <b>afundar</b>…' : 'Espera a boia <b>afundar</b>… beliscada não conta!');
+    const fisgar = () => { fase = 'briga'; som('oi'); vib(40); ui.msg('Fisgou! <b>Segure</b> pra puxar · <b>solte</b> quando ficar vermelho'); };
     const off = entrada(ui, {
       toque: () => {
-        if (fase === 'espera') { ui.msg('😩 Puxou cedo demais! O peixe fugiu.'); som('erro'); vib(120); fase = 'fim'; acaba(false); }
-        else if (fase === 'fisgou') { fase = 'briga'; som('oi'); vib(40); ui.msg('Fisgou! <b>Segure</b> pra puxar e <b>solte</b> quando a tensão ficar vermelha. Cuidado com as arrancadas!'); }
+        if (fase === 'espera') {
+          cedo++; vib(30);
+          if (cedo >= 3) { ui.msg('🐟 Mexeu demais e o peixe se assustou. Tenta de novo!'); som('erro'); fase = 'fim'; acaba(false); }
+          else { ui.msg(`✋ Calma! Ainda é só beliscada. Espera <b>afundar</b>.${cedo === 2 ? ' <small>(mais uma e ele foge)</small>' : ''}`); som('erro'); t0 = performance.now(); espera = 700 + Math.random() * 1200; }
+        } else if (fase === 'fisgou') fisgar();
       },
       segura: v => { puxando = v && fase === 'briga'; },
     });
@@ -64,31 +76,43 @@ export function pescar(som = () => {}, op = {}) {
       P(0, 0, 300, 60, '#8ECAE6'); P(0, 60, 300, 130, '#1A8FA0'); P(0, 60, 300, 2, '#B8F2EA');
       for (let i = 0; i < 14; i++) P((i * 31 + t * 14) % 300, 70 + (i * 17) % 110, 6, 1, 'rgba(255,255,255,.3)');
       P(0, 165, 300, 25, '#F4E3B5'); P(14, 118, 3, 50, '#6B4423');
-      if (fase === 'espera' && now - t0 > espera) { fase = 'fisgou'; t0 = now; ui.msg('<b style="font-size:20px">‼ PUXA AGORA!</b>'); som('oi'); vib([30, 30, 30]); }
-      if (fase === 'fisgou' && now - t0 > 900) { ui.msg('🐟 Demorou… o peixe comeu a isca e fugiu!'); som('erro'); fase = 'fim'; acaba(false); }
       let by = 92 + Math.sin(t * 3) * 2;
-      if (fase === 'fisgou') by += 6 + Math.sin(t * 30) * 3;
+      if (fase === 'espera') {
+        const k = (now - t0) / espera;
+        if (k > 0.45 && Math.sin(t * 22) > 0.6) by += 2; // beliscadas: a boia treme antes de afundar
+        if (k >= 1) { fase = 'fisgou'; t0 = now; ui.msg('<b style="font-size:20px">‼ AFUNDOU! PUXA!</b>'); som('oi'); vib([30, 30, 30]); }
+      }
+      if (fase === 'fisgou') {
+        by += 8 + Math.sin(t * 30) * 2;
+        const k = (now - t0) / janela; P(90, 40, 120, 6, '#0B1730'); P(91, 41, 118 * Math.max(0, 1 - k), 4, '#FFD166'); txt('!', 190, 80, '#E63946', 18);
+        if (k >= 1) { ui.msg('🐟 Ele soltou a isca… da próxima, toque quando a boia afundar.'); som('erro'); fase = 'fim'; acaba(false); }
+      }
       if (fase === 'briga') {
-        if (arrancada <= 0 && Math.random() < dt * 0.9 * forca) { arrancada = 0.6 + Math.random() * 0.6; som('erro'); vib(25); }
+        if (arrancada <= 0 && aviso <= 0 && Math.random() < dt * 0.5 * forca) { aviso = 0.55; vib(15); }
+        if (aviso > 0) { aviso -= dt; if (aviso <= 0) { arrancada = 0.5 + Math.random() * 0.5; som('erro'); vib(25); } }
         arrancada -= dt;
-        fx0 += Math.sin(t * (1.2 + forca)) * 60 * dt + (arrancada > 0 ? 90 * dt * Math.sign(Math.sin(t * 7)) : 0); fx0 = Math.max(50, Math.min(260, fx0));
-        const puxa = arrancada > 0 ? 1.9 : 1;
-        if (puxando) { tensao += dt * 0.55 * forca * puxa; progresso += dt * (arrancada > 0 ? 0.03 : 0.22 / Math.max(0.8, forca)); }
-        else { tensao -= dt * 0.75; progresso -= dt * 0.05 * forca; }
-        tensao = Math.max(0, tensao); progresso = Math.min(1, progresso);
-        if (tensao >= 1) { ui.msg('💥 A linha arrebentou! Solte quando a tensão ficar vermelha.'); som('erro'); vib(200); fase = 'fim'; acaba(false); }
-        else if (progresso <= 0) { ui.msg('🐟 Ele escapou… puxe mais enquanto a tensão está baixa.'); som('erro'); fase = 'fim'; acaba(false); }
+        fx0 += Math.sin(t * (1.1 + forca * 0.6)) * 50 * dt + (arrancada > 0 ? 80 * dt * Math.sign(Math.sin(t * 7)) : 0); fx0 = Math.max(60, Math.min(260, fx0));
+        if (puxando) { tensao += dt * 0.3 * forca * (arrancada > 0 ? 1.6 : 1) * (1 - 0.3 * tensao); progresso += dt * (arrancada > 0 ? 0.08 : 0.26) / Math.sqrt(forca); }
+        else { tensao -= dt * 1.1; progresso -= dt * 0.02 * forca; }
+        tensao = Math.max(0, Math.min(1, tensao)); progresso = Math.min(1, progresso);
+        vermelho = tensao >= 0.98 ? vermelho + dt : Math.max(0, vermelho - dt * 2);
+        if (vermelho > (peixe.raro === 'LENDÁRIO' ? 0.42 : 0.5)) { ui.msg('💥 A linha arrebentou! Solte quando ficar vermelho.'); som('erro'); vib(200); fase = 'fim'; acaba(false); }
+        else if (progresso <= 0) { ui.msg('🐟 Ele escapou… puxe mais enquanto está verde.'); som('erro'); fase = 'fim'; acaba(false); }
         else if (progresso >= 1) { fase = 'pegou'; som('missao'); vib([40, 40, 90]); estoura(150, 100, '#FFD166', 18); ui.msg(`🎉 <b>${peixe.nome}</b> de <b>${cm} cm</b>! <small>(${peixe.raro})</small>`); acaba(true); }
         by = 92 + (arrancada > 0 ? 6 : 2) + Math.sin(t * 9) * 2;
-        P(20, 14, 260, 12, '#0B1730'); P(22, 16, 256, 8, '#3B3A40');
-        const tc = tensao > 0.78 ? '#E63946' : tensao > 0.5 ? '#FF8C42' : '#27AE60'; P(22, 16, 256 * Math.min(1, tensao), 8, tc);
+        // barra de tensão com as zonas verde / amarela / vermelha sempre visíveis
+        P(20, 14, 260, 12, '#0B1730'); P(22, 16, 256 * 0.6, 8, '#1E4D2B'); P(22 + 256 * 0.6, 16, 256 * 0.25, 8, '#5A4A1A'); P(22 + 256 * 0.85, 16, 256 * 0.15, 8, '#5A1A22');
+        const tc = tensao > 0.85 ? '#E63946' : tensao > 0.6 ? '#FFD166' : '#27AE60'; P(22, 16, 256 * tensao, 8, tc);
         txt('TENSÃO', 150, 11, '#FFFFFF', 7);
         P(20, 34, 260, 8, '#0B1730'); P(22, 36, 256 * progresso, 4, '#FFD166'); txt('PUXADA', 150, 52, '#0B2545', 7);
-        if (arrancada > 0 && Math.sin(t * 20) > 0) txt('ARRANCADA!', 150, 80, '#E63946', 9);
+        if (tensao > 0.85 && Math.sin(t * 24) > 0) txt('SOLTA!', 150, 80, '#E63946', 12);
+        else if (aviso > 0 && Math.sin(t * 20) > 0) txt('VAI DAR ARRANCADA!', 150, 80, '#FF8C42', 8);
+        else if (arrancada > 0) txt('ARRANCADA!', 150, 80, '#E63946', 9);
+        else if (!puxando && tensao < 0.3) txt('PUXA!', 150, 80, '#27AE60', 9);
       }
       const fy = 130 + Math.sin(t * 2) * 6, fxX = fase === 'briga' ? fx0 : 190;
-      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1; c.beginPath(); c.moveTo(16, 118); c.lineTo(fase === 'briga' ? fxX : 190, fase === 'briga' ? fy - 6 : by); c.stroke();
-      if (fase !== 'briga' && fase !== 'pegou') { P(186, by - 4, 8, 4, '#E63946'); P(186, by, 8, 3, '#FFFFFF'); }
+      c.strokeStyle = fase === 'briga' && tensao > 0.85 ? 'rgba(255,120,120,.95)' : 'rgba(255,255,255,.85)'; c.lineWidth = 1; c.beginPath(); c.moveTo(16, 118); c.lineTo(fase === 'briga' ? fxX : 190, fase === 'briga' ? fy - 6 : by); c.stroke();
+      if (fase !== 'briga' && fase !== 'pegou') { P(186, by - 4, 8, 4, '#E63946'); P(186, by, 8, 3, '#FFFFFF'); if (fase === 'fisgou') for (let i = 0; i < 3; i++) P(180 + i * 8, by + 4 + ((t * 20 + i * 3) % 6), 2, 1, '#FFFFFF'); }
       if (fase === 'briga') { const big = peixe.id === 'marlim' ? 1.8 : 1; c.fillStyle = 'rgba(11,23,48,.45)'; c.fillRect(fxX - 12 * big, fy - 4, 24 * big, 8); c.fillRect(fxX + 10 * big, fy - 6, 5 * big, 12); }
       if (fase === 'pegou' || (fase === 'fim' && progresso >= 1)) {
         const px = 150, py = 100 - Math.abs(Math.sin(t * 4)) * 20, big = peixe.id === 'marlim' ? 2 : 1;
@@ -123,7 +147,7 @@ export function frescobol(som = () => {}) {
         aviso = { t: performance.now(), txt: perf ? (combo > 1 ? `PERFEITO x${combo}` : 'PERFEITO!') : 'BOA', cor: perf ? '#FFD166' : '#FFFFFF' };
         som(perf ? 'concha' : 'oi'); vib(perf ? 35 : 15); estoura(voceX, 150, perf ? '#FFD166' : '#FFFFFF', perf ? 12 : 5);
         vindo = false; t0 = performance.now(); dur = Math.max(420, dur * 0.94); parX = 50 + Math.random() * 200; alta = Math.random() < 0.18;
-      } else if (k >= 0) acabar('😅 Afobou! Bateu no vento.');
+      } else if (k >= 0.55) acabar('😅 Afobou! Bateu no vento.');
     } });
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;

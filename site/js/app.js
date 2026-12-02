@@ -755,7 +755,9 @@ function iniciarJogo(eu) {
   const premio = prog.premioDiario();
   if (primeira) { try { localStorage.setItem('gp_jogou', '1'); } catch {} setTimeout(() => openMissoes(true), 1100); }
   else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
-  if (premio) setTimeout(() => { jogo.som('missao'); jogoUI.banner(`🎁 ${premio.dia}º dia seguido!`, `+${premio.moedas} 🪙 · volte amanhã pra ganhar ${PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, premio.dia)]}`); jogoUI.hud(); }, primeira ? 3200 : 900);
+  // na 1ª vez o prêmio do dia espera a tela de boas-vindas fechar (uma coisa de cada vez)
+  const quandoLivre = f => setTimeout(() => { const k = setInterval(() => { if (sheet.classList.contains('hidden')) { clearInterval(k); setTimeout(f, 500); } }, 400); }, 1600);
+  if (premio) (primeira ? quandoLivre : f => setTimeout(f, 900))(() => { jogo.som('missao'); jogoUI.banner(`🎁 ${premio.dia}º dia seguido!`, `+${premio.moedas} 🪙 · volte amanhã pra ganhar ${PREMIO_DIA[Math.min(PREMIO_DIA.length - 1, premio.dia)]}`); jogoUI.hud(); });
   jogoUI.hud(); prog.enviar(true);
 }
 function sairJogo() {
@@ -792,14 +794,15 @@ function openMissoes(boasVindas = false) {
   const ms = jogo.missoes();
   openSheet(`<h2>${boasVindas ? '🎮 Bem-vindo(a) a Guarapari Pixel!' : '🎯 Missões de hoje'}</h2>
     ${boasVindas ? `<p>Ande pela cidade, converse com os moradores (cada um é um seguidor de verdade!) e cumpra as missões do dia.</p>` : ''}
-    ${ms.map(m => `<div class="miss ${m.ok ? 'ok' : ''}"><span>${m.ok ? '✅' : '⬜'} ${esc(m.txt)}</span><span class="ct">${m.n}/${m.meta}</span>
+    ${ms.map(m => `<div class="miss ${m.ok ? 'ok' : ''} ${jogo.dia.foco === m.id ? 'foco' : ''}" data-m="${m.id}"><span>${m.ok ? '✅' : jogo.dia.foco === m.id ? '🎯' : '⬜'} ${esc(m.txt)}</span><span class="ct">${m.n}/${m.meta}</span>
       <div class="bar"><i style="width:${m.n / m.meta * 100}%"></i></div></div>`).join('')}
-    <p class="hint">Novas missões todo dia. São as mesmas pra todo mundo: desafia teus amigos!</p>
+    <p class="hint">Toque numa missão e a <b style="color:#8ECAE6">seta azul</b> te leva até lá. Novas missões todo dia, as mesmas pra todo mundo!</p>
     <div class="acts"><button id="mAlbum">📒 Álbum ${jogo.album.size}/${city.moradores.filter(m => m.s === 'ativo').length}</button><button id="mConchas">🎒 Minhas coisas</button></div>
     <button class="btn wide" id="mVisual">🎨 Mudar meu visual</button>
     ${boasVindas ? `<p class="hint">Dá pra pegar bike na orla, dirigir os carros, cavalgar no Haras, adotar um caramelo, entrar nas casas, pescar e jogar frescobol na areia!</p>` : ''}
     ${boasVindas ? `<button class="btn primary wide" id="mBora">Bora!</button>` : ''}
     <p class="hint small">⌨️ Setas/WASD andam · Shift corre · E conversa · F tira foto · M missões · Esc sai</p>`, 'missoes');
+  body.querySelectorAll('.miss[data-m]').forEach(el => el.onclick = () => { if (el.classList.contains('ok')) return; jogo.dia.foco = el.dataset.m; closeSheet(); toast('🎯 Siga a seta azul!'); });
   $('#mAlbum').onclick = openAlbum;
   $('#mConchas').onclick = openColecao; $('#mVisual').onclick = openVisual;
   $('#mBora')?.addEventListener('click', closeSheet);

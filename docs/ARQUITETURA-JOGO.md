@@ -45,3 +45,11 @@ Meta: um jogo de cidade que a pessoa abra todo dia, com a qualidade de referênc
 - Landmark `posto-saude` (config.js, x39 y138 10×5), desenhado em `drawLandmarks` (paint.js) com letreiro, cruz, porta de vidro e ambulância. Colisão via `BLOQUEIA`.
 - Moradores do setor `saude` trabalham na frente do posto (gente.js); bombeiros seguem no Centro.
 - No jogo: chegar na porta mostra "🏥 Entrar no Posto de Saúde" → `openPosto()` (app.js): check-up 1×/dia (+30 XP, +25 moedas, dica de um profissional real) e lista da equipe. Missão diária `checkup`.
+
+## Ajustes de jogabilidade (dez/2026)
+- **Pescaria 3.0** (`minigames.js`): beliscada antes de afundar (tocar cedo só avisa, 3 vezes espanta), 1,6 s pra fisgar, tensão sobe devagar e mais devagar ainda perto do topo, arrancada avisada 0,55 s antes, linha só arrebenta após 0,5 s no vermelho (0,42 s no Marlim). Depois de 2 derrotas seguidas vem "sorte de pescador" (peixe 25% mais manso). Calibrado por simulação: jogador médio pega tudo, desajeitado pega o Marlim ~metade das vezes.
+- Segurar no celular usa `setPointerCapture` (o dedo pode escorregar do botão). Frescobol ignora toque muito cedo.
+- **Movimento**: a pé 32/62 px/s (era 24/50); quinas fazem escorregar em vez de travar; bater em parede a pé não treme a tela.
+- **Seta azul de missão** (`alvoMissao`): aponta pro lugar da 1ª missão que falta; tocar numa missão escolhe qual guiar. Amarela continua sendo bico/corrida.
+- Celular: botão "Falar com…" centralizado (`translate` não briga com a animação), chip da eleição some durante o jogo, toast abaixo da barra, 1ª entrada mostra uma coisa de cada vez.
+- Praia: moradores de folga se espalham pela areia larga em vez de fazer fila no calçadão.

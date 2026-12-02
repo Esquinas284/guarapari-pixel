@@ -224,8 +224,12 @@ export class Jogo {
     p.moving = sp > 6;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     let bateu = false;
-    if (this.livre(nx, p.y)) p.x = nx; else { bateu = Math.abs(p.vx) > 60; p.vx *= -0.35; if (this.alvo) this.alvo = null; }
-    if (this.livre(p.x, ny)) p.y = ny; else { bateu = bateu || Math.abs(p.vy) > 60; p.vy *= -0.35; if (this.alvo) this.alvo = null; }
+    const veic = p.modo === 'carro' || p.modo === 'cavalo';
+    // quina: se bater de raspão, escorrega pro lado livre em vez de travar (a pé e de bike)
+    const quina = (ok, eixo) => { if (veic) return false; for (const o of [2, -2, 4, -4]) { const qx = eixo === 'x' ? nx : p.x + o, qy = eixo === 'x' ? p.y + o : ny;
+      if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
+    if (this.livre(nx, p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
+    if (this.livre(p.x, ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) this.alvo = null; }
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -681,6 +685,36 @@ export class Jogo {
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
     } else desenharBoneco(P, x, y + 1, p.look, t, { walk: p.moving });
   }
+  // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
+  alvoMissao() {
+    if (!this.dia) return null;
+    const p = this.p, perto = arr => arr.reduce((a, b) => (!a || dist(b, p) < dist(a, p) ? b : a), null);
+    const frente = id => { const l = LANDMARKS.find(x => x.id === id); return l ? { x: (l.x + l.w / 2) * TS, y: (l.y + l.h) * TS + 4 } : null; };
+    const beira = molhada => { // ponto da praia mais perto (na beira d'água pra pescar, no meio da areia pro resto)
+      const y0 = Math.floor(p.y / TS); let best = null;
+      for (let d = 0; d < 60 && !best; d++) for (const y of [y0 + d, y0 - d]) if (this.w.sandW[y] > 0 && !isRocky(y)) { best = { x: (this.w.coast[y] + (molhada ? SAND_W - 0.6 : SAND_W / 2)) * TS, y: y * TS + 4 }; break; }
+      return best; };
+    const lg = this.eco?.lg || {}, sj = this.spotsJogo || {};
+    const morador = (novo, filtro) => { let best = null, bd = 1e9; // morador acordado mais perto (de preferência um que você ainda não conhece)
+      for (const [m, st] of this.gente.cur) { if (st.hidden || st.car || m.s !== 'ativo' || m.u === this.gente.oculto || (novo && this.album.has(m.u)) || (filtro && !filtro(m))) continue;
+        const d = Math.hypot(st.x - p.x, st.y - p.y); if (d < bd) { bd = d; best = st; } } return best && { x: best.x, y: best.y }; };
+    const ALVO = {
+      radium: () => frente('radium'), igreja: () => frente('igreja'), panela: () => frente('panela'), placa: () => frente('fundadores'), checkup: () => frente('posto-saude'),
+      marlim: () => ({ x: 53.3 * TS, y: 123.4 * TS }), monazito: () => this.live?.crab || null,
+      pescar2: () => beira(true), banho: () => beira(true), fresco8: () => beira(false), perfeito: () => beira(false), conchas3: () => beira(false), lixo10: () => beira(false),
+      bike: () => perto(this.pt.bikes), carro: () => perto(this.pt.carros), cavalo: () => perto(this.pt.cavalos),
+      carinho: () => perto(this.pt.dogs.map(d => this.dogPos(d, this.t || 0))), coco3: () => perto(this.w.palms.map(q => ({ x: q.x * TS + 5, y: q.y * TS + 8 }))),
+      plantar: () => lg.horta && { x: lg.horta.x + lg.horta.w / 2, y: lg.horta.y + lg.horta.h + 4 }, colher2: () => lg.horta && { x: lg.horta.x + lg.horta.w / 2, y: lg.horta.y + lg.horta.h + 4 },
+      vender: () => lg.mercado, pedido: () => lg.quadro, cozinhar: () => lg.cozinha, doar: () => lg.museu,
+      pier: () => this.pier?.ponta, ilha: () => this.pier?.ponta, bicho2: () => this.pier?.ponta, farol: () => this.pier?.ponta, mirante: () => this.mirante,
+      surf40: () => sj.surf, carang15: () => sj.carang, corrida: () => sj.corrida,
+      falar3: () => morador(true), falar6: () => morador(true), presente: () => morador(false), casa: () => morador(false),
+    };
+    const ordem = this.dia.foco && !this.dia.feitas.includes(this.dia.foco) ? [this.dia.foco, ...this.dia.ids] : this.dia.ids;
+    for (const mi of MISSOES) if (!ALVO[mi.id] && mi.ev.startsWith('falar:')) { const k = mi.ev.slice(6); ALVO[mi.id] = () => morador(false, m => k === 'fundador' ? m.fundador : PROF[m.p]?.setor === k); }
+    for (const id of ordem) { if (this.dia.feitas.includes(id) || !ALVO[id]) continue; const a = ALVO[id](); if (a) return { x: a.x, y: a.y, missao: MISSOES.find(m => m.id === id) }; }
+    return null;
+  }
   alvoBico() {
     const b = this.bicos.lista[0]; if (!b) return null;
     this.byU ||= new Map(); if (this.byU.size !== this.city.moradores.length) this.byU = new Map(this.city.moradores.map(m => [m.u, m]));
@@ -689,16 +723,16 @@ export class Jogo {
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.alvoBico());
-    if (al) { // seta amarela apontando pro destino do bico
+    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.alvoBico() || this.alvoMissao());
+    if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
       if (d > 14) {
         const [px, py] = toScreen(this.p.x, this.p.y - 6), ang = Math.atan2(dy, dx), r = 34;
         ctx.save(); ctx.translate(px + Math.cos(ang) * r, py + Math.sin(ang) * r); ctx.rotate(ang);
         ctx.fillStyle = '#0B1730'; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-7, -9); ctx.lineTo(-3, 0); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#FFD166'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
+        ctx.fillStyle = al.missao ? '#8ECAE6' : '#FFD166'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-5, -6); ctx.lineTo(-2, 0); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.restore();
       } else {
-        const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
+        const [px, py] = toScreen(al.x, al.y - 16); ctx.fillStyle = '#FFD166'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(al.missao ? '🎯' : '📜', px, py - Math.abs(Math.sin((this.t || 0) * 4)) * 5);
       }
     }
     const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 11 : this.p.modo === 'carro' ? 9 : 15));

@@ -87,9 +87,10 @@ export class Gente {
     const jit = (p, r = 6) => ({ ...p, x: p.x + (h(7) - 0.5) * r * 2, y: p.y + (h(8) - 0.5) * r });
     const praia = { ...this.areia(m, 1, h(2)), r: 5, nome: 'Na praia', emoji: '🏖️', act: 'praia' };
     const ay = praia.beachY;
-    const almoco = { ...jit(this.orla(ay), 3), r: 3, nome: 'Almoçando na orla', emoji: '🍽️', act: 'almoco' };
+    const sobeAreia = (pt, f) => ({ ...pt, x: pt.x + f * TS }); // espalha na areia larga em vez de fazer fila no calçadão
+    const almoco = { ...jit(sobeAreia(this.orla(ay), h(15) < 0.6 ? 1 + h(16) * 1.6 : 0), 3), r: 3, nome: 'Almoçando na orla', emoji: '🍽️', act: 'almoco' };
     const rowsPM = this.sandRows('praia-do-morro');
-    const role = { ...jit(this.orla(rowsPM[Math.floor(h(9) * rowsPM.length)]), 3), r: 4, nome: 'Curtindo a orla', emoji: '🌙', act: 'role' };
+    const role = { ...jit(sobeAreia(this.orla(rowsPM[Math.floor(h(9) * rowsPM.length)]), 0.8 + h(14) * (SAND_W - 2)), 3), r: 4, nome: 'Curtindo a orla', emoji: '🌙', act: 'role' };
     const bairroAleat = () => { const ids = Object.keys(this.w.bairroLots).filter(id => this.w.bairroLots[id].length); return ids[Math.floor(h(10) * ids.length)]; };
     const lotePt = (bid) => { const ls = this.w.bairroLots[bid] || []; const lt = ls[Math.floor(h(11) * ls.length)] || l; return { x: lt.x * TS + 6, y: lt.y * TS + 15 }; };
     const front = (lm, dx = 0) => ({ x: (lm.x + lm.w / 2) * TS + dx, y: (lm.y + lm.h) * TS + 2 });

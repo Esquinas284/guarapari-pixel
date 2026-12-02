@@ -6,7 +6,7 @@ import { hash2, rng, pick } from './util.js';
 
 // k = quão rápido a velocidade chega no alvo (maior = mais "grudado" no controle)
 export const MODOS = {
-  pe: { nome: 'a pé', max: 24, run: 50, k: 14 },
+  pe: { nome: 'a pé', max: 32, run: 62, k: 14 },
   bike: { nome: 'bike', max: 78, k: 3.0 },
   carro: { nome: 'carro', max: 150, k: 1.6 },
   cavalo: { nome: 'cavalo', max: 100, k: 3.4 },
