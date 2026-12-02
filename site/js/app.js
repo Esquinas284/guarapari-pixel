@@ -8,7 +8,7 @@ import { montarEditor } from './avatar.js';
 import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
 import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
-import { pescar, frescobol, PEIXES } from './minigames.js';
+import { pescar, frescobol, surf, caranguejos, roleta, PEIXES } from './minigames.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
 import { tutorial } from './tutoriais.js';
@@ -688,9 +688,11 @@ const jogoUI = {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 };
     if (tipo === 'pescar') {
       const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), ...op });
-      if (pe) toast(`🐟 ${pe.nome} pro balde! Peixes pescados: ${Object.values(jogo.peixes).reduce((a, b) => a + b, 0) + 1}`);
+      if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
       return pe;
     }
+    if (tipo === 'surf') return surf(t => jogo.som(t));
+    if (tipo === 'carang') return caranguejos(t => jogo.som(t));
     return frescobol(t => jogo.som(t));
   },
 };
@@ -773,6 +775,8 @@ function openViajar() {
     { nome: '🌱 Horta Comunitária', x: lg.horta.x + 48, y: lg.horta.y + lg.horta.h + 6 }, { nome: '🐟 Mercado do Peixe', x: lg.mercado.x, y: lg.mercado.y + 6 },
     { nome: '📋 Quadro de Pedidos (Câmara)', x: lg.quadro.x, y: lg.quadro.y + 6 }, { nome: '🏛️ Museu do Radium', x: lg.museu.x, y: lg.museu.y + 6 },
     { nome: '🍲 Panela de Meaípe', x: lg.cozinha.x, y: lg.cozinha.y + 6 }, { nome: '🐴 Haras', x: 38 * TS, y: 48 * TS },
+    { nome: '🏄 Escolinha de Surf (Guaibura)', x: jogo.spotsJogo.surf.x - 8, y: jogo.spotsJogo.surf.y }, { nome: '🦀 Toca dos caranguejos (Areia Preta)', x: jogo.spotsJogo.carang.x - 8, y: jogo.spotsJogo.carang.y },
+    { nome: '🏁 Largada da corrida', x: jogo.spotsJogo.corrida.x, y: jogo.spotsJogo.corrida.y + 8 }, { nome: '⛵ Píer de Perocão', x: jogo.pier.x0 + 10, y: jogo.pier.y0 + 3 },
     ...BAIRROS.filter(b => b.id !== 'outros' && b.bx0 != null).map(b => ({ nome: '🏘️ ' + b.nome, x: b.lx * TS, y: (b.by1 + 0.6) * TS })),
     ...LANDMARKS.filter(l => l.id !== 'placa').map(l => ({ nome: '📍 ' + l.nome, x: (l.x + l.w / 2) * TS, y: (l.y + l.h + 1) * TS })),
     ...AREAS_INFO.filter(a => ['marlim', 'areia-preta', 'siribeira'].includes(a.id)).map(a => ({ nome: '🏖️ ' + a.nome, x: (a.x - 0.5) * TS, y: (a.y + a.h / 2) * TS })),
@@ -833,6 +837,10 @@ function openEu() {
     <div class="bar"><i style="width:${Math.round(fx.de / fx.ate * 100)}%"></i></div><p class="hint">${fx.de}/${fx.ate} XP pro próximo nível</p>
     <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🔥 ${prog.streak.n || 0} dia(s) seguido(s)</span>
       <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
+    <h3>🏅 Recordes</h3><div class="fund">
+      <span class="tag">🏓 ${jogo.frescoBest || 0} pts</span><span class="tag">🏄 ${jogo.recordes.surf || 0} pts</span><span class="tag">🦀 ${jogo.recordes.carang || 0} pts</span>
+      <span class="tag">🏁 ${jogo.recordes.corrida ? (jogo.recordes.corrida / 1000).toFixed(1) + 's' : '—'}</span>
+      ${Object.entries(jogo.recordes.peixe || {}).map(([id, cm]) => `<span class="tag">🐟 ${esc((PEIXES.find(p => p.id === id)?.nome || id).toLowerCase())} ${cm} cm</span>`).join('')}</div>
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
@@ -925,8 +933,22 @@ function openBicos() {
   body.querySelectorAll('[data-top]').forEach(b => b.onclick = () => { const l = jogo.bicos.lista, i = l.findIndex(x => x.id === b.dataset.top); l.unshift(...l.splice(i, 1)); jogo.bicos.salvar(); openBicos(); });
   body.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { jogo.bicos.desistir(b.dataset.x); openBicos(); });
 }
+const hojeR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+function updRoleta() { const b = $('#gRoleta'); if (b) b.hidden = !jogando() || localStorage.getItem('gp_roleta') === hojeR(); }
+async function girarRoleta() {
+  if (localStorage.getItem('gp_roleta') === hojeR()) return toast('🎡 Você já girou hoje. Volta amanhã!');
+  await tutorial('roleta');
+  const p = await roleta(t => jogo.som(t)); if (!p) return;
+  try { localStorage.setItem('gp_roleta', hojeR()); } catch {}
+  if (p.t === 'moedas') prog.ganhar(5, p.v, `🎡 Roleta: ${p.n}`);
+  if (p.t === 'xp') prog.ganhar(p.v, 0, `🎡 Roleta: ${p.n}`);
+  if (p.t === 'item') { jogo.eco.add(p.v, p.q); prog.ganhar(5, 0, `🎡 Roleta: ${p.n}`); }
+  updRoleta();
+}
+setInterval(updRoleta, 2000);
 function updBicoChip() {
   const el = $('#gBico'); if (!el || !jogo?.on) return;
+  if (jogo.corrida) { const c = jogo.corrida, s = Math.max(0, performance.now() - c.t0) / 1000; el.hidden = false; el.innerHTML = performance.now() < c.t0 ? '🏁 Prepare-se…' : `🚴 Arco ${c.i + 1}/${jogo.cps.length} · <b>${s.toFixed(1)}s</b>${jogo.recordes.corrida ? ` · recorde ${(jogo.recordes.corrida / 1000).toFixed(1)}s` : ''}`; return; }
   const al = jogo.ilha || jogo.dentro ? null : jogo.alvoBico();
   if (!al) { el.hidden = !jogo.bicos.lista.length; if (!el.hidden) el.innerHTML = `📜 ${jogo.bicos.lista.length} bico(s)`; return; }
   el.hidden = false; const m = Math.round(Math.hypot(al.x - jogo.p.x, al.y - jogo.p.y) / TS * 4);
@@ -1033,7 +1055,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#bJogar').onclick = openQuem;
     $('#gSair').onclick = sairJogo; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
-    $('#gBico').onclick = openBicos;
+    $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar; $('#gFalar').onclick = interagir;
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
