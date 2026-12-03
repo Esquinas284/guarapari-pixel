@@ -495,12 +495,12 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 #mg.pol { background: radial-gradient(ellipse at top, rgba(31,58,104,.88), rgba(5,10,24,.94)); padding: 10px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
 #mg.pol .polbox { width: min(460px, 100%); flex: none; margin: auto 0; background: linear-gradient(180deg, #13244A, #0B1730); border: 2px solid #C9A23A; border-radius: 16px; box-shadow: 0 0 0 4px #0B1730, 0 18px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12); color: #E8ECF5; overflow: hidden; }
 #mg.pol .polhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(90deg, #1F3A68, #162B4F); border-bottom: 1px solid rgba(201,162,58,.6); }
-#mg.pol .polhead b { flex: 1; font: 700 15px "Pixelify Sans", sans-serif; letter-spacing: .06em; color: #FFD166; text-transform: uppercase; }
+#mg.pol .polhead b { flex: 1; font: 700 15px Montserrat, system-ui, sans-serif; letter-spacing: .06em; color: #FFD166; text-transform: uppercase; }
 #mg.pol .polstar { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #FFE08A, #C9A23A); color: #1F3A68; font-size: 15px; box-shadow: 0 0 10px rgba(255,209,102,.6); }
 #mg.pol .mgx { border: 0; border-radius: 10px; background: rgba(255,255,255,.1); color: #fff; width: 34px; height: 34px; font: 600 14px sans-serif; }
-#mg.pol .polbody { padding: 12px; display: flex; flex-direction: column; gap: 10px; font: 15px/1.35 "Pixelify Sans", sans-serif; }
+#mg.pol .polbody { padding: 12px; display: flex; flex-direction: column; gap: 10px; font: 15px/1.35 Montserrat, system-ui, sans-serif; }
 #mg.pol canvas.polcv { width: 100%; height: auto; image-rendering: auto; border: 0; border-radius: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08); }
-.polbtn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; background: linear-gradient(180deg, #FFE08A, #E8B93A); color: #0B1730; font: 700 16px "Pixelify Sans", sans-serif; box-shadow: 0 4px 0 #8A6A1A, 0 8px 18px rgba(0,0,0,.35); cursor: pointer; touch-action: manipulation; }
+.polbtn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; background: linear-gradient(180deg, #FFE08A, #E8B93A); color: #0B1730; font: 700 16px Montserrat, system-ui, sans-serif; box-shadow: 0 4px 0 #8A6A1A, 0 8px 18px rgba(0,0,0,.35); cursor: pointer; touch-action: manipulation; }
 .polbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #8A6A1A; }
 .polbtn:disabled { opacity: .45; }
 .polbtn.sec { background: rgba(255,255,255,.12); color: #E8ECF5; box-shadow: none; }
@@ -508,10 +508,10 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 .polmsg { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.06); text-align: center; }
 .polmsg.alerta { background: rgba(230,57,70,.2); border: 1px solid rgba(230,57,70,.6); }
 .hint { opacity: .7; font-size: 13px; margin: 0; text-align: center; }
-#mg.pol h3, #mg.pol h4 { margin: 4px 0 0; font: 700 16px "Pixelify Sans", sans-serif; color: #FFD166; }
+#mg.pol h3, #mg.pol h4 { margin: 4px 0 0; font: 700 16px Montserrat, system-ui, sans-serif; color: #FFD166; }
 #mg.pol h4 { font-size: 14px; letter-spacing: .05em; text-transform: uppercase; opacity: .9; }
 .polsteps { display: flex; flex-direction: column; gap: 8px; }
-.polstep { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid rgba(142,202,230,.35); border-radius: 12px; padding: 12px; background: rgba(142,202,230,.08); color: #E8ECF5; font: 15px "Pixelify Sans", sans-serif; cursor: pointer; }
+.polstep { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid rgba(142,202,230,.35); border-radius: 12px; padding: 12px; background: rgba(142,202,230,.08); color: #E8ECF5; font: 15px Montserrat, system-ui, sans-serif; cursor: pointer; }
 .polstep span { font-size: 22px; }
 .polstep:active { background: rgba(142,202,230,.22); }
 .polstep.feito { opacity: .35; text-decoration: line-through; }
@@ -521,7 +521,7 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 .polxp .xpl { display: flex; justify-content: space-between; font-size: 13px; color: #FFD166; }
 .polxp small { opacity: .85; text-align: center; }
 .polres { display: flex; flex-direction: column; gap: 10px; align-items: stretch; text-align: center; }
-.polres .carimbo { align-self: center; font: 700 30px "Pixelify Sans", sans-serif; letter-spacing: .08em; color: #27AE60; border: 4px solid currentColor; border-radius: 10px; padding: 4px 18px; transform: rotate(-4deg); animation: carimbo .45s cubic-bezier(.2,1.6,.4,1) both; }
+.polres .carimbo { align-self: center; font: 700 30px Montserrat, system-ui, sans-serif; letter-spacing: .08em; color: #27AE60; border: 4px solid currentColor; border-radius: 10px; padding: 4px 18px; transform: rotate(-4deg); animation: carimbo .45s cubic-bezier(.2,1.6,.4,1) both; }
 .polres.ruim .carimbo { color: #FF5A5F; }
 @keyframes carimbo { from { transform: rotate(-4deg) scale(2.4); opacity: 0; } to { transform: rotate(-4deg) scale(1); opacity: 1; } }
 .polres .estrelas { font-size: 38px; letter-spacing: 6px; }
@@ -545,7 +545,7 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 .susp b { font-size: 14px; text-align: center; }
 .susp .fala { min-height: 2.6em; font-size: 12px; font-style: italic; text-align: center; opacity: .9; }
 .susp .sb { display: flex; gap: 4px; width: 100%; }
-.susp .sb button { flex: 1; border: 0; border-radius: 8px; padding: 8px 2px; font: 600 12px "Pixelify Sans", sans-serif; background: rgba(255,255,255,.12); color: #E8ECF5; }
+.susp .sb button { flex: 1; border: 0; border-radius: 8px; padding: 8px 2px; font: 600 12px Montserrat, system-ui, sans-serif; background: rgba(255,255,255,.12); color: #E8ECF5; }
 .susp .sb .acusa { background: #E63946; color: #fff; }
 .susp .sb button:disabled { opacity: .4; }
 #mg.blitz .hot { padding: 8px 10px; border-radius: 10px; background: rgba(230,57,70,.18); border: 1px dashed #FF5A5F; text-align: center; }
@@ -559,7 +559,7 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 .doc b { font-size: 14px; }
 .doc em { font-style: normal; font-weight: 700; font-family: monospace; font-size: 14px; }
 .acoes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.acoes button { border: 0; border-radius: 12px; padding: 14px 4px; font: 700 15px "Pixelify Sans", sans-serif; background: #27AE60; color: #fff; box-shadow: 0 4px 0 #1B7A43; }
+.acoes button { border: 0; border-radius: 12px; padding: 14px 4px; font: 700 15px Montserrat, system-ui, sans-serif; background: #27AE60; color: #fff; box-shadow: 0 4px 0 #1B7A43; }
 .acoes button[data-d="multa"] { background: #E8B93A; color: #0B1730; box-shadow: 0 4px 0 #8A6A1A; }
 .acoes button.det { background: #E63946; box-shadow: 0 4px 0 #8E1F28; }
 .acoes button:active { transform: translateY(3px); box-shadow: none; }
@@ -607,13 +607,13 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 .presos b { font-size: 13px; }
 .presos small { font-size: 11px; opacity: .7; }
 /* HUD da ocorrência e rádio da Central (por cima do mapa) */
-#polHud { position: fixed; z-index: 14; left: 50%; transform: translateX(-50%); top: calc(118px + env(safe-area-inset-top)); width: min(360px, calc(100% - 24px)); padding: 8px 12px; border-radius: 14px; background: rgba(11,23,48,.92); border: 1px solid rgba(142,202,230,.4); color: #E8ECF5; font: 14px "Pixelify Sans", sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
+#polHud { position: fixed; z-index: 14; left: 50%; transform: translateX(-50%); top: calc(118px + env(safe-area-inset-top)); width: min(360px, calc(100% - 24px)); padding: 8px 12px; border-radius: 14px; background: rgba(11,23,48,.92); border: 1px solid rgba(142,202,230,.4); color: #E8ECF5; font: 14px Montserrat, system-ui, sans-serif; box-shadow: 0 8px 24px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
 #polHud .ph { display: flex; justify-content: space-between; align-items: center; }
 #polHud .ph b { color: #FFD166; letter-spacing: .04em; }
 #polHud .ph span { font: 700 16px monospace; }
 #polHud small { opacity: .9; }
 #polHud .pd { opacity: .6; font-size: 12px; }
-#polHud .pcan { position: absolute; right: 8px; bottom: 6px; border: 0; background: none; color: #8ECAE6; font: 12px "Pixelify Sans", sans-serif; text-decoration: underline; }
+#polHud .pcan { position: absolute; right: 8px; bottom: 6px; border: 0; background: none; color: #8ECAE6; font: 12px Montserrat, system-ui, sans-serif; text-decoration: underline; }
 #polHud.ir small.pf { padding-right: 56px; }
 #polHud.chase { border-color: #E63946; animation: giro 0.6s steps(2) infinite; }
 #polHud.chase.perde { background: rgba(80,10,16,.92); }
@@ -621,8 +621,8 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 #polHud .pbar { position: relative; height: 16px; border-radius: 8px; background: rgba(255,255,255,.1); overflow: hidden; }
 #polHud .pbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2E86C1, #E63946); transition: width .2s; }
 #polHud.quase .pbar i { background: linear-gradient(90deg, #E63946, #FFD166); }
-#polHud .pbar em { position: relative; display: block; text-align: center; font: 700 11px "Pixelify Sans", sans-serif; line-height: 16px; font-style: normal; letter-spacing: .08em; }
-#polRadio { position: fixed; z-index: 16; left: 50%; transform: translateX(-50%); top: calc(118px + env(safe-area-inset-top)); width: min(380px, calc(100% - 24px)); padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, #1F3A68, #0B1730); border: 1px solid #C9A23A; color: #E8ECF5; font: 15px "Pixelify Sans", sans-serif; box-shadow: 0 10px 28px rgba(0,0,0,.5); animation: radioIn .35s cubic-bezier(.2,1.4,.4,1); }
+#polHud .pbar em { position: relative; display: block; text-align: center; font: 700 11px Montserrat, system-ui, sans-serif; line-height: 16px; font-style: normal; letter-spacing: .08em; }
+#polRadio { position: fixed; z-index: 16; left: 50%; transform: translateX(-50%); top: calc(118px + env(safe-area-inset-top)); width: min(380px, calc(100% - 24px)); padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, #1F3A68, #0B1730); border: 1px solid #C9A23A; color: #E8ECF5; font: 15px Montserrat, system-ui, sans-serif; box-shadow: 0 10px 28px rgba(0,0,0,.5); animation: radioIn .35s cubic-bezier(.2,1.4,.4,1); }
 #polRadio.sai { opacity: 0; transform: translate(-50%, -12px); transition: .3s; }
 @keyframes radioIn { from { opacity: 0; transform: translate(-50%, -20px); } }
 #polRadio .prh { display: flex; align-items: center; gap: 6px; color: #FFD166; font-weight: 700; font-size: 13px; letter-spacing: .06em; }
@@ -630,7 +630,7 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 @keyframes pisca { 50% { opacity: .2; } }
 #polRadio p { margin: 6px 0 8px; min-height: 2.7em; }
 #polRadio .prb { display: flex; gap: 8px; }
-#polRadio .prb button { flex: 1; border: 0; border-radius: 10px; padding: 10px; font: 700 14px "Pixelify Sans", sans-serif; }
+#polRadio .prb button { flex: 1; border: 0; border-radius: 10px; padding: 10px; font: 700 14px Montserrat, system-ui, sans-serif; }
 #polRadio .ok { background: linear-gradient(180deg, #FFE08A, #E8B93A); color: #0B1730; }
 #polRadio .no { background: rgba(255,255,255,.12); color: #E8ECF5; }
 body:has(#mg) :is(#polHud, #polRadio) { visibility: hidden; }

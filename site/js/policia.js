@@ -37,7 +37,7 @@ const MEDALHAS = {
   dez: ['🎖️', '10 prisões', d => d.presos >= 10],
   cinquenta: ['🏆', '50 prisões', d => d.presos >= 50],
   detetive: ['🕵️', 'Detetive (5 investigações perfeitas)', d => (d.perf?.investigacao || 0) >= 5],
-  ferro: ['🚧', 'Fiscal de Ferro (blitz 8 de 8)', d => d.blitz8],
+  ferro: ['🚧', 'Fiscal de Ferro (blitz 10 de 10)', d => d.blitz8],
   relampago: ['⚡', 'Prisão relâmpago (menos de 40 s)', d => d.relampago],
   reforco: ['📻', 'Parceiro de rádio (deu reforço)', d => d.reforco >= 1],
 };
@@ -202,18 +202,55 @@ function luzes(c, x, y, t, raio = 60, forca = .35) { // giroflex iluminando a ce
   for (const [dx, cor, on] of [[-1, '230,57,70', f], [1, '46,134,193', 1 - f]]) { if (!on) continue; const g = c.createRadialGradient(x + dx * 6, y, 1, x + dx * 6, y, raio); g.addColorStop(0, `rgba(${cor},${forca})`); g.addColorStop(1, `rgba(${cor},0)`); c.fillStyle = g; c.fillRect(x - raio - 8, y - raio, raio * 2 + 16, raio * 2); }
   c.restore();
 }
+// ---- cenário HD da rua (céu, morro, prédios com janelas, coqueiros, calçada e asfalto). Camadas fixas ficam em cache. ----
+const _cache = {}, KC = 3;
+const _sem = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function _predios(alt, noite) {
+  const key = 'p' + alt + noite; if (_cache[key]) return _cache[key];
+  const cv = document.createElement('canvas'); cv.width = 320 * KC; cv.height = alt * KC; const c = cv.getContext('2d'); c.scale(KC, KC); const r = _sem(noite ? 9 : 4), base = alt * .62;
+  // morro ao fundo
+  c.fillStyle = noite ? '#18244A' : '#7FA7A0'; c.beginPath(); c.moveTo(0, base); c.quadraticCurveTo(50, base - 46, 120, base - 30); c.quadraticCurveTo(190, base - 62, 250, base - 34); c.quadraticCurveTo(290, base - 22, 320, base - 40); c.lineTo(320, base); c.fill();
+  let x = -4;
+  while (x < 324) {
+    const w = 22 + r() * 30, h = 26 + r() * 58, y = base - h, hue = noite ? ['#26355F', '#2B3A68', '#212E55'][Math.floor(r() * 3)] : ['#E9E2D0', '#F3D9B1', '#CFE3E8', '#F2C6B4', '#DDE7C7'][Math.floor(r() * 5)];
+    const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, hue); g.addColorStop(1, tom(hue, -.18)); c.fillStyle = g; c.fillRect(x, y, w, h + 2);
+    c.fillStyle = noite ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.5)'; c.fillRect(x, y, w, 1.4);
+    if (r() < .45) { c.fillStyle = tom(hue, -.3); c.fillRect(x + w * .55, y - 5, w * .25, 5); }
+    for (let yy = y + 5; yy < base - 5; yy += 7.5) for (let xx = x + 3.5; xx < x + w - 4; xx += 6.5) {
+      if (noite) { const on = r() < .38; c.fillStyle = on ? ['#FFD58A', '#FFC266', '#FFE6A8'][Math.floor(r() * 3)] : 'rgba(10,16,36,.55)'; c.fillRect(xx, yy, 3.4, 4.2); }
+      else { const vg = c.createLinearGradient(0, yy, 0, yy + 4.2); vg.addColorStop(0, '#9FD3F0'); vg.addColorStop(1, '#4F86B0'); c.fillStyle = vg; c.fillRect(xx, yy, 3.4, 4.2); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(xx, yy, 1, 4.2); }
+    }
+    if (!noite && r() < .35) { c.fillStyle = ['#E63946', '#2EC4B6', '#FFB703'][Math.floor(r() * 3)]; c.beginPath(); c.moveTo(x + 2, base - 9); c.lineTo(x + w - 2, base - 9); c.lineTo(x + w, base - 5); c.lineTo(x, base - 5); c.fill(); } // toldo
+    x += w + .5 + r() * 2;
+  }
+  return (_cache[key] = cv);
+}
+function coqueiro(c, x, base, s, t, noite) {
+  c.save(); c.translate(x, base); c.scale(s, s); const sw = Math.sin(t * 1.3 + x) * .06;
+  c.strokeStyle = noite ? '#2A2A3A' : '#8B6B43'; c.lineWidth = 2.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(3, -20, 1, -40); c.stroke();
+  c.translate(1, -40); c.rotate(sw); c.fillStyle = noite ? '#1E3A34' : '#2F8F4E';
+  for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * .48; c.save(); c.rotate(a + Math.PI / 2); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(7, -4, 16, 3); c.quadraticCurveTo(8, 1, 0, 2); c.fill(); c.restore(); }
+  c.fillStyle = noite ? '#3A2E22' : '#6B4A2B'; c.beginPath(); c.arc(-1, 1.5, 1.6, 0, 7); c.arc(1.8, 2, 1.6, 0, 7); c.fill(); c.restore();
+}
 function ceuRua(c, t, alt, noite = true) {
-  const g = c.createLinearGradient(0, 0, 0, alt); g.addColorStop(0, noite ? '#0B1226' : '#5AA9E6'); g.addColorStop(.6, noite ? '#1C2B4F' : '#BFE3F5'); g.addColorStop(1, noite ? '#2A3B63' : '#F4E3B5');
+  const g = c.createLinearGradient(0, 0, 0, alt * .62); if (noite) { g.addColorStop(0, '#050A1C'); g.addColorStop(.6, '#132250'); g.addColorStop(1, '#2C2F60'); } else { g.addColorStop(0, '#2F86D6'); g.addColorStop(.6, '#86CDF2'); g.addColorStop(1, '#FFE3B3'); }
   c.fillStyle = g; c.fillRect(0, 0, 320, alt);
-  if (noite) for (let i = 0; i < 30; i++) { const x = (i * 71) % 320, y = (i * 37) % 60; if ((i + Math.floor(t * 1.5)) % 9) { c.fillStyle = 'rgba(220,230,255,.7)'; c.fillRect(x, y, 1, 1); } }
-  const B = [[0, 58, 34], [30, 80, 28], [56, 46, 40], [94, 92, 30], [122, 64, 36], [156, 100, 26], [180, 54, 44], [222, 84, 30], [250, 60, 38], [286, 96, 34]];
-  for (const [x, h, w] of B) { c.fillStyle = noite ? '#22325A' : '#9FB7C9'; c.fillRect(x, alt * .62 - h * .6, w, h * .6 + 4); c.fillStyle = noite ? '#2C3F6E' : '#B5C9D8'; c.fillRect(x, alt * .62 - h * .6, w, 1.5); c.fillStyle = noite ? '#F2C14E' : 'rgba(255,255,255,.6)';
-    for (let yy = alt * .62 - h * .6 + 5; yy < alt * .62 - 4; yy += 8) for (let xx = x + 4; xx < x + w - 4; xx += 7) if ((xx * 3 + yy * 7) % 5 === 0) c.fillRect(xx, yy, 3, 4); }
+  const sx = 268, sy = alt * .16; c.save(); c.globalCompositeOperation = 'lighter'; const sg = c.createRadialGradient(sx, sy, 2, sx, sy, noite ? 30 : 46); sg.addColorStop(0, noite ? 'rgba(255,244,214,.4)' : 'rgba(255,236,170,.9)'); sg.addColorStop(1, 'rgba(255,236,170,0)'); c.fillStyle = sg; c.fillRect(sx - 50, sy - 50, 100, 100); c.restore();
+  c.fillStyle = noite ? '#F3EBD0' : '#FFF6D5'; c.beginPath(); c.arc(sx, sy, noite ? 8 : 9, 0, 7); c.fill();
+  if (noite) { for (let i = 0; i < 40; i++) { const x = (i * 71) % 320, y = (i * 37) % (alt * .45); c.globalAlpha = .4 + ((i * 13 + Math.floor(t * 2)) % 7) / 12; c.fillStyle = '#DDE6FF'; c.beginPath(); c.arc(x, y, .55, 0, 7); c.fill(); } c.globalAlpha = 1; }
+  else for (const [x0, y, k] of [[30, 16, 1], [150, 10, .8], [220, 26, .6]]) { const x = (x0 + t * 5 * k) % 380 - 30; c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.ellipse(x, y, 18 * k, 5 * k, 0, 0, 7); c.ellipse(x + 10 * k, y - 4 * k, 11 * k, 5 * k, 0, 0, 7); c.fill(); }
+  c.drawImage(_predios(alt, noite), 0, 0, 320, alt);
+  for (const [x, s] of [[18, .9], [96, .75], [176, .85], [300, .8]]) coqueiro(c, x, alt * .62, s, t, noite);
 }
 function asfalto(c, y0, alt) {
-  c.fillStyle = '#9AA3AD'; c.fillRect(0, y0 - 8, 320, 8); c.fillStyle = '#7F8892'; c.fillRect(0, y0 - 1.5, 320, 1.5);
-  const g = c.createLinearGradient(0, y0, 0, alt); g.addColorStop(0, '#2B2F36'); g.addColorStop(1, '#1B1E24'); c.fillStyle = g; c.fillRect(0, y0, 320, alt - y0);
-  c.fillStyle = '#E8E4C9'; for (let x = 6; x < 320; x += 32) c.fillRect(x, y0 + (alt - y0) * .55, 16, 2);
+  // calçada de pedra portuguesa + meio-fio + asfalto com faixa
+  const cg = c.createLinearGradient(0, y0 - 9, 0, y0); cg.addColorStop(0, '#D8D2C4'); cg.addColorStop(1, '#BDB6A6'); c.fillStyle = cg; c.fillRect(0, y0 - 9, 320, 9);
+  c.strokeStyle = 'rgba(60,60,60,.25)'; c.lineWidth = .5; c.beginPath(); for (let x = 0; x < 330; x += 10) { c.moveTo(x, y0 - 9); c.quadraticCurveTo(x + 5, y0 - 4, x, y0 - 1.5); } c.stroke();
+  for (let x = 0; x < 320; x += 12) { c.fillStyle = (x / 12) % 2 ? '#F2C14E' : '#2B2B2B'; c.fillRect(x, y0 - 2, 12, 2.2); }
+  const g = c.createLinearGradient(0, y0, 0, alt); g.addColorStop(0, '#30353E'); g.addColorStop(1, '#1A1D23'); c.fillStyle = g; c.fillRect(0, y0, 320, alt - y0);
+  c.fillStyle = 'rgba(255,255,255,.035)'; for (let i = 0; i < 90; i++) c.fillRect((i * 53) % 320, y0 + (i * 29) % Math.max(1, alt - y0), 1.2, .8);
+  const ym = y0 + (alt - y0) * .55; c.fillStyle = '#F2EBD3'; for (let x = 6; x < 320; x += 30) { c.beginPath(); if (c.roundRect) c.roundRect(x, ym, 16, 2, 1); else c.rect(x, ym, 16, 2); c.fill(); }
+  const rg = c.createLinearGradient(0, y0, 0, y0 + 10); rg.addColorStop(0, 'rgba(255,255,255,.08)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = rg; c.fillRect(0, y0, 320, 10);
 }
 // carro de lado, desenhado com curvas (não é pixel)
 function carroLado(c, x, y, cor, { placa = '', farol = true, viatura = false, t = 0, dir = 1, motorista = null, cinto = true, roda = 0 } = {}) {
@@ -232,7 +269,7 @@ function carroLado(c, x, y, cor, { placa = '', farol = true, viatura = false, t 
   // portas, maçaneta, frisos
   c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = .6; c.beginPath(); c.moveTo(9.5, -26); c.lineTo(9.5, -6); c.moveTo(-22, -26); c.lineTo(-22, -6); c.moveTo(37, -24); c.lineTo(37, -8); c.stroke();
   c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-4, -20, 5, 1.4); c.fillRect(24, -20, 5, 1.4);
-  if (viatura) { c.fillStyle = '#1F3A68'; c.fillRect(-56, -16, 113, 5); c.fillStyle = '#C9A23A'; c.fillRect(-56, -11, 113, 1); c.fillStyle = '#FFFFFF'; c.font = 'bold 6px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.save(); c.scale(dir, 1); c.fillText('POLÍCIA', dir * 8, -12); c.restore();
+  if (viatura) { c.fillStyle = '#1F3A68'; c.fillRect(-56, -16, 113, 5); c.fillStyle = '#C9A23A'; c.fillRect(-56, -11, 113, 1); c.fillStyle = '#FFFFFF'; c.font = 'bold 6px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.save(); c.scale(dir, 1); c.fillText('POLÍCIA', dir * 8, -12); c.restore();
     const f = Math.floor(t * 6) % 2; c.fillStyle = '#2B2F36'; c.fillRect(-6, -46, 22, 4); c.fillStyle = f ? '#FF4D5A' : '#5A1A20'; c.fillRect(-5, -45.5, 9, 3); c.fillStyle = f ? '#1B3A66' : '#3FA9FF'; c.fillRect(6, -45.5, 9, 3); luzes(c, 5, -44, t, 40, .3); }
   // faróis
   c.fillStyle = farol ? '#FFF3C4' : '#4A4A4A'; rr(c, 51, -20, 6, 4, 1.5); c.fill(); if (farol) { c.save(); c.globalCompositeOperation = 'lighter'; const fg = c.createRadialGradient(58, -18, 1, 58, -18, 20); fg.addColorStop(0, 'rgba(255,243,196,.5)'); fg.addColorStop(1, 'rgba(255,243,196,0)'); c.fillStyle = fg; c.fillRect(40, -38, 40, 40); c.restore(); }
@@ -262,7 +299,15 @@ export function insignia(c, x, y, idx, s = 1) {
   c.restore();
 }
 const insigniaURL = (idx, px = 44) => { const cv = document.createElement('canvas'); cv.width = cv.height = px * 2; const c = cv.getContext('2d'); insignia(c, px, px + 1, idx, px / 15); return cv.toDataURL(); };
-const retratoURL = (look, s = 6, fundo = '#1F3A68') => { const cv = document.createElement('canvas'); cv.width = 11 * s; cv.height = 16 * s; const c = cv.getContext('2d'); c.fillStyle = fundo; c.fillRect(0, 0, cv.width, cv.height); retrato(c, 0, 0, s, look, false); return cv.toDataURL(); };
+// retrato em alta (3x), com fundo moderno: holofote + sombra; lineup = régua de altura da delegacia
+const retratoURL = (look, s = 6, fundo = '#1F3A68', lineup = false) => {
+  const m = 3, W = 11 * s * m, H = 16 * s * m, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  c.fillStyle = fundo; c.fillRect(0, 0, W, H);
+  const g = c.createRadialGradient(W / 2, H * .38, W * .05, W / 2, H * .45, W * .85); g.addColorStop(0, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (lineup) { c.strokeStyle = 'rgba(255,255,255,.22)'; c.fillStyle = 'rgba(255,255,255,.45)'; c.font = `700 ${Math.round(W * .07)}px Montserrat,system-ui,sans-serif`; c.textAlign = 'left';
+    for (let i = 0; i < 6; i++) { const y = H * (.1 + i * .14); c.lineWidth = i % 2 ? 1 : 2; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); if (!(i % 2)) c.fillText(['1,90', '1,70', '1,50'][i / 2], W * .03, y - W * .02); } }
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(W / 2, H * .91, W * .28, H * .03, 0, 0, 7); c.fill();
+  retrato(c, 0, 0, s * m, look, false); return cv.toDataURL(); };
 function maquina(el, txt, vel = 22) { el.textContent = ''; let i = 0; return new Promise(r => { const go = () => { if (!el.isConnected) return r(); i += 1 + (txt.length > 140 ? 1 : 0); el.textContent = txt.slice(0, i); if (i < txt.length) setTimeout(go, 1000 / vel); else r(); }; go(); }); }
 
 // =====================================================================
@@ -296,7 +341,7 @@ export class Policia {
       if (tipo === 'investigacao') { const ls = LANDMARKS.filter(l => ['radium', 'igreja', 'panela', 'camara', 'posto-saude', 'caixa'].includes(l.id)); const l = pick(r, ls), crime = pick(r, CRIMES);
         if (l) o = { x: (l.x + l.w / 2) * TS, y: (l.y + l.h) * TS + 7, lugar: l.nome, crime, txt: `${crime}. Local: ${l.nome}. A cena está isolada esperando a perícia.`, prio: 'MÉDIA' }; }
       if (tipo === 'blitz') { const w = this.j.w; for (let k = 0; k < 30 && !o; k++) { const y = 30 + Math.floor(r() * 180); for (let x = 0; x < MAP_W; x++) if (w.get(x, y) === T.ROAD && w.get(x, y - 1) === T.ROAD && w.get(x, y + 1) === T.ROAD) { const b = this.bairroEm(x * TS, y * TS);
-        o = { x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `Blitz na Rodovia do Sol${b ? ', altura de ' + b.nome : ''}. Fiscalize 8 veículos.`, bairro: b?.nome, prio: 'ROTINA' }; break; } } }
+        o = { x: x * TS + TS / 2, y: y * TS + TS / 2, txt: `Blitz na Rodovia do Sol${b ? ', altura de ' + b.nome : ''}. Fiscalize 10 veículos.`, bairro: b?.nome, prio: 'ROTINA' }; break; } } }
       if (o) lista.push({ id: tipo + slot, tipo, ...o });
     }
     this._q = { slot, lista }; return lista;
@@ -535,7 +580,7 @@ export class Policia {
       retrato(c, 112, 86, 3.6, j.p.look, false);
       if (k >= 4) { c.fillStyle = '#C9CED6'; c.beginPath(); c.arc(188, 128, 3, 0, 7); c.arc(196, 128, 3, 0, 7); c.lineWidth = 1.4; c.strokeStyle = '#C9CED6'; c.stroke(); }
       if (fugiu) { c.fillStyle = 'rgba(230,57,70,.18)'; c.fillRect(0, 0, 320, 170); }
-      c.fillStyle = 'rgba(11,23,48,.75)'; c.fillRect(0, 0, 320, 16); c.fillStyle = '#FFD166'; c.font = 'bold 8px "Pixelify Sans",sans-serif'; c.textAlign = 'left'; c.fillText(`Suspeito: ${sus.nome}`, 6, 11); c.textAlign = 'right'; c.fillText(`Procedimento ${Math.min(k + 1, 4)}/4`, 314, 11);
+      c.fillStyle = 'rgba(11,23,48,.75)'; c.fillRect(0, 0, 320, 16); c.fillStyle = '#FFD166'; c.font = 'bold 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.fillText(`Suspeito: ${sus.nome}`, 6, 11); c.textAlign = 'right'; c.fillText(`Procedimento ${Math.min(k + 1, 4)}/4`, 314, 11);
     });
     const ordem = embaralha(PASSOS.map((p, i) => i));
     const desenhar = msg => { box.innerHTML = `<p class="polmsg">${msg}</p>${ordem.map(i => `<button class="polstep ${i < k ? 'feito' : ''}" data-i="${i}" ${i < k ? 'disabled' : ''}><span>${PASSOS[i][0]}</span>${PASSOS[i][1]}</button>`).join('')}`;
@@ -569,7 +614,7 @@ export class Policia {
     const ks = { cab: Object.keys(CAB), camisa: Object.keys(CAMISA), chapeu: Object.keys(CHAPEU), oculos: Object.keys(OCULOS) };
     const culp = Object.fromEntries(Object.entries(ks).map(([k, v]) => [k, pick(Math.random, v)]));
     const igual = (a, b) => Object.keys(ks).every(k => a[k] === b[k]), sus = [culp];
-    for (const nd of [1, 1, 2]) for (let tent = 0; tent < 40; tent++) { const s = { ...culp }; for (const k of embaralha(Object.keys(ks)).slice(0, nd)) s[k] = pick(Math.random, ks[k].filter(x => x !== culp[k])); if (!sus.some(o => igual(o, s))) { sus.push(s); break; } }
+    const difs = embaralha(Object.keys(ks)); for (const k0 of difs.slice(0, 3)) for (let tent = 0; tent < 40; tent++) { const s = { ...culp }; for (const k of [k0]) s[k] = pick(Math.random, ks[k].filter(x => x !== culp[k])); if (!sus.some(o => igual(o, s))) { sus.push(s); break; } }
     const nomes = embaralha(APELIDOS), pessoas = embaralha(sus.map((a, i) => ({ a, nome: nomes[i], culpado: i === 0, look: lookDe(a, pick(Math.random, SKINS)) })));
     const [t1, t2] = embaralha(TESTEMUNHAS);
     const pistas = [
@@ -577,18 +622,23 @@ export class Policia {
       { id: 'camisa', x: 238, y: 122, ic: '🧵', txt: `Pedaço de tecido de camisa ${culp.camisa} no portão` },
       { id: 'chapeu', x: 284, y: 38, ic: '📹', txt: `Câmera: a pessoa estava ${chapeuTxt(culp.chapeu)}` },
     ];
+    const FALSAS = [[150, 152, 'Tampinha de refrigerante… nada a ver'], [40, 96, 'Reflexo do sol no azulejo'], [196, 120, 'Moeda de 5 centavos'], [262, 100, 'Prego enferrujado, tá aí faz anos'], [90, 124, 'Bituca de cigarro velha']];
+    for (const [x, y, txt] of embaralha(FALSAS).slice(0, 3)) pistas.push({ id: 'f' + x, x, y, falsa: true, txt });
+    const reais = () => pistas.filter(p => !p.falsa && achadas.has(p.id)).length; let multa = 0;
     const pn = painel(`🔎 ${esc(A.crime || 'Investigação')}`, 'inv'), sc = tela(170), achadas = new Set(), t0 = performance.now();
     let fase = 'pericia', interrog = 0, flash = null;
     pn.set(`<p class="polmsg" id="pMsg">Perícia: toque nos pontos suspeitos da cena (procure os brilhos).</p>`); pn.body.prepend(sc.cv);
     const cad = document.createElement('div'); cad.className = 'cadpistas'; pn.body.appendChild(cad);
-    const atualizaCad = () => { cad.innerHTML = `<b>📒 Caderno de pistas</b>${pistas.filter(p => achadas.has(p.id)).map(p => `<span>${p.ic} ${esc(p.txt)}</span>`).join('')}${fase !== 'pericia' ? `<span>🗣️ ${esc(t1[0])}: estava ${esc(oculosTxt(culp.oculos))}</span>` : ''}` + (achadas.size < 3 ? `<i>${3 - achadas.size} pista(s) escondida(s)…</i>` : ''); };
+    const atualizaCad = () => { cad.innerHTML = `<b>📒 Caderno de pistas</b>${pistas.filter(p => !p.falsa && achadas.has(p.id)).map(p => `<span>${p.ic} ${esc(p.txt)}</span>`).join('')}${fase !== 'pericia' ? `<span>🗣️ ${esc(t1[0])}: estava ${esc(oculosTxt(culp.oculos))}</span>` : ''}` + (reais() < 3 ? `<i>${3 - reais()} pista(s) escondida(s)… cuidado: tem brilho que não é pista (+8 s)</i>` : ''); };
     atualizaCad();
     loop(pn.el, t => { const c = sc.c; if (fase !== 'pericia') return; cenaCrime(c, t, A.lugar || 'Guarapari', pistas, achadas);
       if (flash && t - flash.t < .5) { c.strokeStyle = `rgba(255,209,102,${1 - (t - flash.t) * 2})`; c.lineWidth = 2; c.beginPath(); c.arc(flash.x, flash.y, 6 + (t - flash.t) * 40, 0, 7); c.stroke(); } flash && (flash.t ||= t); });
     sc.cv.onpointerdown = e => { if (fase !== 'pericia') return; const q = sc.pos(e); const p = pistas.find(p => !achadas.has(p.id) && Math.hypot(p.x - q.x, p.y - q.y) < 18);
       if (!p) { j.som('erro'); pn.$('#pMsg').textContent = 'Nada aqui… procure os brilhos na cena.'; return; }
-      achadas.add(p.id); flash = { x: p.x, y: p.y }; j.som('concha'); vib(30); pn.$('#pMsg').textContent = `${p.ic} Pista coletada! ${achadas.size}/3`; atualizaCad();
-      if (achadas.size === 3) setTimeout(testemunhas, 900); };
+      achadas.add(p.id); flash = { x: p.x, y: p.y };
+      if (p.falsa) { multa += 8; j.som('erro'); vib(120); pn.$('#pMsg').textContent = `✘ ${p.txt}. Perdeu tempo: +8 s`; return; }
+      j.som('concha'); vib(30); pn.$('#pMsg').textContent = `${p.ic} Pista coletada! ${reais()}/3`; atualizaCad();
+      if (reais() === 3) setTimeout(testemunhas, 900); };
     const testemunhas = async () => {
       fase = 'testemunha'; atualizaCad(); sc.cv.remove();
       const lado = document.createElement('div'); lado.className = 'testemunha';
@@ -603,13 +653,13 @@ export class Policia {
       fase = 'reconhecimento'; atualizaCad();
       pn.$('#pMsg').innerHTML = 'Reconhecimento: compare com as pistas e <b>aponte o culpado</b>. Interrogar ajuda, mas gasta tempo.';
       const g = document.createElement('div'); g.className = 'lineup';
-      g.innerHTML = pessoas.map((s, i) => `<div class="susp" data-i="${i}"><img src="${retratoURL(s.look, 6, '#47546E')}" alt=""><b>${esc(s.nome)}</b><small class="fala"></small><div class="sb"><button data-q="${i}">💬 Interrogar</button><button class="acusa" data-a="${i}">👉 É ele</button></div></div>`).join('');
+      g.innerHTML = pessoas.map((s, i) => `<div class="susp" data-i="${i}"><img src="${retratoURL(s.look, 6, '#47546E', true)}" alt=""><b>${esc(s.nome)}</b><small class="fala"></small><div class="sb"><button data-q="${i}">💬 Interrogar</button><button class="acusa" data-a="${i}">👉 É ele</button></div></div>`).join('');
       pn.$('#pMsg').after(g);
       g.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const s = pessoas[+b.dataset.q]; interrog++; b.disabled = true; j.som('oi'); maquina(b.closest('.susp').querySelector('.fala'), pick(Math.random, s.culpado ? FALA_C : FALA_I), 40); });
       g.querySelectorAll('[data-a]').forEach(b => b.onclick = () => acusar(pessoas[+b.dataset.a]));
     };
     const acusar = s => {
-      const seg = (performance.now() - t0) / 1000;
+      const seg = (performance.now() - t0) / 1000 + multa;
       if (s.culpado) { const est = interrog <= 1 && seg < 100 ? 3 : 2; const r = this.premiar('investigacao', est, { preso: { nome: s.nome, crime: A.crime, look: s.look } }); this.ativa = null; this.hud(); j.som('missao');
         this.resultado(pn, { titulo: 'CASO RESOLVIDO', sub: `${s.nome} confessou: "${pick(Math.random, ['Foi mal, foi mal… eu devolvo tudo!', 'Como vocês descobriram?!', 'Eu sabia que aquela câmera ia me entregar…'])}"`, estrelas: est, r, linhas: [`⏱️ ${mmss(seg)} · ${interrog} interrogatório(s)`] }); }
       else { const real = pessoas.find(p => p.culpado); const r = this.premiar('investigacao', 0); this.ativa = null; this.hud(); j.som('erro');
@@ -621,18 +671,19 @@ export class Policia {
   // ---------- blitz ----------
   async blitz() {
     const j = this.j, A = this.ativa; if (!A) return;
-    const N = 8, procurado = placaNova(), hoje = Date.now(), ano = new Date().getFullYear(), carros = [];
+    const N = 10, LIM = 11, procurado = placaNova(), hoje = Date.now(), ano = new Date().getFullYear(), carros = [];
     const iProc = 2 + Math.floor(Math.random() * 5);
     for (let i = 0; i < N; i++) {
-      const [mod, , cor] = pick(Math.random, MODELOS), placa = i === iProc ? procurado : placaNova(), nome = pick(Math.random, MOTORISTAS);
+      const [mod, corN, cor] = pick(Math.random, MODELOS), placa = i === iProc ? procurado : placaNova(), nome = pick(Math.random, MOTORISTAS);
       const c = { mod, cor, placa, nome, look: lookDe({ cab: pick(Math.random, Object.keys(CAB)), camisa: pick(Math.random, Object.keys(CAMISA)), chapeu: pick(Math.random, ['nada na cabeça', 'nada na cabeça', 'boné']), oculos: 'sem óculos' }, pick(Math.random, SKINS)),
-        validade: hoje + rnd(40, 1500) * 864e5, docPlaca: placa, lic: ano, cinto: true, farol: true, erro: null };
+        validade: hoje + rnd(40, 1500) * 864e5, docPlaca: placa, lic: ano, cinto: true, farol: true, erro: null, corN, docCor: corN };
       if (i === iProc) c.erro = 'procurado';
-      else if (Math.random() < .5) { c.erro = pick(Math.random, ['cnh', 'placa', 'lic', 'cinto', 'farol']);
+      else if (Math.random() < .55) { c.erro = pick(Math.random, ['cnh', 'placa', 'lic', 'cinto', 'farol', 'cor']);
+        if (c.erro === 'cor') c.docCor = pick(Math.random, MODELOS.map(m => m[1]).filter(x => x !== corN));
         if (c.erro === 'cnh') c.validade = hoje - rnd(20, 500) * 864e5; if (c.erro === 'placa') c.docPlaca = mexePlaca(placa); if (c.erro === 'lic') c.lic = ano - 1 - Math.floor(Math.random() * 2); if (c.erro === 'cinto') c.cinto = false; if (c.erro === 'farol') c.farol = false; }
       carros.push(c);
     }
-    const MOTIVO = { cnh: 'CNH vencida', placa: 'placa não bate com o documento', lic: 'licenciamento atrasado', cinto: 'motorista sem cinto', farol: 'farol queimado', procurado: 'PLACA PROCURADA' };
+    const MOTIVO = { cnh: 'CNH vencida', placa: 'placa não bate com o documento', lic: 'licenciamento atrasado', cinto: 'motorista sem cinto', farol: 'farol queimado', cor: 'cor do carro não bate com o documento', procurado: 'PLACA PROCURADA' };
     const pn = painel('🚧 BLITZ · RODOVIA DO SOL', 'blitz'), sc = tela(150);
     pn.set(`<div class="hot">🚨 PROCURADO: <b>${fmtPlaca(procurado)}</b> <small>(se aparecer, DETENHA)</small></div>`); pn.body.appendChild(sc.cv);
     const docs = document.createElement('div'); docs.className = 'docs'; pn.body.appendChild(docs);
@@ -641,15 +692,15 @@ export class Policia {
     const dt = ms => new Date(ms).toLocaleDateString('pt-BR');
     const mostra = () => { const c = carros[i]; tCar = performance.now(); anim = { x: -80, alvo: 150, sai: 0 }; ocupado = false;
       docs.innerHTML = `<div class="doc cnh"><img src="${retratoURL(c.look, 4, '#DCE8D5')}" alt=""><div><small>CNH · CARTEIRA DE MOTORISTA</small><b>${esc(c.nome)}</b><span>Validade: <em>${dt(c.validade)}</em></span><span>Categoria: B</span></div></div>
-        <div class="doc crlv"><small>CRLV · DOCUMENTO DO VEÍCULO</small><b>${esc(c.mod)}</b><span>Placa: <em>${fmtPlaca(c.docPlaca)}</em></span><span>Licenciado: <em>${c.lic}</em></span></div>`; };
+        <div class="doc crlv"><small>CRLV · DOCUMENTO DO VEÍCULO</small><b>${esc(c.mod)}</b><span>Placa: <em>${fmtPlaca(c.docPlaca)}</em></span><span>Cor: <em>${c.docCor}</em> · Licenciado: <em>${c.lic}</em></span></div>`; };
     loop(pn.el, t => { const c = sc.c, car = carros[i]; ceuRua(c, t, 150, false); asfalto(c, 104, 150);
       for (const cx of [40, 120, 200, 280]) { c.fillStyle = '#FF8C42'; c.beginPath(); c.moveTo(cx, 146); c.lineTo(cx + 5, 130); c.lineTo(cx + 10, 146); c.fill(); c.fillStyle = '#FFFFFF'; c.fillRect(cx + 3, 137, 4, 2.4); }
       if (car) { anim.x += (anim.alvo - anim.x) * .08; if (anim.sai) anim.alvo += anim.sai * 4; carroLado(c, anim.x, 138, car.cor, { placa: car.placa, farol: car.farol, t, motorista: car.look, cinto: car.cinto, roda: -anim.x / 9 }); }
       retrato(c, 262, 58, 3.2, j.p.look, false); luzes(c, 300, 40, t, 70, .18);
-      const resta = Math.max(0, 15 - (performance.now() - tCar) / 1000);
-      c.fillStyle = 'rgba(11,23,48,.8)'; c.fillRect(0, 0, 320, 15); c.font = 'bold 8px "Pixelify Sans",sans-serif'; c.fillStyle = '#FFD166'; c.textAlign = 'left'; c.fillText(`Veículo ${Math.min(i + 1, N)}/${N} · acertos ${acertos}`, 6, 10.5);
+      const resta = Math.max(0, LIM - (performance.now() - tCar) / 1000);
+      c.fillStyle = 'rgba(11,23,48,.8)'; c.fillRect(0, 0, 320, 15); c.font = 'bold 8px Montserrat,system-ui,sans-serif'; c.fillStyle = '#FFD166'; c.textAlign = 'left'; c.fillText(`Veículo ${Math.min(i + 1, N)}/${N} · acertos ${acertos}`, 6, 10.5);
       c.textAlign = 'right'; c.fillStyle = resta < 5 ? '#FF5A5F' : '#FFFFFF'; c.fillText(`⏱ ${resta.toFixed(0)} s`, 314, 10.5);
-      if (fb && performance.now() - fb.at < 1400) { c.save(); c.translate(160, 60); c.rotate(-.12); c.globalAlpha = Math.min(1, 1.6 - (performance.now() - fb.at) / 900); c.strokeStyle = fb.ok ? '#27AE60' : '#E63946'; c.lineWidth = 3; rr(c, -70, -16, 140, 30, 4); c.stroke(); c.fillStyle = fb.ok ? '#27AE60' : '#E63946'; c.font = 'bold 13px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillText(fb.txt, 0, 4); c.restore(); }
+      if (fb && performance.now() - fb.at < 1400) { c.save(); c.translate(160, 60); c.rotate(-.12); c.globalAlpha = Math.min(1, 1.6 - (performance.now() - fb.at) / 900); c.strokeStyle = fb.ok ? '#27AE60' : '#E63946'; c.lineWidth = 3; rr(c, -70, -16, 140, 30, 4); c.stroke(); c.fillStyle = fb.ok ? '#27AE60' : '#E63946'; c.font = 'bold 13px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(fb.txt, 0, 4); c.restore(); }
       if (!ocupado && car && resta <= 0) decidir(null);
     });
     const decidir = d => {
@@ -660,7 +711,7 @@ export class Policia {
       anim.sai = d === 'ok' || d === null ? 1 : 0; if (!anim.sai) anim.alvo = 150; setTimeout(() => { i++; if (i >= N) fim(); else mostra(); }, 1500);
     };
     acoes.querySelectorAll('[data-d]').forEach(b => b.onclick = () => decidir(b.dataset.d));
-    const fim = () => { const est = acertos >= 8 ? 3 : acertos >= 6 ? 2 : acertos >= 4 ? 1 : 0; if (acertos >= 8) this.d.blitz8 = true;
+    const fim = () => { const est = acertos >= 10 ? 3 : acertos >= 8 ? 2 : acertos >= 6 ? 1 : 0; if (acertos >= 10) this.d.blitz8 = true;
       const proc = carros[iProc], pegou = log[iProc]?.startsWith('✅'); const r = this.premiar('blitz', est, pegou ? { preso: { nome: proc.nome.split(' ')[0] + ' "Procurado"', crime: 'Veículo com mandado de busca', look: proc.look } } : {}); this.ativa = null; this.hud();
       j.som(est ? 'missao' : 'erro'); this.resultado(pn, { titulo: `BLITZ ${acertos}/${N}`, sub: pegou ? 'E você pegou o carro procurado! 🚨' : 'O carro procurado passou… fique de olho na placa lá em cima.', estrelas: est, r, linhas: log }); };
     mostra(); await pn.fim; if (this.ativa === A) { /* fechou no meio: a blitz continua disponível */ }
@@ -720,7 +771,7 @@ export class Policia {
       for (const fx of [24, 284]) { c.fillStyle = '#C9A23A'; c.fillRect(fx, 40, 2, 110); c.fillStyle = fx < 100 ? '#27AE60' : '#1F3A68'; c.fillRect(fx + 2, 40, 26, 18); if (fx < 100) { c.fillStyle = '#FFD166'; c.beginPath(); c.moveTo(fx + 15, 42); c.lineTo(fx + 26, 49); c.lineTo(fx + 15, 56); c.lineTo(fx + 4, 49); c.fill(); c.fillStyle = '#1F3A68'; c.beginPath(); c.arc(fx + 15, 49, 3.6, 0, 7); c.fill(); } else { c.fillStyle = '#FFFFFF'; c.fillRect(fx + 2, 47, 26, 4); estrela(c, fx + 8, 44, 3, '#FFD166'); } }
       retrato(c, 60, 66, 5.4, COMANDANTE.look, false); retrato(c, 196, 62 - (fase >= 2 ? Math.abs(Math.sin(t * 3)) * 2 : 0), 5.8, j.p.look, false);
       if (fase >= 1) { const k = 1.6 + Math.sin(t * 2) * .05; c.save(); c.globalCompositeOperation = 'lighter'; const h = c.createRadialGradient(160, 52, 2, 160, 52, 40); h.addColorStop(0, 'rgba(255,209,102,.5)'); h.addColorStop(1, 'rgba(255,209,102,0)'); c.fillStyle = h; c.fillRect(110, 2, 100, 100); c.restore(); insignia(c, 160, 52, nova, k); }
-      c.fillStyle = 'rgba(11,23,48,.85)'; c.fillRect(70, 160, 180, 22); c.fillStyle = '#FFD166'; c.font = 'bold 11px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillText(fase >= 1 ? P.n.toUpperCase() : 'QG DA POLÍCIA', 160, 175);
+      c.fillStyle = 'rgba(11,23,48,.85)'; c.fillRect(70, 160, 180, 22); c.fillStyle = '#FFD166'; c.font = 'bold 11px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(fase >= 1 ? P.n.toUpperCase() : 'QG DA POLÍCIA', 160, 175);
       for (const q of conf) { q.y += q.vy; q.x += q.vx; q.vy += .05; q.r += .1; c.save(); c.translate(q.x, q.y); c.rotate(q.r); c.fillStyle = q.c; c.fillRect(-2, -1, 4, 2); c.restore(); } conf = conf.filter(q => q.y < 200);
     });
     txt.innerHTML = `<div class="cmdfala"><b>${COMANDANTE.nome}</b><p id="pF"></p></div><button class="polbtn" id="pB" disabled>🫡 Bater continência</button>`;
@@ -768,21 +819,66 @@ const TRAB_NOME = j => ({ policial: 'Policial' }[j.carreira.atual] || j.carreira
 const vib = ms => { try { navigator.vibrate?.(ms); } catch {} };
 
 // cena do crime (fachada, fita zebrada, cones e pistas brilhando)
+const _cena = {}; // fundo da cena do crime desenhado uma vez (HD) por lugar
+function fundoCrime(lugar, k) {
+  const key = lugar + k; if (_cena[key]) return _cena[key];
+  const cv = document.createElement('canvas'); cv.width = 320 * k; cv.height = 170 * k; const c = cv.getContext('2d'); c.scale(k, k);
+  let sd = 7; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const lin = (y0, y1, ...st) => { const g = c.createLinearGradient(0, y0, 0, y1); st.forEach((cor, i) => g.addColorStop(i / (st.length - 1), cor)); return g; };
+  c.fillStyle = lin(0, 30, '#4F95D9', '#A9D3F0'); c.fillRect(0, 0, 320, 30);
+  c.fillStyle = lin(24, 132, '#8FC1D9', '#6A9DB8'); c.fillRect(0, 24, 18, 108); c.fillStyle = lin(28, 132, '#B9D98F', '#8CB566'); c.fillRect(302, 28, 18, 104); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(3, 50, 9, 14); c.fillRect(306, 56, 9, 14); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(16, 24, 3, 108); c.fillRect(301, 24, 3, 108);
+  for (const x of [8, 312]) { c.strokeStyle = '#6B4A2E'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(x, 34); c.quadraticCurveTo(x + 2, 18, x - 1, 6); c.stroke(); c.fillStyle = '#2E8B57'; for (let i = 0; i < 6; i++) { const an = i / 6 * Math.PI * 2; c.beginPath(); c.ellipse(x - 1 + Math.cos(an) * 7, 6 + Math.sin(an) * 3, 8, 2.2, an, 0, 7); c.fill(); } }
+  // fachada com reboco
+  c.fillStyle = lin(18, 132, '#F3E6C6', '#E2D0A6', '#CDB98D'); c.fillRect(16, 18, 288, 114);
+  for (let i = 0; i < 900; i++) { c.fillStyle = R() < .5 ? 'rgba(120,90,40,.07)' : 'rgba(255,255,255,.12)'; c.fillRect(16 + R() * 288, 18 + R() * 114, .6 + R(), .6 + R()); }
+  c.fillStyle = lin(14, 22, '#FFF6E0', '#BFA97C'); c.fillRect(12, 14, 296, 7); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(16, 21, 288, 2.5);
+  // letreiro
+  c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 4; c.shadowOffsetY = 2; c.fillStyle = lin(25, 43, '#24497F', '#132C55'); rr(c, 56, 25, 208, 18, 4); c.fill(); c.restore();
+  c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = .6; rr(c, 57, 26, 206, 16, 3.4); c.stroke();
+  if (/farm/i.test(lugar)) { c.fillStyle = '#2ECC71'; c.fillRect(64, 31, 8, 3); c.fillRect(66.5, 28.5, 3, 8); }
+  c.save(); c.shadowColor = 'rgba(255,209,102,.8)'; c.shadowBlur = 4; c.fillStyle = '#FFD166'; c.font = '800 8.5px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(lugar.toUpperCase().slice(0, 34), 162, 34.5); c.restore();
+  // toldo listrado com babado
+  for (let i = 0; i < 10; i++) { const x = 40 + i * 24; c.fillStyle = lin(44, 56, i % 2 ? '#F05A64' : '#FFFFFF', i % 2 ? '#B92B37' : '#D9DEE6'); c.beginPath(); c.moveTo(x, 44); c.lineTo(x + 24, 44); c.lineTo(x + 22, 53); c.arc(x + 12, 53, 10, 0, Math.PI); c.lineTo(x + 2, 53); c.fill(); }
+  c.fillStyle = 'rgba(0,0,0,.16)'; c.fillRect(40, 63, 240, 4);
+  // vitrine quebrada
+  c.fillStyle = '#7E8A96'; rr(c, 57, 60, 96, 60, 2); c.fill(); c.fillStyle = '#C9D2DB'; c.fillRect(58.5, 61.5, 93, 57);
+  c.fillStyle = lin(63, 117, '#2B4C66', '#5F8FB0', '#244259'); c.fillRect(61, 63, 88, 53);
+  c.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 4; i++) c.fillRect(66 + i * 20, 92, 14, 24); c.fillStyle = 'rgba(230,57,70,.35)'; c.fillRect(70, 98, 8, 18); c.fillStyle = 'rgba(46,204,113,.3)'; c.fillRect(92, 102, 8, 14);
+  c.save(); c.beginPath(); c.rect(61, 63, 88, 53); c.clip(); c.fillStyle = 'rgba(255,255,255,.22)'; c.beginPath(); c.moveTo(64, 63); c.lineTo(80, 63); c.lineTo(62, 100); c.lineTo(61, 90); c.fill(); c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.moveTo(88, 63); c.lineTo(94, 63); c.lineTo(66, 116); c.lineTo(61, 116); c.fill();
+  c.fillStyle = 'rgba(10,20,35,.55)'; c.beginPath(); c.moveTo(112, 76); for (const [x, y] of [[104, 66], [118, 64], [130, 74], [126, 90], [108, 92], [98, 82]]) c.lineTo(x, y); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = .7; c.beginPath(); for (const [x, y] of [[100, 63], [128, 63], [149, 70], [96, 94], [138, 104], [118, 116], [61, 78], [149, 92]]) { c.moveTo(112, 76); c.lineTo(x + (R() - .5) * 3, y); } c.stroke();
+  c.lineWidth = .4; c.strokeStyle = 'rgba(255,255,255,.6)'; c.beginPath(); for (let r = 7; r < 26; r += 7) { for (let i = 0; i <= 8; i++) { const an = i / 8 * Math.PI * 2, x = 112 + Math.cos(an) * r * (1 + R() * .3), y = 76 + Math.sin(an) * r * (.8 + R() * .3); i ? c.lineTo(x, y) : c.moveTo(x, y); } } c.stroke(); c.restore();
+  // porta de madeira
+  c.save(); c.shadowColor = 'rgba(0,0,0,.3)'; c.shadowBlur = 3; c.fillStyle = '#4A3020'; c.fillRect(175, 57, 46, 75); c.restore();
+  const gp = c.createLinearGradient(178, 0, 218, 0); gp.addColorStop(0, '#7A4E2C'); gp.addColorStop(.5, '#946038'); gp.addColorStop(1, '#6A4224'); c.fillStyle = gp; c.fillRect(178, 60, 40, 72);
+  c.strokeStyle = 'rgba(40,20,8,.5)'; c.lineWidth = .8; for (const [x, y, w, h] of [[182, 64, 32, 26], [182, 95, 32, 32]]) { c.strokeRect(x, y, w, h); c.strokeStyle = 'rgba(255,220,170,.2)'; c.strokeRect(x + 1, y + 1, w - 2, h - 2); c.strokeStyle = 'rgba(40,20,8,.5)'; }
+  c.strokeStyle = 'rgba(60,30,10,.25)'; c.lineWidth = .4; for (let i = 0; i < 14; i++) { const x = 179 + R() * 38; c.beginPath(); c.moveTo(x, 60); c.bezierCurveTo(x + 2, 80, x - 2, 110, x + 1, 132); c.stroke(); }
+  // porta de aço
+  c.fillStyle = '#3A3F47'; c.fillRect(228, 68, 54, 64); for (let y = 70; y < 130; y += 4) { c.fillStyle = lin(y, y + 4, '#C3CAD3', '#8B939E'); c.fillRect(230, y, 50, 3.6); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(230, y + 3.3, 50, .5); }
+  c.fillStyle = lin(118, 132, 'rgba(0,0,0,0)', 'rgba(0,0,0,.35)'); c.fillRect(230, 118, 50, 14); c.fillStyle = '#B0B6BE'; rr(c, 252, 124, 8, 4, 1); c.fill();
+  // câmera
+  c.fillStyle = '#5E646D'; c.fillRect(296, 28, 3, 10); c.fillStyle = lin(31, 41, '#4B525C', '#1E2228'); rr(c, 278, 31, 18, 9, 2); c.fill(); c.fillStyle = '#0B0D10'; c.beginPath(); c.arc(280, 35.5, 3, 0, 7); c.fill(); c.fillStyle = 'rgba(120,180,255,.7)'; c.beginPath(); c.arc(279.3, 34.8, 1, 0, 7); c.fill();
+  // calçada de pedra portuguesa (ondas)
+  c.fillStyle = lin(130, 170, '#E9E4DA', '#CFC8BA'); c.fillRect(0, 130, 320, 40); c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(0, 130, 320, 3);
+  c.strokeStyle = 'rgba(55,55,58,.85)'; c.lineWidth = 1.6; for (let row = 0; row < 3; row++) { const y0 = 141 + row * 11; c.beginPath(); for (let x = 0; x <= 320; x += 4) { const y = y0 + Math.sin(x / 16 + row) * 3; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+  for (let i = 0; i < 700; i++) { c.fillStyle = R() < .5 ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.18)'; c.fillRect(R() * 320, 133 + R() * 37, 1, 1); }
+  // cacos de vidro no chão
+  for (let i = 0; i < 16; i++) { const x = 64 + R() * 84, y = 134 + R() * 10, r = 1 + R() * 2; c.fillStyle = `rgba(200,230,255,${.5 + R() * .4})`; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y + r * .6); c.lineTo(x - r * .8, y + r * .4); c.fill(); }
+  // faixa zebrada
+  c.save(); c.translate(0, 137); c.rotate(-.04); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-10, 3, 340, 9); c.fillStyle = lin(0, 9, '#FFE27A', '#F2B829'); c.fillRect(-10, 0, 340, 9); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-10, .6, 340, 1.4);
+  c.fillStyle = '#121212'; c.font = '800 5.6px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; for (let x = -6; x < 330; x += 112) c.fillText('POLÍCIA · NÃO ULTRAPASSE ·', x, 4.8); c.restore();
+  for (const cx of [10, 298]) { c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(cx + 6, 167, 9, 2, 0, 0, 7); c.fill(); c.fillStyle = '#C24B12'; c.fillRect(cx - 1, 164, 14, 3);
+    const gc = c.createLinearGradient(cx, 0, cx + 12, 0); gc.addColorStop(0, '#FF9B52'); gc.addColorStop(.45, '#FF7A26'); gc.addColorStop(1, '#C4500F'); c.fillStyle = gc; c.beginPath(); c.moveTo(cx + 1, 164); c.lineTo(cx + 5, 146); c.lineTo(cx + 7, 146); c.lineTo(cx + 11, 164); c.fill();
+    c.fillStyle = '#F4F6F8'; c.beginPath(); c.moveTo(cx + 3.4, 155); c.lineTo(cx + 8.6, 155); c.lineTo(cx + 9.2, 158); c.lineTo(cx + 2.8, 158); c.fill(); }
+  const v = c.createRadialGradient(160, 90, 80, 160, 90, 210); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,10,30,.35)'); c.fillStyle = v; c.fillRect(0, 0, 320, 170);
+  return (_cena[key] = cv);
+}
 function cenaCrime(c, t, lugar, pistas, achadas) {
-  const g = c.createLinearGradient(0, 0, 0, 170); g.addColorStop(0, '#6FA8DC'); g.addColorStop(1, '#CFE6F3'); c.fillStyle = g; c.fillRect(0, 0, 320, 170);
-  c.fillStyle = '#E8D9B5'; c.fillRect(20, 20, 280, 110); c.fillStyle = '#D8C9A5'; c.fillRect(20, 20, 280, 6);
-  c.fillStyle = '#1F3A68'; c.fillRect(60, 26, 200, 16); c.fillStyle = '#FFD166'; c.font = 'bold 9px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillText(lugar.toUpperCase().slice(0, 34), 160, 37);
-  for (let i = 0; i < 10; i++) { c.fillStyle = i % 2 ? '#E63946' : '#FFFFFF'; c.beginPath(); c.moveTo(40 + i * 24, 44); c.lineTo(64 + i * 24, 44); c.lineTo(60 + i * 24, 54); c.lineTo(44 + i * 24, 54); c.fill(); }
-  c.fillStyle = '#8ECAE6'; c.fillRect(60, 60, 90, 56); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(64, 62, 10, 52);
-  c.strokeStyle = '#FFFFFF'; c.lineWidth = .8; c.beginPath(); for (const [x, y] of [[112, 76], [100, 64], [128, 66], [96, 92], [134, 98], [118, 112]]) { c.moveTo(112, 76); c.lineTo(x, y); } c.stroke();
-  c.fillStyle = '#5A3A22'; c.fillRect(178, 60, 40, 70); c.fillStyle = '#FFD166'; c.fillRect(210, 94, 3, 3);
-  c.fillStyle = '#9AA3AD'; c.fillRect(230, 70, 50, 60); for (let x = 232; x < 280; x += 5) { c.fillStyle = '#6E7178'; c.fillRect(x, 70, 1.4, 60); }
-  c.fillStyle = '#2B2F36'; c.fillRect(280, 32, 10, 8); c.fillStyle = '#E63946'; c.fillRect(287, 34, 2, 2);
-  c.fillStyle = '#BDB3A0'; c.fillRect(0, 130, 320, 40); c.fillStyle = '#A79D89'; for (let x = 0; x < 320; x += 20) c.fillRect(x, 130, 1, 40);
-  c.save(); c.translate(0, 136); c.rotate(-.04); c.fillStyle = '#FFD166'; c.fillRect(-10, 0, 340, 9); c.fillStyle = '#111'; c.font = 'bold 6px sans-serif'; c.textAlign = 'left'; for (let x = -6; x < 330; x += 108) c.fillText('POLÍCIA · NÃO ULTRAPASSE ·', x, 6.6); c.restore();
-  for (const cx of [14, 296]) { c.fillStyle = '#FF8C42'; c.beginPath(); c.moveTo(cx, 166); c.lineTo(cx + 5, 148); c.lineTo(cx + 10, 166); c.fill(); c.fillStyle = '#FFFFFF'; c.fillRect(cx + 3, 156, 4, 2.4); }
+  const k = c.getTransform().a || 3; c.save(); c.imageSmoothingEnabled = true; c.drawImage(fundoCrime(lugar, k), 0, 0, 320, 170); c.restore();
+  c.fillStyle = Math.sin(t * 5) > 0 ? '#FF3B47' : '#5A1015'; c.beginPath(); c.arc(292, 33.5, 1.1, 0, 7); c.fill();
   pistas.forEach((p, i) => {
-    if (achadas.has(p.id)) { c.fillStyle = '#FFD166'; c.beginPath(); c.moveTo(p.x - 5, p.y + 6); c.lineTo(p.x, p.y - 4); c.lineTo(p.x + 5, p.y + 6); c.fill(); c.fillStyle = '#111'; c.font = 'bold 7px sans-serif'; c.textAlign = 'center'; c.fillText(String(i + 1), p.x, p.y + 5); return; }
+    if (achadas.has(p.id) && p.falsa) { c.strokeStyle = 'rgba(80,80,80,.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x - 4, p.y - 4); c.lineTo(p.x + 4, p.y + 4); c.moveTo(p.x + 4, p.y - 4); c.lineTo(p.x - 4, p.y + 4); c.stroke(); return; }
+    if (achadas.has(p.id)) { c.fillStyle = '#FFD166'; c.beginPath(); c.moveTo(p.x - 5, p.y + 6); c.lineTo(p.x, p.y - 4); c.lineTo(p.x + 5, p.y + 6); c.fill(); c.fillStyle = '#111'; c.font = 'bold 7px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(String(pistas.filter(q => !q.falsa).indexOf(p) + 1), p.x, p.y + 5); return; }
     const a = .55 + .45 * Math.sin(t * 4 + i * 2); c.save(); c.globalCompositeOperation = 'lighter'; const gl = c.createRadialGradient(p.x, p.y, .5, p.x, p.y, 9); gl.addColorStop(0, `rgba(255,236,150,${.7 * a})`); gl.addColorStop(1, 'rgba(255,236,150,0)'); c.fillStyle = gl; c.fillRect(p.x - 9, p.y - 9, 18, 18); c.restore();
     c.save(); c.globalAlpha = a; c.fillStyle = '#FFF6C9'; c.translate(p.x, p.y); c.rotate(t * 1.5 + i); c.fillRect(-5, -.8, 10, 1.6); c.fillRect(-.8, -5, 1.6, 10); c.restore();
   });
