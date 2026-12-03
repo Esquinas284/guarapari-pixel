@@ -338,7 +338,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       await registrar();
       const regra = !arroba ? '⚠️ Entra com teu @ (menu Conta) pra tua vitória valer no ranking e no prêmio.'
         : posicao === 1 ? '🏆 <b>VOCÊ FOI O 1º A ZERAR!</b> Posta essa foto no Story marcando <b>@guaraparipixel</b> e manda DM: o Pix de <b>R$10</b> vai pra um adulto responsável por você.'
-        : `Você foi o <b>${posicao ? posicao + 'º' : 'mais novo'}</b> a zerar! Posta no Story marcando <b>@guaraparipixel</b>: os mais rápidos aparecem no Ep. 04 🎬`;
+        : `Você foi o <b>${posicao ? posicao + 'º' : 'mais novo'}</b> a zerar! Posta no Story marcando <b>@guaraparipixel</b>: os mais rápidos aparecem no próximo episódio 🎬`;
       ui.msg(regra + (codigo ? ` <small>código ${codigo}</small>` : ''));
       cena = {
         toque() { foto(); },
@@ -384,7 +384,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
 
     if (!gothamAberto() && !st.fim) {
       const falta = GOTHAM.abre - Date.now(), h = Math.floor(falta / 3600e3), m = Math.floor(falta / 60e3) % 60;
-      cartao('GOTHAMPARI ABRE ÀS 19H', ['O porão do Radium tá trancado… por enquanto.', `Abre em ${h ? h + 'h ' : ''}${m}min. O 1º a zerar ganha troféu e aparece no Ep. 04.`, 'Fica de olho nos Stories da @guaraparipixel.'], 'OK', () => sair(null));
+      cartao('GOTHAMPARI ABRE ÀS 19H', ['O porão do Radium tá trancado… por enquanto.', `Abre em ${h ? h + 'h ' : ''}${m}min. O 1º a zerar ganha troféu e aparece no próximo episódio.`, 'Fica de olho nos Stories da @guaraparipixel.'], 'OK', () => sair(null));
     } else proxima();
 
     const loop = now => { if (closed) return; const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -395,3 +395,6 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     setInterval(() => !closed && salvar(st), 5000);
   });
 }
+
+// pro trailer (site/video/ep36.js)
+export { ceu, skyline, heroi, capanga, drMare, ENIGMAS, FASES };
