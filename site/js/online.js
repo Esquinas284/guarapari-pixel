@@ -1,6 +1,7 @@
 import { fundadorConfirmado,arrobaFundador,lookNaruto,TITULO_FUNDADOR } from './fundador.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import { desenharJet } from './jet-ski.js';
+import { desenharCarroHD } from './veiculos.js';
 import { desenharBonecoHD } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
@@ -57,10 +58,10 @@ function connect(){
 }
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
-setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,modo:p.modo==='jet'?'jet':'pe',gesto:!game.ilha&&!game.dentro&&p.modo==='pe'?gestoAtual(p):null,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
+setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,modo:p.modo==='jet'?'jet':p.modo==='carro'?'carro':'pe',veic:p.modo==='carro'?{modelo:p.veic?.proprio||'emprestado',cor:p.veic?.cor}:null,gesto:!game.ilha&&!game.dentro&&p.modo==='pe'?gestoAtual(p):null,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
-  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving,ang:p.ang}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else if(p.modo==='carro')desenharCarroHD(ctx,p.dx,p.dy,p.ang,p.veic?.cor,t,null,p.moving,p.veic?.modelo);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving,ang:p.ang}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
   for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':'● ')+String(p.nome||'Visitante')+(!p.especial&&p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle=p.especial?'#FFD166':'#64e9d3';ctx.fillText(txt,sx,sy-6);if(p.especial&&p.look?.fundador==='naruto'){ctx.font='600 10px "Pixelify Sans", sans-serif';ctx.strokeText(TITULO_FUNDADOR,sx,sy-22);ctx.fillText(TITULO_FUNDADOR,sx,sy-22);ctx.font='600 12px "Pixelify Sans", sans-serif';}}ctx.restore();}

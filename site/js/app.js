@@ -12,6 +12,7 @@ import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
+import { perfilCarro,desenharCarroHD } from './veiculos.js';
 import { montarEditor } from './avatar.js';
 import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
 import { visualDoMorador } from './boneco.js';
@@ -292,7 +293,7 @@ function drawLabels() {
 function render(tMs) {
   const t = tMs / 1000;
   if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#tut') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); }
+  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#tut') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); } atualizarPainelCarro();
   if(jogando())trackStarter();
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
@@ -1421,11 +1422,20 @@ function openEconomyGuide(){
  openSheet(`<h2>🪙 Economia da cidade</h2><p class="big">${prog.moedas.toLocaleString('pt-BR')}<small>Saldo disponível</small></p><p class="hint">Trabalhe, explore, produza e venda. A variedade de atividades é mais rentável do que repetir um único minijogo. Nenhum patrimônio ou saldo antigo foi removido.</p><h3>Seus próximos objetivos</h3>${Object.entries(PATRIMONIO).filter(([id,x])=>!owned(id,x)).map(([id,x])=>`<div class="achievement"><b>${x.emoji} ${x.nome}</b><small>${x.preco.toLocaleString('pt-BR')} 🪙</small><div class="bar"><i style="width:${Math.min(100,prog.moedas/x.preco*100)}%"></i></div><p class="hint small">Nível ${x.nivel} · faltam ${Math.max(0,x.preco-prog.moedas).toLocaleString('pt-BR')} moedas</p></div>`).join('')}<h3>Como ganhar</h3><p class="hint">Trabalho: 4 turnos integrais, 4 a 45%, depois 20%. Minijogos: 3 partidas com prêmio integral, 5 a 55%, depois 25%. Pesca dá XP; o peixe vale moedas ao vender. O mercado reduz o preço conforme o volume por categoria. Histórias e conquistas únicas têm recompensas próprias.</p><button class="btn primary wide" id="ecoAssets">🏠 Patrimônio e garagem</button><button class="btn wide" id="ecoWork">💼 Agência do Trabalhador</button>`,'economyguide');
  $('#ecoAssets').onclick=openPatrimonio;$('#ecoWork').onclick=openAgencia;
 }
+let painelCarro=null;
+function atualizarPainelCarro(){
+ const ativo=jogando()&&jogo?.p?.modo==='carro'&&!jogo.dentro&&!jogo.ilha&&!sheetOpen();
+ if(!ativo){if(painelCarro)painelCarro.hidden=true;return;}
+ if(!painelCarro){painelCarro=document.createElement('div');painelCarro.setAttribute('aria-label','Painel do veículo');Object.assign(painelCarro.style,{position:'fixed',bottom:matchMedia('(pointer: coarse)').matches?'calc(150px + env(safe-area-inset-bottom, 0px))':'16px',left:'12px',zIndex:'49',background:'#101d30ef',border:'2px solid #63798c',borderRadius:'9px',padding:'8px 12px',color:'#e6f0f4',font:'600 12px Pixelify Sans, sans-serif',minWidth:'112px',pointerEvents:'none',boxShadow:'0 3px 12px #0005'});painelCarro.innerHTML='<div data-model></div><div style="font-size:25px;color:#FFD166"><span data-kmh>0</span> <small style="font-size:10px">km/h</small></div><div style="height:5px;background:#344457;border-radius:3px;overflow:hidden"><div data-meter style="height:100%;background:#64e9d3;width:0"></div></div>';document.body.append(painelCarro);}
+ painelCarro.hidden=false;const spec=perfilCarro(jogo.p.veic?.proprio),v=jogo.velocidade();
+ painelCarro.querySelector('[data-model]').textContent=spec.nome;painelCarro.querySelector('[data-kmh]').textContent=v;painelCarro.querySelector('[data-meter]').style.width=Math.min(100,v/(spec.max*.9)*100)+'%';
+}
 function openPatrimonio(){
   const p=jogo.patrimonio(),catalog=Object.entries(PATRIMONIO).map(([id,x])=>[id,x.emoji,x.nome,x.preco,x.nivel]);
   const owned=id=>id.startsWith('casa')?p.casa>=Number(id.slice(4)):p.veiculos.includes(id);
-  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. Veículos próprios são mais rápidos que os emprestados. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b><small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
+  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Evolua sua casa atual sem mudar o endereço. Chame seus veículos quando estiver a pé na cidade. O sedã tem melhor resposta que o emprestado; o GT Litoral tem aceleração e frenagem esportivas, carroceria exclusiva e painel de velocidade. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b>${['popular','esportivo'].includes(id)?`<canvas data-carpreview="${id}" width="160" height="88" style="display:block;width:120px;max-width:100%;image-rendering:pixelated;background:#263647;border-radius:5px;margin:4px 0"></canvas><small>${perfilCarro(id).nome} · ${Math.round(perfilCarro(id).max*.9)} km/h máx. no jogo</small>`:''}<small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<button class="tag" data-drive="${id}">Usar</button>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
   body.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=catalog.find(x=>x[0]===b.dataset.buy);if(!it||!confirm('Comprar '+it[2]+' por '+it[3]+' moedas do jogo?'))return;const err=jogo.comprarPatrimonio(it[0]);if(err)return toast(err);jogo.som('missao');toast('✅ '+it[2]+' adquirido!');openPatrimonio();});
+  body.querySelectorAll('[data-carpreview]').forEach(c=>{const g=c.getContext('2d');g.scale(8,8);desenharCarroHD(g,10,5.5,0,c.dataset.carpreview==='esportivo'?'#E63946':'#2E86C1',0,null,false,c.dataset.carpreview);});
   body.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{const err=jogo.usarVeiculo(b.dataset.drive);if(err)return toast(err);closeSheet();toast('🚗 Veículo pronto!');});
   $('#propertyHome').onclick=openMyHome;
 }

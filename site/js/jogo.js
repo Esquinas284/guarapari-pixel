@@ -21,7 +21,7 @@ const desenharBoneco = (P, x, y, o, t, op = {}) => {
   const c = P.ctx; c.save(); c.translate(x, y); c.scale(P.escala, P.escala); // dentro de casa o boneco aparece maior
   BHD(c, 0, 0, o, t, { ...op, corte: op.corte != null ? (op.corte - y) / P.escala : null }); c.restore();
 };
-import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO } from './veiculos.js';
+import { MODOS, terreno, gerarPontos, desenharPontos, desenharCarro, desenharBike, desenharCavalo, desenharDog, CORES_CARRO, perfilCarro } from './veiculos.js';
 import { Economia, ITENS, PLANTAS } from './economia.js';
 import { Bicos } from './bicos.js';
 import { Carreira, Quests, TRABALHOS, QID } from './quests.js';
@@ -257,13 +257,13 @@ export class Jogo {
     const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift'));
     const via=this.w.vias?.[Math.floor(p.y/TS)*MAP_W+Math.floor(p.x/TS)];
     const fac = (p.modo==='carro'&&via===2?1:p.modo==='bike'&&via===4?1.12:terreno(p.modo,this.tile(p.x,p.y))) || 0.3;
-    const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : p.modo==='carro'&&!p.veic?.proprio ? .67 : p.veic?.proprio==='esportivo'?1.18:p.veic?.proprio==='viatura'?1.16:1;
+    const car=p.modo==='carro'?perfilCarro(p.veic?.proprio):null;const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : 1;
     const routeSpeed=this.alvo&&!this.corrida&&p.modo!=='pe'?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/18)):1;
-    const chakra=modoFundador(this.fundador,p.modo,this.corrida,p.nadando||this.tile(p.x,p.y)===T.SHALLOW,this.alvo);const max=(chakra?(correndo?120:55):(correndo?M.run:M.max))*fac*transport*routeSpeed;
-    const b = 1 - Math.exp(-M.k * dt * (len ? 1 : p.modo === 'carro' ? 0.9 : 1.6)); // solta = freia
+    const chakra=modoFundador(this.fundador,p.modo,this.corrida,p.nadando||this.tile(p.x,p.y)===T.SHALLOW,this.alvo);const max=(chakra?(correndo?120:55):(correndo?M.run:car?car.max:M.max))*fac*transport*routeSpeed;
+    const b=1-Math.exp(-(car?(len?car.k:car.freio):M.k*(len?1:1.6))*dt); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
-    if (sp > 4) p.ang = Math.atan2(p.vy, p.vx);
+    if(sp>4){const target=Math.atan2(p.vy,p.vx);if(car){const delta=Math.atan2(Math.sin(target-p.ang),Math.cos(target-p.ang));p.ang+=delta*Math.min(1,dt*(p.veic?.proprio==='esportivo'?12:8));}else p.ang=target;}
     p.moving = sp > 6;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     let bateu = false;
@@ -932,7 +932,7 @@ export class Jogo {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
       desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);
     }
-    if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin, p.moving); if (p.veic?.proprio === 'viatura') this.policia.giroflex(P, x, y, p.ang, t, true); return; }
+    if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin, p.moving, p.veic?.proprio); if (p.veic?.proprio === 'viatura') this.policia.giroflex(P, x, y, p.ang, t, true); return; }
     if (p.modo === 'bike') { desenharBoneco(P, x, y - 1, p.look, t, { walk: p.moving }); desenharBike(P, x, y + 1, p.ang, t, p.moving); return; }
     if (p.modo === 'cavalo') { desenharCavalo(P, x, y, p.ang, p.veic.cor, t, p.moving); desenharBoneco(P, x, y - 3, p.look, t, { corte: y - 5 }); return; }
     P(x - 3, y + 1, 7, 1, 'rgba(255,209,102,.8)');

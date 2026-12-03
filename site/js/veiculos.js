@@ -55,8 +55,8 @@ export function gerarPontos(world) {
 }
 
 // ---------- desenho ----------
-export function desenharCarro(P, x, y, ang, cor, t, comMotorista = null, moving = false) {
-  if (P.ctx && typeof document !== 'undefined') return desenharCarroHD(P.ctx, x, y, ang, cor, t, comMotorista, moving);
+export function desenharCarro(P, x, y, ang, cor, t, comMotorista = null, moving = false, modelo = 'emprestado') {
+  if (P.ctx && typeof document !== 'undefined') return desenharCarroHD(P.ctx, x, y, ang, cor, t, comMotorista, moving, modelo);
   const c = Math.cos(ang), s = Math.sin(ang);
   const horiz = Math.abs(c) >= Math.abs(s);
   P(x - 6, y + 3, 12, 2, 'rgba(0,0,0,.25)');
@@ -201,44 +201,51 @@ export function desenharCavaloHD(ctx, x, y, ang, cor, t, moving) {
   sombra(ctx, x, y + 0.5, 11);
   pinta(ctx, quadroV('cav' + cor + fr, [...CAVALO_CORPO, ...PERNAS[fr]], pal), x, y - bob, f);
 }
-// ---- carro: de lado (indo pros lados) e de cima/frente (indo pra cima/baixo), rodas girando
-const CARRO_LADO = [
-  '......wwwwwwww......',
-  '.....wlvvvvvvlw.....',
-  '....wvvvccccvvvw....',
-  '.cllllllllllllllccc.',
-  'hcccccccccccccccccct',
-  'hcddddddccdddddddcct',
-  '.ccc..cccccccc..ccc.',
-  '...or..........ro...',
-];
-const CARRO_CIMA = [
-  '..cccccccc..',
-  '.chccccccch.',
-  '.cvvvvvvvvc.',
-  'occvvvvvvcco',
-  'occccccccco',
-  '.cccccccccc.',
-  '.cccccccccc.',
-  'occccccccco',
-  'occvvvvvvcco',
-  '.cvvvvvvvvc.',
-  '.ctccccccct.',
-  '..cccccccc..',
-];
-export function desenharCarroHD(ctx, x, y, ang, cor, t, comMotorista = null, moving = true) {
-  const c = Math.cos(ang), s = Math.sin(ang), horiz = Math.abs(c) >= Math.abs(s), giro = moving && Math.floor(t * 14) % 2;
-  const pal={c:cor,d:tom(cor,-.32),l:tom(cor,.35),v:'#7BB1CA',w:tom(cor,-.15),h:'#FFF3C4',t:'#E63946',o:'#1E2631',r:giro?'#7F8F9A':'#B1BDC1'};
-  if (horiz) {
-    const rows = CARRO_LADO.map(r => r);
-    if (comMotorista) rows[2] = '....wvvv' + 'ss' + 'ccvvvw....';
-    sombra(ctx, x, y + 0.6, 12);
-    pinta(ctx, quadroV('carL' + cor + giro + (comMotorista || ''), rows, { ...pal, s: comMotorista || '#C98E66' }), x, y + 1, c >= 0 ? 1 : -1);
-  } else {
-    sombra(ctx, x, y + 0.8, 8);
-    const rows = s >= 0 ? CARRO_CIMA : [...CARRO_CIMA].reverse();
-    pinta(ctx, quadroV('carC' + cor + giro + (s >= 0), rows, pal), x, y + 3.5, 1);
-  }
+// Veículos 28: modelos distintos, sprites de cima em alta densidade e direção contínua.
+export const CARROS = Object.freeze({
+  emprestado:{nome:'Compacto emprestado',max:90,k:2.5,freio:4.2,largura:7,comprimento:12},
+  popular:{nome:'Sedã urbano',max:128,k:3.5,freio:5.2,largura:7.5,comprimento:13.5},
+  esportivo:{nome:'GT Litoral',max:159,k:5.1,freio:6.6,largura:8,comprimento:15},
+  viatura:{nome:'Viatura',max:156,k:4.2,freio:6,largura:8,comprimento:14}
+});
+export const perfilCarro=id=>CARROS[Object.hasOwn(CARROS,id)?id:'emprestado'];
+const carroCache=new Map();
+function spriteCarro(modelo,cor){
+ const key=modelo+':'+cor;if(carroCache.has(key))return carroCache.get(key);
+ const spec=perfilCarro(modelo),sport=modelo==='esportivo',pol=modelo==='viatura',w=spec.comprimento,h=spec.largura;
+ const c=document.createElement('canvas');c.width=Math.ceil((w+2)*8);c.height=Math.ceil((h+2)*8);
+ const g=c.getContext('2d');g.scale(8,8);g.translate(c.width/16,c.height/16);
+ const R=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(x,y,a,b);};
+ const l=w/2,d=h/2;
+ // Quatro pneus, aros, carroceria facetada, vincos e para-choques.
+ for(const x of [-l+2,l-3.4])for(const y of [-d-.55,d-.8]){R(x,y,2.1,1.35,'#19212A');R(x+.45,y+.35,1.2,.55,sport?'#D2DCE5':'#7C8993');}
+ g.fillStyle='#17212A';g.beginPath();g.moveTo(-l+.8,-d);g.lineTo(l-1.5,-d);g.lineTo(l,-d+1.3);g.lineTo(l,d-1.3);g.lineTo(l-1.5,d);g.lineTo(-l+.8,d);g.lineTo(-l,-d+2*d-1.2);g.lineTo(-l,-d+1.2);g.closePath();g.fill();
+ R(-l+.55,-d+.5,w-1.2,h-1,cor);
+ R(-l+1,-d+.55,w-2,.65,tom(cor,.55));R(-l+1,d-1.2,w-2,.65,tom(cor,-.42));
+ const rear=sport?-l+2.4:-l+2.1,front=sport?l-4.2:l-3.3;
+ R(rear,-d+1.2,front-rear,h-2.4,'#1C3446');
+ R(rear+.45,-d+1.55,front-rear-.9,h-3.1,'#496E82');
+ R(rear+.75,-d+1.65,front-rear-1.5,.45,'#A9D4DF');
+ const roofX=sport?rear+1.55:rear+1.2,roofW=sport?1.75:2.8;
+ R(roofX,-d+1.4,roofW,h-2.8,tom(cor,-.12));R(roofX,-d+1.4,roofW,.5,tom(cor,.48));
+ R(front+.5,-d+1.1,l-front-1.4,.35,tom(cor,.5));R(front+.5,d-1.45,l-front-1.4,.35,tom(cor,-.35));
+ R(l-.9,-d+.7,.55,1.45,'#F5F6D7');R(l-.9,d-2.15,.55,1.45,'#F5F6D7');
+ R(l-.55,-.85,.5,1.7,'#222D35');R(-l+.4,-d+.75,.6,1.45,'#FF5959');R(-l+.4,d-2.2,.6,1.45,'#FF5959');
+ R(-l+.45,-.7,.55,1.4,'#E3E8EA');
+ R(front-.3,-d-.35,.8,.55,cor);R(front-.3,d-.2,.8,.55,cor);
+ if(sport){R(-l+.8,-d+.45,.65,h-.9,'#222B35');R(-l+1.15,-d+.7,.45,h-1.4,tom(cor,.3));R(front+.45,-.4,l-front-1.1,.8,'#222B35');R(-l+1.65,-d+1.5,.5,h-3,'#1B2229');}
+ if(pol){R(roofX+.3,-d+1.65,.75,1.3,'#FF4B4B');R(roofX+.3,d-2.95,.75,1.3,'#448CFF');}
+ const out={c,w:c.width/8,h:c.height/8};if(carroCache.size>100)carroCache.clear();carroCache.set(key,out);return out;
+}
+export function desenharCarroHD(ctx,x,y,ang,cor,t,comMotorista=null,moving=true,modelo='emprestado'){
+ const spec=perfilCarro(modelo),sport=modelo==='esportivo',a=Number.isFinite(ang)?ang:0;
+ if(!/^#[0-9a-f]{6}$/i.test(cor||''))cor='#C8553D';
+ const q=spriteCarro(modelo,cor),sm=ctx.imageSmoothingEnabled;ctx.save();ctx.translate(x,y);ctx.rotate(a);
+ ctx.fillStyle='rgba(9,17,24,.22)';ctx.beginPath();ctx.ellipse(.4,.6,spec.comprimento*.55,spec.largura*.53,0,0,Math.PI*2);ctx.fill();
+ if(moving){const k=sport?.23:.12;ctx.fillStyle='rgba(215,222,232,'+k+')';for(let i=0;i<3;i++){const d=(t*13+i*2.8)%8;ctx.fillRect(-spec.comprimento/2-1-d,(-1)**i*(spec.largura/2-1),1.4,.4);}}
+ ctx.imageSmoothingEnabled=false;ctx.drawImage(q.c,-q.w/2,-q.h/2,q.w,q.h);
+ if(!moving){ctx.fillStyle='rgba(255,65,55,.48)';ctx.fillRect(-spec.comprimento/2+.15,-spec.largura/2+.7,.85,1.4);ctx.fillRect(-spec.comprimento/2+.15,spec.largura/2-2.1,.85,1.4);}
+ ctx.restore();ctx.imageSmoothingEnabled=sm;
 }
 // ---- bike de lado, pedal girando
 export function desenharBikeHD(ctx, x, y, ang, t, moving) {

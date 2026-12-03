@@ -78,15 +78,24 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   }
   if (t === T.STREET) {
     const avenue=world.vias?.[y*MAP_W+x]===2,road=(xx,yy)=>[T.ROAD,T.STREET].includes(world.get(xx,yy));
-    P(ctx,px,py,8,8,avenue?'#465363':'#85939B');
-    for(let k=0;k<4;k++)if(hash2(x,y,k+417)>.4)P(ctx,px+1+k*1.5,py+2+k%4,.5,.5,avenue?'#626C77':'#929FA6');
+    P(ctx,px,py,8,8,avenue?'#414C59':'#505B65');
+    for(let k=0;k<4;k++)if(hash2(x,y,k+417)>.4)P(ctx,px+1+k*1.5,py+2+k%4,.5,.5,avenue?'#596572':'#626D76');
     const curb='#B9C3C6',edge='#EFE4CE';
     if(!road(x,y-1)){P(ctx,px,py,8,1.5,curb);P(ctx,px,py+1,8,.5,edge);}
     if(!road(x,y+1)){P(ctx,px,py+6.5,8,1.5,curb);P(ctx,px,py+6.5,8,.5,edge);}
     if(!road(x-1,y)){P(ctx,px,py,1.5,8,curb);P(ctx,px+1,py,.5,8,edge);}
     if(!road(x+1,y)){P(ctx,px+6.5,py,1.5,8,curb);P(ctx,px+6.5,py,.5,8,edge);}
-    if(avenue&&road(x-1,y)&&road(x+1,y)&&!road(x,y-1)&&x%2===0)P(ctx,px+1,py+7.5,5,.5,'#F6D36A');
-    if(avenue&&(world.get(x-1,y)===T.ROAD||world.get(x+1,y)===T.ROAD))for(let k=1;k<7;k+=2)P(ctx,px+2,py+k,3,.8,'#F0F2ED');
+    // Faixa central no eixo de vias de duas pistas; não desenhar no interior do cruzamento.
+    const axis=world.eixo?.[y*MAP_W+x]||0;
+    const left=road(x-1,y),right=road(x+1,y),up=road(x,y-1),down=road(x,y+1);
+    const topLane=!up&&down, leftLane=!left&&right;
+    if(axis===1&&left&&right&&topLane&&x%2===0)P(ctx,px+1,py+7.4,5,.6,avenue?'#F4D472':'#C7C9C7');
+    if(axis===2&&up&&down&&leftLane&&y%2===0)P(ctx,px+7.4,py+1,.6,5,avenue?'#F4D472':'#C7C9C7');
+    // Faixa de pedestres nas entradas da rodovia, antes do encontro das pistas.
+    if(axis===1&&(world.get(x-1,y)===T.ROAD||world.get(x+1,y)===T.ROAD)){const off=world.get(x-1,y)===T.ROAD?1:5;for(let k=1;k<7;k+=2)P(ctx,px+off,py+k,2,.75,'#EDEEE5');}
+    // Calçada e sarjeta com profundidade, sem alterar colisão ou lotes.
+    if(!up)P(ctx,px,py+1.5,8,.5,'#303C47');if(!down)P(ctx,px,py+6,8,.5,'#303C47');
+    if(!left)P(ctx,px+1.5,py,.5,8,'#303C47');if(!right)P(ctx,px+6,py,.5,8,'#303C47');
   }
   if(t===T.ORLA){P(ctx,px,py,3.5,8,'#B26860');P(ctx,px+3.5,py,.5,8,'#F6E6C8');P(ctx,px+4,py,4,8,'#E6D6B9');if(y%2===0)P(ctx,px+1.5,py+1,.5,4,'#FFF0D0');P(ctx,px+7.5,py,.5,8,'#BAAB90');if(y%4===0)P(ctx,px+5,py+2,2,.5,'#B5A78F');}
   if (t === T.ROCK) { P(ctx, px + 1, py + 1, 5, 4, '#7E7A86'); P(ctx, px + 2, py + 1, 3, 1, '#A8A3B0'); P(ctx, px + 1, py + 5, 5, 1, '#55525C'); }
@@ -109,7 +118,7 @@ function detalheTile(ctx, t, x, y, world, tipo) {
   } else if (t === T.BLACK) {
     for (let i = 0; i < 8; i++) P(ctx, px + meia(i, 321), py + meia(i, 322), 0.5, 0.5, r(i, 323) < 0.5 ? 'rgba(0,0,0,.3)' : 'rgba(156,246,200,.25)');
   } else if (t === T.STREET && world.vias?.[y*MAP_W+x]!==2) { // textura das ruas locais
-    for (let j = 0; j < 4; j++) { P(ctx, px, py + j * 2 + 1.5, TS, 0.5, 'rgba(70,60,45,.18)'); for (let k = 0; k < 4; k++) P(ctx, px + k * 2 + (j % 2) + 1.5, py + j * 2, 0.5, 1.5, 'rgba(70,60,45,.14)'); }
+    for(let j=0;j<7;j++)P(ctx,px+meia(j,335),py+meia(j,336),.5,.5,r(j,337)<.5?'rgba(12,24,32,.18)':'rgba(220,230,232,.13)');
     for (let i = 0; i < 4; i++) P(ctx, px + meia(i, 331), py + meia(i, 332), 0.5, 0.5, 'rgba(255,255,255,.25)');
   } else if (t === T.ORLA) {
     P(ctx, px, py, 0.5, TS, 'rgba(255,255,255,.35)'); P(ctx, px + TS - 0.5, py, 0.5, TS, 'rgba(0,0,0,.12)');
