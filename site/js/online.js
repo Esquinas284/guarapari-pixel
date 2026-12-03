@@ -5,7 +5,7 @@ const KEY='gp_online', REC='gp_online_recovery';
 let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
 const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Ver jogadores online e conexão da cidade';
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
-let message='Conectando',authenticated=false,reconnectTimer=null,left=false;
+let message='Conectando',authenticated=false,reconnectTimer=null,left=false,features={},mapPlayers=[],mapAt=0,mapBusy=false,chatPollBusy=false;
 function status(text){if(text)message=text;badge.textContent=authenticated?`● ${online} online`:'○ '+(stopped?'Sessão encerrada':'Reconectando');badge.dataset.connected=String(authenticated);badge.title=message+' · Ver cidade online';}
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
 function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
@@ -21,7 +21,7 @@ function apply(b,preservePending=false){
 export async function initialize(){
   try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
     if(!token){const recovery=localStorage.getItem(REC);b=await request('/api/session',{method:'POST',body:JSON.stringify(recovery?{recovery}:{})});token=b.token;localStorage.setItem(KEY,token);if(b.recovery)localStorage.setItem(REC,b.recovery);}
-    apply(b,true);if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});
+    apply(b,true);if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
@@ -40,11 +40,11 @@ function connect(){
   sock.onopen=()=>{if(ws!==sock)return;sock.send(JSON.stringify({type:'auth',token}));};
   sock.onmessage=e=>{if(ws!==sock)return;try{
     const m=JSON.parse(e.data);
-    if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;status('Conectado');chatCb?.();return;}
+    if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
     if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);peers.set(p.id,{...old,...p,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
   }catch{}};
-  sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();online=0;ws=null;
+  sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
     else{status('Reconectando…');if(!stopped){reconnectTimer=setTimeout(connect,retry+Math.random()*500);retry=Math.min(15000,retry*1.8);}}
     chatCb?.();
@@ -74,7 +74,7 @@ export function openAccount(){
 };
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(ready&&!stopped&&!authenticated)connect();});window.addEventListener('pagehide',()=>save());
 
-setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;status();}).catch(()=>{});},15000);
+setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});},15000);
 // ---- entrar com o @ do Instagram (moradores). Guarda o @ confirmado pelo servidor; o PIN é opcional.
 export function meuArroba(){try{return JSON.parse(localStorage.getItem('gp_arroba')||'null');}catch{return null;}}
 export async function entrarComArroba(u,pin){
@@ -93,7 +93,7 @@ const mudos=()=>{try{return new Set(JSON.parse(localStorage.getItem('gp_mudos')|
 function recebeChat(m){
   if(m.type==='chat_apagar'){for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===m.de)chatLog.splice(i,1);chatCb?.();return;}
   if(m.type==='chat_aviso'){chatCb?.(m);return;}
-  if((m.de!==accountId&&mudos().has(m.de))||chatLog.some(x=>x.id===m.id))return;
+  if(!m.id||typeof m.texto!=='string'||(m.de!==accountId&&mudos().has(m.de)))return;if(chatLog.some(x=>x.id===m.id)){if(m.de===accountId&&m.cid)chatCb?.(m);return;}
   chatLog.push(m);if(chatLog.length>40)chatLog.shift();const p=peers.get(m.de);if(p){p.fala=m.texto;p.falaEm=performance.now();}
   if(m.de===accountId){meuBalao={texto:m.texto,em:performance.now()};}
   chatCb?.(m);
@@ -101,11 +101,19 @@ function recebeChat(m){
 let meuBalao=null;
 export function chat(){return chatLog.filter(m=>m.de===accountId||!mudos().has(m.de));}
 export function aoChat(cb){chatCb=cb;}
-export function enviarChat(texto){const t=String(texto||'').trim().slice(0,120);if(!t||!conectadoChat())return false;try{ws.send(JSON.stringify({type:'chat',texto:t}));return true;}catch{return false;}}
+export function chatHttp(){return !!(features.chatHttp&&ready&&!stopped);}
+export async function atualizarChat(){if(!chatHttp()||chatPollBusy)return;chatPollBusy=true;try{const b=await request('/api/chat');if(Array.isArray(b.messages)){for(const m of b.messages)if(!chatLog.some(x=>x.id===m.id))recebeChat(m);}}catch{}finally{chatPollBusy=false;}}
+export async function enviarChat(texto,cid){const t=String(texto||'').trim().slice(0,120);if(!t||!conectadoChat())return false;
+ if(chatHttp()){try{const m=await request('/api/chat',{method:'POST',body:JSON.stringify({texto:t,cid})});if(m.type==='chat'){recebeChat(m);return true;}return false;}catch(e){if(e.data?.type==='chat_aviso'){recebeChat(e.data);return true;}if(ws?.readyState===1&&authenticated){try{ws.send(JSON.stringify({type:'chat',texto:t,cid}));return true;}catch{}}return false;}}
+ try{ws.send(JSON.stringify({type:'chat',texto:t,cid}));return true;}catch{return false;}
+}
+export function mapaOnline(){const nearby=game?.on&&!game.dentro&&!game.ilha?[...peers.values()].filter(p=>p.room==='city'&&Number.isFinite(p.x)&&Number.isFinite(p.y)):[];const global=!!(features.cityMap&&mapAt&&Date.now()-mapAt<15000);const list=new Map((global?mapPlayers:[]).map(p=>[p.id,p]));for(const p of nearby)list.set(p.id,p);return {global,online,players:[...list.values()].map(p=>({id:p.id,nome:String(p.nome||'Visitante').slice(0,50),nivel:p.nivel,x:p.x,y:p.y}))};}
+export async function atualizarMapa(){if(!features.cityMap||!ready||stopped||mapBusy||Date.now()-mapAt<3000)return;mapBusy=true;try{const b=await request('/api/live-map');mapPlayers=(Array.isArray(b.players)?b.players:[]).filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y));mapAt=Date.now();online=b.online||0;}catch{}finally{mapBusy=false;}}
+
 export function denunciar(de){if(ws?.readyState===1)ws.send(JSON.stringify({type:'denunciar',de}));silenciar(de);}
 export function silenciar(de){const s=mudos();s.add(de);localStorage.setItem('gp_mudos',JSON.stringify([...s]));for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===de)chatLog.splice(i,1);chatCb?.();}
 export function souEu(de){return de===accountId;}
-export function conectadoChat(){return !!(authenticated&&ready&&ws?.readyState===1&&!stopped);}
+export function conectadoChat(){return !!(ready&&!stopped&&(features.chatHttp||(authenticated&&ws?.readyState===1)));}
 // balão de fala (tela) em cima de quem falou, por 6 s
 export function baloes(ctx,toScreen){
   if(!game?.on||game.dentro||game.ilha)return;const agora=performance.now();

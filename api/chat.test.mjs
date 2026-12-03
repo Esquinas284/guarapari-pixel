@@ -20,7 +20,7 @@ test('chat da cidade', async () => {
   try {
     const a = await conecta(await sessao('ana.teste')), b = await conecta(await sessao()), c = await conecta(await sessao()), d = await conecta(await sessao());
     a.send(JSON.stringify({ type: 'chat', texto: 'Oi gente, bora pescar no píer?' })); await espera(300);
-    const m = b.msgs.find(x => x.type === 'chat'); assert.ok(m); assert.equal(m.nome, '@ana.teste'); assert.equal(m.texto, 'Oi gente, bora pescar no píer?');
+    const m = b.msgs.find(x => x.type === 'chat'); assert.ok(m); assert.ok(a.msgs.some(x=>x.id===m.id)); assert.equal(m.nome, '@ana.teste'); assert.equal(m.texto, 'Oi gente, bora pescar no píer?');
     a.send(JSON.stringify({ type: 'chat', texto: 'rápido demais' })); await espera(200);
     assert.ok(a.msgs.some(x => x.type === 'chat_aviso' && /Calma/.test(x.texto)));
     await espera(2600); a.send(JSON.stringify({ type: 'chat', texto: 'me chama no zap 27999998888' })); await espera(300);

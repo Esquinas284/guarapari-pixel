@@ -2,6 +2,7 @@ import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, F
 import { buildWorld } from './world.js';
 import { PATRIMONIO } from './balanco.js';
 import { metas, recomendar, etapaInicial } from './guia.js';
+import { cameraMapa,tela as mapaTela,mundo as mapaMundo,zoomMapa,moverMapa } from './mapnav.js';
 import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos } from './campo.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
@@ -660,22 +661,21 @@ function ligarChat() {
   }
   const badge=()=>{const n=$('#gChatN');n.hidden=!naoLidas;n.textContent=naoLidas>9?'9+':naoLidas;};
   function finish(ok,msg){clearTimeout(timer);const sent=pending;pending=null;feedback=msg;if(ok&&sent&&inp.value.trim()===sent.text)inp.value='';controls();}
-  function submit(t){t=String(t||'').trim();if(!t||pending)return;if(!multiplayer.conectadoChat()){feedback='Sem conexão. Tente novamente quando conectar.';controls();return;}
-    pending={text:t,at:Date.now()};feedback='';if(!multiplayer.enviarChat(t)){finish(false,'Não foi possível enviar. Seu texto foi mantido.');return;}
-    timer=setTimeout(()=>finish(false,'Sem confirmação do servidor. Confira o chat antes de tentar novamente.'),8000);controls();
+  async function submit(t){t=String(t||'').trim();if(!t||pending)return;if(!multiplayer.conectadoChat()){feedback='Sem conexão. Tente novamente quando conectar.';controls();return;}
+    const sent={text:t,at:Date.now(),cid:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)};pending=sent;feedback='';controls();timer=setTimeout(()=>{if(pending===sent)finish(false,multiplayer.chatHttp()?'Sem confirmação. Confira a conversa antes de tentar novamente.':'Servidor antigo não confirmou o chat. A atualização do servidor é necessária.');},16000);if(!await multiplayer.enviarChat(t,sent.cid)&&pending===sent)finish(false,'Não foi possível enviar. Seu texto foi mantido.');
   }
-  multiplayer.aoChat(m=>{if(m?.type==='chat_aviso'){if(pending)finish(false,m.texto);else{feedback=m.texto;controls();}return;}
-    if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&Number(m.at)>=pending.at-5000)finish(true,'✓ Mensagem entregue à cidade.');
+  multiplayer.aoChat(m=>{if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+    if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&(m.cid?m.cid===pending.cid:Number(m.at)>=pending.at-5000&&m.texto===pending.text))finish(true,'✓ Mensagem entregue à cidade.');
     if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
-    if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
+    if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)&&Date.now()-Number(m.at)<30000){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
   });
-  function toggle(open){box.hidden=!open;document.body.classList.toggle('chat-open',open);if(open){closeSheet();naoLidas=0;badge();if(jogo?.on){jogo.keys.clear();jogo.joy={x:0,y:0};jogo.alvo=null;jogo.rota=[];jogo.p.vx=jogo.p.vy=0;$('#joy i').style.transform='';}desenha();}else inp.blur();}
+  function toggle(open){box.hidden=!open;document.body.classList.toggle('chat-open',open);if(open){closeSheet();naoLidas=0;badge();if(jogo?.on){jogo.keys.clear();jogo.joy={x:0,y:0};jogo.alvo=null;jogo.rota=[];jogo.p.vx=jogo.p.vy=0;$('#joy i').style.transform='';}desenha();multiplayer.atualizarChat();}else inp.blur();}
   $('#gChat').onclick=()=>toggle(box.hidden);$('#chatX').onclick=()=>toggle(false);
   inp.addEventListener('keydown',e=>e.stopPropagation());inp.addEventListener('keyup',e=>e.stopPropagation());
   $('#chatQuick').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>submit(b.dataset.say));
   $('#chatForm').onsubmit=e=>{e.preventDefault();submit(inp.value);};
   const viewport=window.visualViewport;if(viewport){const fit=()=>box.style.setProperty('--keyboard',Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px');viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);fit();}
-  controls();
+  setInterval(()=>{if(!box.hidden)multiplayer.atualizarChat();},4000);controls();
 }
 
 function openJornal() {
@@ -1091,9 +1091,9 @@ async function openVisual() {
 }
 function openOnline(){
   const st=multiplayer.liveStatus();
-  openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>Jogadores na sua área</h3><div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button>${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
+  openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>Jogadores na sua área</h3><div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button>${jogando()?'<button class="btn wide" id="onlineMap">🗺️ Ver jogadores no mapa</button>':''}${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
   function refresh(){const live=multiplayer.liveStatus(),el=$('#onlinePlayers');if(!el)return;el.innerHTML=(live.players.length?live.players.map(p=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.nivel?'Nível '+p.nivel:'Online agora'}</small></div></div>`).join(''):'<p class="hint">Nenhum outro jogador visível nesta área agora. Os moradores do mapa que não estão jogando são personagens da cidade.</p>');}
-  refresh();$('#onlineRefresh').onclick=openOnline;$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
+  refresh();$('#onlineRefresh').onclick=openOnline;$('#onlineMap')?.addEventListener('click',openWorldMap);$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
 }
 document.addEventListener('gp:online',()=>{if(city)openOnline();});
 function openEu() {
@@ -1173,6 +1173,7 @@ function updateExploreHud(t) {
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
   x.imageSmoothingEnabled=false;x.clearRect(0,0,w,h);x.drawImage(staticCv,left*R,top*R,sw*R,sh*R,0,0,w,h);
   if (target) {x.fillStyle='#FFD166';x.beginPath();x.arc(Math.max(4,Math.min(w-4,(target.x-left)*scale)),Math.max(4,Math.min(h-4,(target.y-top)*scale)),4,0,Math.PI*2);x.fill();}
+  if(!jogo.dentro&&!jogo.ilha){for(const p of multiplayer.mapaOnline().players){const px=(p.x-left)*scale,py=(p.y-top)*scale;if(px<0||py<0||px>w||py>h)continue;x.fillStyle='#64E9D3';x.strokeStyle='#10253e';x.lineWidth=1.5;x.beginPath();x.arc(px,py,3.5,0,Math.PI*2);x.fill();x.stroke();}}
   x.strokeStyle='#10253e';x.lineWidth=2;x.fillStyle='#fff';x.beginPath();x.arc((jogo.p.x-left)*scale,(jogo.p.y-top)*scale,4,0,Math.PI*2);x.fill();x.stroke();
   can.style.opacity=jogo.dentro||jogo.ilha?'.55':'1';
 }
@@ -1182,16 +1183,31 @@ function navigateTo(target,label='Destino') {
   if(!ok) {toast('🧭 Destino marcado. Use o joystick para se aproximar.');return;}
   toast('🧭 Rota: '+label);
 }
-function openWorldMap() {
-  if(!jogo?.p)return;
-  openSheet(`<h2>🗺️ Mapa da cidade</h2><p class="hint">Toque num ponto para traçar uma rota com seu transporte. Branco = você; amarelo = objetivo. Cinza escuro = avenida; vermelho = ciclovia/calçadão.</p><canvas id="cityMap" width="192" height="480" aria-label="Mapa de navegação"></canvas><p class="hint">● Verde-água: pontos urbanos</p><button class="btn primary wide" id="mapSearch">🔎 Buscar locais e atividades</button><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">📍 O que fazer por aqui?</button>`,'worldmap');
-  const el=$('#cityMap'),x=el.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(staticCv,0,0,el.width,el.height);
-  function point(p,color){if(!p)return; x.fillStyle=color;x.strokeStyle='#142332';x.lineWidth=2;x.beginPath();x.arc(p.x/WORLD_W*el.width,p.y/WORLD_H*el.height,4,0,Math.PI*2);x.fill();x.stroke();}
-  for(const e of world.equipamentos||[])point({x:(e.x+.5)*TS,y:(e.y+.5)*TS},'#64E9D3');point(destinationNow(),'#FFD166');point(jogo.p,'#FFFFFF');
-  x.font='10px sans-serif';x.fillStyle='#fff';x.strokeStyle='#0B1730';x.lineWidth=2;
-  for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const px=b.lx/MAP_W*el.width,py=b.ly/MAP_H*el.height;x.strokeText(b.nome,px,py);x.fillText(b.nome,px,py);}
-  el.onclick=e=>{const r=el.getBoundingClientRect();navigateTo({x:(e.clientX-r.left)/r.width*WORLD_W,y:(e.clientY-r.top)/r.height*WORLD_H},'ponto do mapa');};
-  $('#mapSearch').onclick=openPointList;$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+function openWorldMap(){
+ if(!jogo?.p)return;
+ openSheet('<h2>🗺️ Mapa da cidade</h2><div class="mapControls"><button id="mapMinus" aria-label="Diminuir zoom">−</button><button id="mapPlus" aria-label="Aumentar zoom">+</button><button id="mapMe">📍 Eu</button><button id="mapAll">Cidade inteira</button></div><canvas id="cityMap" width="480" height="600" aria-label="Mapa interativo: arraste, use dois dedos ou os botões de zoom"></canvas><div id="mapInfo" class="hint" role="status"></div><p class="hint">⚪ Você · 🟢 Jogadores online · 🟡 Objetivo · 🔵 Locais. Toque para selecionar, arraste para navegar.</p><button class="btn primary wide" id="mapRoute" disabled>🧭 Traçar rota até o ponto</button><button class="btn wide" id="mapSearch">🔎 Buscar locais</button><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">Atividades</button>','worldmap');
+ const el=$('#cityMap'),x=el.getContext('2d'),w=el.width,h=el.height;let cam=cameraMapa(w,h,WORLD_W,WORLD_H,2.5,jogo.p.x,jogo.p.y),selected=null,hit=[],down=null,pointers=new Map(),dragged=false;
+ const loc=e=>{const r=el.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*w,y:(e.clientY-r.top)/r.height*h};};
+ function point(p,color,r,label){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;const q=mapaTela(cam,p);if(q.x<0||q.y<0||q.x>w||q.y>h)return;x.fillStyle=color;x.strokeStyle='#10253e';x.lineWidth=2;x.beginPath();x.arc(q.x,q.y,r,0,Math.PI*2);x.fill();x.stroke();if(label){x.font='bold 13px sans-serif';x.strokeStyle='#0B1730';x.lineWidth=3;x.strokeText(label,q.x+9,q.y-7);x.fillStyle='#fff';x.fillText(label,q.x+9,q.y-7);hit.push({p,q});}}
+ function render(){if(!el.isConnected||$('#sheet').classList.contains('hidden'))return;hit=[];x.fillStyle='#0B2545';x.fillRect(0,0,w,h);const top=mapaTela(cam,{x:0,y:0});x.imageSmoothingEnabled=false;x.drawImage(staticCv,top.x,top.y,WORLD_W*cam.escala,WORLD_H*cam.escala);
+  for(const e of world.equipamentos||[])point({x:(e.x+.5)*TS,y:(e.y+.5)*TS},'#55A9FF',4);
+  for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const q=mapaTela(cam,{x:b.lx*TS,y:b.ly*TS});if(q.x<0||q.y<0||q.x>w||q.y>h)continue;x.font='12px sans-serif';x.strokeStyle='#0B1730';x.lineWidth=3;x.strokeText(b.nome,q.x,q.y);x.fillStyle='#fff';x.fillText(b.nome,q.x,q.y);}
+  const live=multiplayer.mapaOnline();for(const p of live.players)point(p,'#64E9D3',6,cam.zoom>=2||selected?.id===p.id?p.nome:null);
+  // dots remain selectable at overview zoom
+  for(const p of live.players){const q=mapaTela(cam,p);if(!hit.some(z=>z.p.id===p.id)&&q.x>=0&&q.y>=0&&q.x<=w&&q.y<=h)hit.push({p,q});}
+  point(destinationNow(),'#FFD166',6);if(!jogo.dentro&&!jogo.ilha)point(jogo.p,'#fff',7,'Você');if(selected)point(selected,'#FFB86B',8);
+  $('#mapInfo').textContent=(selected?'Selecionado: '+(selected.nome||'ponto do mapa')+' · ':'')+Math.round(cam.zoom*100)+'% · '+live.players.length+' jogadores no mapa · '+(live.global?'cidade inteira (áreas públicas)':'apenas jogadores próximos disponíveis');
+  $('#mapRoute').disabled=!selected||!!jogo.dentro||!!jogo.ilha;
+ }
+ function select(p){const q=hit.filter(z=>z.p.id).sort((a,b)=>Math.hypot(a.q.x-p.x,a.q.y-p.y)-Math.hypot(b.q.x-p.x,b.q.y-p.y))[0];if(q&&Math.hypot(q.q.x-p.x,q.q.y-p.y)<16){selected={...q.p};}else{const m=mapaMundo(cam,p);if(m.x<0||m.y<0||m.x>=WORLD_W||m.y>=WORLD_H)return;selected=m;}render();}
+ el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);const p=loc(e);pointers.set(e.pointerId,p);if(pointers.size===1){down=p;dragged=false;}else{dragged=true;down=null;}};
+ el.onpointermove=e=>{if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId),p=loc(e);if(pointers.size===2){const q=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1],d0=Math.hypot(old.x-q.x,old.y-q.y),d1=Math.hypot(p.x-q.x,p.y-q.y);if(d0>5&&d1>5){cam=zoomMapa(cam,cam.zoom*d1/d0,{x:(old.x+q.x)/2,y:(old.y+q.y)/2});cam=moverMapa(cam,(p.x-old.x)/2,(p.y-old.y)/2);}dragged=true;}else if(down){if(Math.hypot(p.x-down.x,p.y-down.y)>7)dragged=true;if(dragged)cam=moverMapa(cam,p.x-old.x,p.y-old.y);}pointers.set(e.pointerId,p);render();};
+ el.onpointerup=e=>{const p=loc(e);pointers.delete(e.pointerId);if(!dragged&&down)select(p);if(!pointers.size)down=null;};el.onpointercancel=e=>{pointers.delete(e.pointerId);down=null;dragged=true;};el.onlostpointercapture=e=>pointers.delete(e.pointerId);
+ el.onwheel=e=>{e.preventDefault();cam=zoomMapa(cam,cam.zoom*(e.deltaY<0?1.25:.8),loc(e));render();};
+ $('#mapPlus').onclick=()=>{cam=zoomMapa(cam,cam.zoom*1.5);render();};$('#mapMinus').onclick=()=>{cam=zoomMapa(cam,cam.zoom/1.5);render();};$('#mapMe').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H,3,jogo.p.x,jogo.p.y);render();};$('#mapAll').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H);render();};$('#mapRoute').onclick=()=>{if(selected)navigateTo(selected,selected.nome||'ponto do mapa');};
+ $('#mapSearch').onclick=openPointList;$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+ let busy=false;async function refresh(){if(!el.isConnected||$('#sheet').classList.contains('hidden')){clearInterval(timer);return;}if(!busy){busy=true;try{await multiplayer.atualizarMapa();}finally{busy=false;}}if(el.isConnected&&!$('#sheet').classList.contains('hidden'))render();}
+ const timer=setInterval(refresh,4000);render();refresh();
 }
 function openUrban(){
  const list=world.equipamentos||[];
