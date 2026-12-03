@@ -69,9 +69,10 @@ function resize() {
     Object.assign(cv.style, { width: W * k + 'px', height: H * k + 'px', left: (innerWidth - W * k) / 2 + 'px', top: (innerHeight - H * k) / 2 + 'px' });
     return;
   }
-  DPR = Math.min(LEVE ? 1.5 : 3, window.devicePixelRatio || 1);
-  W = innerWidth; H = innerHeight;
-  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  const mobile=matchMedia('(max-width:759px), (pointer:coarse) and (max-height:540px)').matches;
+  DPR = Math.min(LEVE ? 1.5 : mobile ? 2 : 3, window.devicePixelRatio || 1);
+  const rect=cv.getBoundingClientRect();W=Math.max(1,Math.round(rect.width||innerWidth));H=Math.max(1,Math.round(rect.height||innerHeight));
+  const cw=Math.round(W*DPR),ch=Math.round(H*DPR);if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;}
   cam.z = snapZ(cam.z); clampCam();
 }
 function zoomAt(sx, sy, nz, snap = true) {
@@ -336,7 +337,7 @@ function vinheta() { // bordas levemente escuras: dá profundidade e foco no cen
 }
 function seguirJogador() {
   if (fly) return;
-  const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * 0.48 / cam.z;
+  const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * (W<760?.47:.48) / cam.z;
   cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; clampCam();
 }
 let ultimoQuadro = 0;
@@ -875,7 +876,7 @@ const jogoUI = {
     if (key === jogoUI._k) return; jogoUI._k = key;
     const b = $('#gFalar');
     if (!p) { b.hidden = true; return; }
-    b.hidden = false; b.textContent = p.label;b.dataset.kind=p.tipo;
+    b.hidden = false; b.textContent = p.label;b.title=p.label;b.setAttribute('aria-label',p.label);b.dataset.kind=p.tipo;
   },
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
@@ -972,7 +973,7 @@ function iniciarJogo(eu) {
   $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Proteja seu @ com PIN no Perfil para ativar o modo Hokage.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
-  const z = snapZ(W < 760 ? 5 : 6);
+  const z = snapZ(W < 760 ? (W<350?4.5:5) : 6);
   flyTo(jogo.p.x, jogo.p.y, z, 900);
   jogoUI._k = null; jogoUI.hud();
   if (!prog.apelido) prog.apelido = jogo.p.nome;
@@ -1188,7 +1189,7 @@ function eventoHud() {
   const ev = eventoAgora(), dest = eventoDestino(ev), min = Math.max(1, Math.ceil(ev.resta / 60e3));
   let la = 0; if (dest && !jogo.dentro && !jogo.ilha) for (const p of multiplayer.mapaOnline().players) if (Math.hypot(p.x - dest.x, p.y - dest.y) < 140) la++;
   el.hidden = false; $('#gEvIco').textContent = ev.e; $('#gEvNome').textContent = `${ev.nome} · 2x`;
-  $('#gEvInfo').textContent = `${ev.desc} · ${min} min${la ? ` · 👥 ${la} lá agora` : ''}`;
+  $('#gEvInfo').textContent = `${ev.desc} · ${min} min${la ? ` · 👥 ${la} lá agora` : ''}`;el.title=ev.nome+' · '+ev.desc+' · '+min+' min';
   el.classList.toggle('acaba', min <= 2);
   if (evSlot !== null && evSlot !== ev.slot) { jogo.som('missao'); jogoUI.banner(`${ev.e} ${ev.nome}!`, `${ev.desc} pelos próximos 15 min. Toque no aviso pra ir até lá.`); }
   evSlot = ev.slot;
@@ -1392,7 +1393,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;$('#achShare').onclick=openShareAchievement;$('#achTreasure').onclick=openTreasureHall;
 }
 function openGameMenu(){
-  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['🎡','Roleta da sorte',girarRoleta],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
@@ -1428,7 +1429,7 @@ let painelCarro=null;
 function atualizarPainelCarro(){
  const ativo=jogando()&&jogo?.p?.modo==='carro'&&!jogo.dentro&&!jogo.ilha&&!sheetOpen();
  if(!ativo){if(painelCarro)painelCarro.hidden=true;return;}
- if(!painelCarro){painelCarro=document.createElement('div');painelCarro.setAttribute('aria-label','Painel do veículo');Object.assign(painelCarro.style,{position:'fixed',bottom:matchMedia('(pointer: coarse)').matches?'calc(150px + env(safe-area-inset-bottom, 0px))':'16px',left:'12px',zIndex:'49',background:'#101d30ef',border:'2px solid #63798c',borderRadius:'9px',padding:'8px 12px',color:'#e6f0f4',font:'600 12px Pixelify Sans, sans-serif',minWidth:'130px',pointerEvents:'none',boxShadow:'0 3px 12px #0005'});painelCarro.innerHTML='<div style="font-size:10px;letter-spacing:1px;color:#97B5C9">GARAGEM • PAINEL</div><div data-model></div><div style="font-size:29px;color:#FFD166"><span data-kmh>0</span> <small style="font-size:10px">km/h</small></div><div style="height:5px;background:#344457;border-radius:3px;overflow:hidden"><div data-meter style="height:100%;background:#64e9d3;width:0"></div></div>';document.body.append(painelCarro);}
+ if(!painelCarro){painelCarro=document.createElement('div');painelCarro.id='gpCarPanel';painelCarro.setAttribute('aria-label','Painel do veículo');Object.assign(painelCarro.style,{position:'fixed',bottom:matchMedia('(pointer: coarse)').matches?'calc(150px + env(safe-area-inset-bottom, 0px))':'16px',left:'12px',zIndex:'49',background:'#101d30ef',border:'2px solid #63798c',borderRadius:'9px',padding:'8px 12px',color:'#e6f0f4',font:'600 12px Pixelify Sans, sans-serif',minWidth:'130px',pointerEvents:'none',boxShadow:'0 3px 12px #0005'});painelCarro.innerHTML='<div style="font-size:10px;letter-spacing:1px;color:#97B5C9">GARAGEM • PAINEL</div><div data-model></div><div style="font-size:29px;color:#FFD166"><span data-kmh>0</span> <small style="font-size:10px">km/h</small></div><div style="height:5px;background:#344457;border-radius:3px;overflow:hidden"><div data-meter style="height:100%;background:#64e9d3;width:0"></div></div>';document.body.append(painelCarro);}
  painelCarro.hidden=false;const spec=perfilCarro(jogo.p.veic?.proprio),v=jogo.velocidade();
  painelCarro.querySelector('[data-model]').textContent=spec.nome;painelCarro.querySelector('[data-kmh]').textContent=v;painelCarro.querySelector('[data-meter]').style.width=Math.min(100,v/(spec.max*.9)*100)+'%';
 }
@@ -1594,15 +1595,23 @@ async function tirarFoto() {
 }
 // joystick (celular)
 function ligarJoystick() {
-  const j = $('#joy'), knob = j.querySelector('i'); let id = null, c0 = null;
-  const set = (e) => { const R = 44; let dx = e.clientX - c0.x, dy = e.clientY - c0.y; const d = Math.hypot(dx, dy); if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-    knob.style.transform = `translate(${dx}px, ${dy}px)`; jogo.joy = { x: dx / R, y: dy / R }; };
-  j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); const r = j.getBoundingClientRect(); c0 = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; set(e); e.preventDefault(); });
-  j.addEventListener('pointermove', e => { if (e.pointerId === id && !sheetOpen()) set(e); });
-  const end = e => { if (e.pointerId !== id) return; id = null; knob.style.transform = ''; if (jogo) jogo.joy = { x: 0, y: 0 }; };
-  j.addEventListener('pointerup', end); j.addEventListener('pointercancel', end);
+  const j=$('#joy'),knob=j.querySelector('i');let id=null,c0=null,R=30;
+  const reset=()=>{id=null;c0=null;knob.style.transform='';if(jogo)jogo.joy={x:0,y:0};};
+  const set=e=>{if(!c0||!jogo?.on)return;let dx=e.clientX-c0.x,dy=e.clientY-c0.y;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d;}
+    knob.style.transform='translate('+dx+'px,'+dy+'px)';const m=Math.min(1,d/R),v=m<.12?0:(m-.12)/.88;jogo.joy={x:d?((e.clientX-c0.x)/d)*v:0,y:d?((e.clientY-c0.y)/d)*v:0};};
+  j.addEventListener('pointerdown',e=>{if(id!==null||!jogo?.on||sheetOpen())return;id=e.pointerId;const r=j.getBoundingClientRect(),k=knob.getBoundingClientRect();R=Math.max(12,(r.width-k.width)/2-4);c0={x:r.left+r.width/2,y:r.top+r.height/2};try{j.setPointerCapture(id);}catch{}set(e);e.preventDefault();});
+  j.addEventListener('pointermove',e=>{if(e.pointerId===id&&!sheetOpen())set(e);});
+  const end=e=>{if(e.pointerId===id)reset();};
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])j.addEventListener(name,end);
+  addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
 }
-
+function ligarInterfaceMobile(){
+ const b=$('#gMobileFocus');if(!b)return;let focus=false;try{focus=localStorage.getItem('gp_mobile_focus')==='1';}catch{}
+ const apply=()=>{document.body.classList.toggle('gp-focus',focus);b.setAttribute('aria-pressed',String(focus));b.textContent=focus?'⊞':'◉';b.title=focus?'Mostrar missão e evento':'Ocultar missão e evento';};
+ b.onclick=()=>{focus=!focus;try{localStorage.setItem('gp_mobile_focus',focus?'1':'0');}catch{}apply();};apply();
+ const vp=window.visualViewport;const fit=()=>{const h=vp?.height||innerHeight;document.documentElement.style.setProperty('--gp-visible-h',Math.round(h)+'px');};
+ if(vp){vp.addEventListener('resize',fit);vp.addEventListener('scroll',fit);}addEventListener('resize',fit);fit();
+}
 // ---------- tempo real: busca a cidade de novo a cada 30 s e mostra quem chegou ----------
 const assinatura = c => `${c.atualizado_em}|${c.populacao}|${c.moradores.length}|${c.moradores.map(m => m.u + m.s + m.b + (m.pt || '')).join(',').length}`;
 let atualizando = false;
@@ -1627,7 +1636,8 @@ async function atualizar() {
 }
 
 async function boot() {
-  resize(); addEventListener('resize', () => { resize(); });
+  ligarInterfaceMobile();resize(); addEventListener('resize', () => { resize(); });
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>resize()).observe(cv);
   try { await document.fonts.load('10px "Press Start 2P"'); } catch {}
   city = await loadCity();
   montar();

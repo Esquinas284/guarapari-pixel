@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@400;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=hokage-27-fuga">
+<link rel="stylesheet" href="mobile.css?v=32">
 </head>
 <body>
 <canvas id="map" aria-label="Mapa de Guarapari Pixel"></canvas>
@@ -52,6 +53,7 @@
     <span>🐚 <b id="gConchasN">0</b></span>
     <button id="gRoleta" hidden aria-label="Roleta da sorte">🎡</button>
   </div>
+  <button id="gMobileFocus" aria-label="Alternar informações na tela" aria-pressed="false" title="Modo foco">◉</button>
   <div id="gExplore"><div id="gCol"><button id="gTarget" aria-label="Minha evolução e próximo passo"><small>⭐ PRÓXIMO PASSO</small><b id="gTargetText">Escolha sua próxima aventura</b><small id="gTargetDistance"></small></button><button id="gEvento" hidden aria-label="Evento da hora"><span id="gEvIco">🎉</span><span><b id="gEvNome"></b><small id="gEvInfo"></small></span></button></div><button id="gMini" aria-label="Abrir mapa da cidade"><canvas id="gMiniCanvas" width="76" height="64"></canvas><span id="gPlace">Guarapari</span></button><button id="gBusQuick" aria-label="Abrir mapa de ônibus" title="Ônibus">🚌</button></div>
   <button id="gBico" hidden></button>
   <div id="joy" aria-hidden="true"><i></i></div>
@@ -96,6 +98,6 @@
 <div id="toast" class="ui"></div>
 <div id="loading"><div class="crab big"></div><p>Carregando Guarapari Pixel…</p></div>
 
-<script type="module" src="js/bootstrap.js?v=malha-31b"></script>
+<script type="module" src="js/bootstrap.js?v=mobile-32"></script>
 </body>
 </html>

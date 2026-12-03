@@ -1037,11 +1037,11 @@ export class Jogo {
     }
     const [sx, sy] = toScreen(this.p.x, this.p.y - (this.p.modo === 'pe' ? 11 : this.p.modo === 'carro' ? 9 : 15));
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-    ctx.font = '600 13px "Pixelify Sans", sans-serif';
+    const compact=typeof window!=='undefined'&&window.innerWidth<760;ctx.font = '600 '+(compact?11:13)+'px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;
-    ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
+    ctx.lineWidth = compact?2.5:3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
     const tit=this.fundador?TITULO_FUNDADOR:(this.p.look?.fantasia==='policial'&&this.policia.tag())||this.quests.titulo||this.policia.tag()||this.carreira.cargo();
-    if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle=this.fundador?'#FFD166':'#B8E0D2';ctx.fillText('« '+tit+' »',sx,sy-19); }
+    if (tit) { ctx.font = '600 '+(compact?9:10)+'px "Pixelify Sans", sans-serif'; ctx.lineWidth = compact?2:3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle=this.fundador?'#FFD166':'#B8E0D2';ctx.fillText('« '+tit+' »',sx,sy-19); }
     if (this.pet && this.p.modo !== 'carro' && this.p.modo!=='jet') {
       const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
