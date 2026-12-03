@@ -1,3 +1,4 @@
+import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import { GESTOS } from './social.js';
 import { paradaMaisProxima,podeEmbarcar,nomeParada,ordenarParadas,acaoOnibus,distribuirRotulos } from './onibus.js';
 import { aventura } from './aventura.js';
@@ -966,7 +967,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  $('#gGestosPanel').hidden=true;jogo.start(eu); $('#gCorrer').classList.remove('on');jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
+  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Proteja seu @ com PIN no Perfil para ativar o modo Hokage.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? 5 : 6);
@@ -1108,7 +1109,7 @@ document.addEventListener('gp:online',()=>{if(city)openOnline();});
 function openEu() {
   const fx = prog.faixa();
   openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
-    <p class="big">Nível ${fx.n}<small>${esc(fx.titulo)}</small></p>
+    <p class="big">${jogo.fundador?'⚡ '+TITULO_FUNDADOR:'Nível '+fx.n}<small>${jogo.fundador?'Modo fundador · acesso livre · fora do ranking':esc(fx.titulo)}</small></p>${jogo.fundador?'<button class="btn primary wide" id="hokageLook">⚡ Equipar manto de chakra</button>':''}
     <div class="bar"><i style="width:${Math.round(fx.de / fx.ate * 100)}%"></i></div><p class="hint">${fx.de}/${fx.ate} XP pro próximo nível</p>
     <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🏡 Patrimônio nível ${jogo.patrimonio().casa}</span>
       <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
@@ -1126,13 +1127,14 @@ function openEu() {
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (venda no mercado), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
+  $('#hokageLook')?.addEventListener('click',()=>{jogo.p.look=lookNaruto(jogo.p.look);closeSheet();toast('⚡ Manto de chakra equipado!');});
   $('#eRank').onclick = () => openRanking();$('#eAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};
   body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
     const tem = multiplayer.meuArroba()?.temPin;
     const pin = prompt(tem ? 'Novo PIN (4 a 6 números). Deixe vazio pra tirar o PIN:' : 'Crie um PIN de 4 a 6 números. Ele vai ser pedido quando você entrar com seu @ em outro celular:');
     if (pin === null) return;
-    try { await multiplayer.definirPin(pin.trim()); toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
+    try { await multiplayer.definirPin(pin.trim());if(arrobaFundador(jogo.morador?.u)){jogo.fundador=multiplayer.fundadorAtivo();prog.fundador=jogo.fundador;jogo.carreira.fundador=jogo.fundador;if(jogo.fundador){jogo.p.look=lookNaruto(jogo.p.look);jogo.run=true;}else{delete jogo.p.look.fundador;jogo.run=false;}$('#gCorrer').classList.toggle('on',jogo.run);} toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
     catch (e) { toast('⚠️ ' + (e.message || 'Não deu pra salvar o PIN')); }
   });
   $('#eQual').onclick = () => { try { localStorage.setItem('gp_qualidade', LEVE ? 'alta' : 'leve'); } catch {} location.reload(); }; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
@@ -1142,14 +1144,14 @@ async function openRanking(cat = 'xp') {
   if (!CATS.some(([k]) => k === cat)) cat = 'xp';
   openSheet(`<h2>Ranking de Guarapari Pixel</h2>
     <div class="avtabs">${CATS.map(([k,n]) => `<button class="tag ${k === cat ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
-    <button class="btn wide" id="rankTreasure">💰 Hall do tesouro de 1677</button><div id="rkLista"><p class="hint">Carregando...</p></div>`, 'ranking');
+    ${jogo?.fundador?'<p class="hint">Modo Hokage · conta de criação fora da competição.</p>':''}<button class="btn wide" id="rankTreasure">💰 Hall do tesouro de 1677</button><div id="rkLista"><p class="hint">Carregando...</p></div>`, 'ranking');
   body.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => openRanking(b.dataset.cat));
   $('#rankTreasure').onclick=openTreasureHall;
   const el = $('#rkLista');
   async function refresh() {
     if ($('#rkLista') !== el || sheet.classList.contains('hidden')) return;
     await prog.enviar();
-    const r = await prog.ranking(cat);
+    const r = await prog.ranking(cat);if(r){const index=r.top.findIndex(x=>x.nome==='@o.yagoporto');if(index>=0){r.top=r.top.filter(x=>x.nome!=='@o.yagoporto');r.total=Math.max(0,r.total-1);if(r.voce?.pos>index+1)r.voce.pos--; }if(r.voce?.nome==='@o.yagoporto')r.voce=null;}
     if ($('#rkLista') !== el || sheet.classList.contains('hidden')) return;
     if (!r) { el.innerHTML = '<p class="empty">Ranking temporariamente indispon\u00edvel. Confira o indicador de salvamento e tente novamente.</p>'; }
     else {
@@ -1632,7 +1634,7 @@ async function boot() {
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir(jogoUI._poi||null);
-    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada'); };
+    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho

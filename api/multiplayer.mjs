@@ -30,6 +30,7 @@ async function carregaMoradores() {
 }
 const normU = u => String(u || '').trim().replace(/^@+/, '').toLowerCase();
 const handleOf = id => one('SELECT u, pin FROM handles WHERE account=?', id);
+const handleFundador='o.yagoporto';const excluido=id=>handleOf(id)?.u===handleFundador;const filtroRanking="NOT EXISTS (SELECT 1 FROM handles h WHERE h.account=scores.account AND h.u='o.yagoporto')";
 const origins = new Set(['https://guaraparipixel.vercel.app','https://guaraparipixel-ten.vercel.app','https://esquinas284.github.io', ...(process.env.ORIGINS || '').split(',').filter(Boolean)]);
 const hash = s => createHash('sha256').update(s).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -57,7 +58,7 @@ const server=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://local'),p=u.pathname,o=req.headers.origin;
     if(o&&!origins.has(o))return reply(req,res,403,{erro:'Origem não autorizada'});
     if(req.method==='OPTIONS')return reply(req,res,204,{});
-    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
+    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
     const ip=req.socket.remoteAddress;
     if(p==='/api/session'&&req.method==='POST'){
       if(!limit('new:'+ip,200,60000))return reply(req,res,429,{erro:'Aguarde'});
@@ -93,10 +94,10 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/conquistas/tesouro'&&req.method==='GET'){return reply(req,res,200,resumoTesouro(db,a?.id));}
     if(p==='/api/ranking'&&req.method==='GET'){
       const cat=Object.hasOwn(caps,u.searchParams.get('cat'))?u.searchParams.get('cat'):'xp';
-      const rows=db.prepare(`SELECT * FROM scores WHERE ${cat}>0 ORDER BY ${cat} DESC,updated ASC LIMIT 50`).all();
+      const rows=db.prepare(`SELECT * FROM scores WHERE ${cat}>0 AND ${filtroRanking} ORDER BY ${cat} DESC,updated ASC LIMIT 50`).all();
       const pub=j=>({nome:j.name,nivel:Math.floor((1+Math.sqrt(1+j.xp/7.5))/2),xp:j.xp,peixes:j.peixes,fresco:j.fresco,album:j.album,eu:j.account===a?.id});
-      const me=a&&one('SELECT * FROM scores WHERE account=?',a.id);const pos=me&&me[cat]>0?one(`SELECT COUNT(*)+1 n FROM scores WHERE ${cat}>? OR (${cat}=? AND updated<?)`,me[cat],me[cat],me.updated).n:0;
-      return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
+      const me=a&&!excluido(a.id)&&one('SELECT * FROM scores WHERE account=?',a.id);const pos=me&&me[cat]>0?one(`SELECT COUNT(*)+1 n FROM scores WHERE ${filtroRanking} AND (${cat}>? OR (${cat}=? AND updated<?))`,me[cat],me[cat],me.updated).n:0;
+      return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0 AND ${filtroRanking}`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
@@ -119,7 +120,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/placar'&&req.method==='POST'){
       if(!limit('score:'+a.id,1,4000))return reply(req,res,429,{erro:'Aguarde'});
-      score(a,await body(req));return reply(req,res,200,{ok:true});
+      const b=await body(req);if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});score(a,b);return reply(req,res,200,{ok:true});
     }
     if(p==='/api/transfer'&&req.method==='POST'){const code=secret();run('INSERT INTO transfers VALUES(?,?,?)',hash(code),a.id,now()+300000);return reply(req,res,200,{code,expires:300});}
     if(p==='/api/transfer/redeem'&&req.method==='POST'){
@@ -158,7 +159,7 @@ wss.on('connection',ws=>{
   const authTimeout=setTimeout(()=>{if(!id)ws.close(1008,'auth');},5000);
   ws.on('message',raw=>{try{
     if(now()-window>1000){count=0;window=now();}if(++count>20)return ws.close(1008,'rate');
-    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id,features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true}});for(const m of historico.slice(-20))send(ws,m);return;}
+    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id,features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true}});for(const m of historico.slice(-20))send(ws,m);return;}
     if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws)peer.state=null;return;}
     if(b.type==='chat'){const peer=peers.get(id);if(peer?.ws===ws)falar(id,peer,b);return;}
     if(b.type==='denunciar'){denunciar(id,b);return;}
@@ -167,7 +168,8 @@ wss.on('connection',ws=>{
     const peer=peers.get(id);if(peer?.ws!==ws)return;
     const old=peer.state;const t=now();if(old&&old.room===b.room&&Math.hypot(old.x-b.x,old.y-b.y)>Math.max(100,(t-old.at)/1000*160))return;
     const look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v))look[k]=v;
-    peer.state={id,x:b.x,y:b.y,modo:b.modo==='jet'&&b.room==='city'?'jet':'pe',ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:b.room==='city'&&b.modo!=='jet'&&!b.moving&&['wave','dance','clap','cheer','heart','sit'].includes(b.gesto)?b.gesto:null,look,nome:(h=>h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24))(handleOf(id)),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
+    const h=handleOf(id),fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;
+    peer.state={id,x:b.x,y:b.y,fundador,modo:b.modo==='jet'&&b.room==='city'?'jet':'pe',ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:b.room==='city'&&b.modo!=='jet'&&!b.moving&&['wave','dance','clap','cheer','heart','sit'].includes(b.gesto)?b.gesto:null,look,nome:(h=>h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24))(handleOf(id)),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });

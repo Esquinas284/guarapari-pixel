@@ -1,3 +1,4 @@
+import { desenharNaruto } from './fundador.js';
 // O boneco de Guarapari Pixel (7 x 13 px): o mesmo desenho no mapa, nas fichas, nos cards e no jogo.
 // Visual = pele, cabelo (cor e estilo), barba, camisa e estampa, short, tênis, chapéu, óculos, acessório e fantasia/uniforme.
 // O visual vira um código curto ("VISUAL GPK7Q2M9A") que o morador comenta no Instagram para todo mundo ver.
@@ -391,7 +392,7 @@ function quadroHD(o, step, bob) {
   return c;
 }
 // (x, y) = pés no mundo (px do mapa)
-export function desenharBonecoHD(ctx, x, y, o, t = 0, { walk = false, corte = null } = {}) {
+export function desenharBonecoHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0}={}){if(o?.fundador==='naruto')return desenharNaruto(ctx,x,y,t,{walk,corte,ang});
   const ph = o.ph || 0, step = walk ? (Math.sin(t * 12 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 24 + ph) > 0 ? 1 : 0;
   const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX;
   if(corte==null){ctx.fillStyle='rgba(19,39,48,.16)';ctx.fillRect(x-3,y-.5,6,1.5);ctx.fillStyle='rgba(19,39,48,.24)';ctx.fillRect(x-2,y,4,.5);}

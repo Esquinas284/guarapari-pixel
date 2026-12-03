@@ -44,7 +44,7 @@ export class Carreira {
   constructor() { this.d = ls.get('gp_carreira', { atual: null, xp: {}, trocas: 0, turnos: { d: null, n: 0 } }); }
   salvar() { ls.set('gp_carreira', this.d); }
   get atual() { return this.d.atual; }
-  nivel(id = this.d.atual) { return nivelTrabalho(this.d.xp[id]); }
+  nivel(id=this.d.atual){return this.fundador&&id?10:nivelTrabalho(this.d.xp[id]);}
   cargo(id = this.d.atual) { if (!id) return null; return `${TRABALHOS[id].nome} ${CARGOS[this.nivel(id) - 1]}`; }
   precoTroca() { return this.d.trocas === 0 ? 0 : Math.min(300, 60 + 40 * (this.d.trocas - 1)); }
   trocar(id) { if (!TRABALHOS[id] || id === this.d.atual) return false; if (this.d.atual) this.d.trocas++; this.d.atual = id; this.salvar(); return true; }

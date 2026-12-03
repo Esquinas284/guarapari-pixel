@@ -1,3 +1,4 @@
+import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
@@ -177,14 +178,14 @@ export class Jogo {
   }
 
   // ---------- começar ----------
-  start(eu) {
+  start(eu,privilegio=false) {
     // só joga como morador quem entrou com o @ (o servidor confirma qual @ é desta conta)
     let meu = null; try { meu = JSON.parse(localStorage.getItem('gp_arroba') || 'null'); } catch {}
     if (eu.u && eu.u !== meu?.u) { const legacy = this.city.moradores.find(m => m.u === eu.u); eu = { nome: legacy?.n || 'Visitante', v: eu.v || 0 }; }
     this.eu = eu; ls.set('gp_eu', eu);
     let x, y, nome, look;
     const m = eu.u && this.city.moradores.find(mm => mm.u === eu.u);
-    this.morador = m || null;
+    this.morador=m||null;this.fundador=!!privilegio&&m?.u==='o.yagoporto';if(this.prog)this.prog.fundador=this.fundador;if(this.carreira)this.carreira.fundador=this.fundador;
     if (m) this.carreira.inicial(m);
     if (m) { nome = '@' + m.u; look = m.look || outfitOf(m); if (m.home) { x = m.home.x * TS + 8; y = m.home.y * TS + 15; } }
     else {
@@ -196,16 +197,16 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}), chave = m ? '@' + m.u : 'visitante';
     if (salvos[chave]) look = normalizarLook(salvos[chave]);
     else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
-    look = normalizarLook(look);
+    look=normalizarLook(look);if(this.fundador)look=lookNaruto(look);
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.jetRetorno=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
-    this.trilha = []; this.rota = []; this.run=false; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
+    this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
   stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
-    if (!this.p) return; this.p.look = l;
+    if(!this.p)return;const clean={...l};delete clean.fundador;this.p.look=clean;l=clean;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
@@ -258,7 +259,7 @@ export class Jogo {
     const fac = (p.modo==='carro'&&via===2?1:p.modo==='bike'&&via===4?1.12:terreno(p.modo,this.tile(p.x,p.y))) || 0.3;
     const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : p.modo==='carro'&&!p.veic?.proprio ? .67 : p.veic?.proprio==='esportivo'?1.18:p.veic?.proprio==='viatura'?1.16:1;
     const routeSpeed=this.alvo&&!this.corrida&&p.modo!=='pe'?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/18)):1;
-    const max = (correndo ? M.run : M.max) * fac * transport * routeSpeed;
+    const chakra=modoFundador(this.fundador,p.modo,this.corrida,p.nadando||this.tile(p.x,p.y)===T.SHALLOW,this.alvo);const max=(chakra?(correndo?120:55):(correndo?M.run:M.max))*fac*transport*routeSpeed;
     const b = 1 - Math.exp(-M.k * dt * (len ? 1 : p.modo === 'carro' ? 0.9 : 1.6)); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
@@ -569,7 +570,7 @@ export class Jogo {
   }
 
   // ---------- dentro de casa ----------
-  patrimonio() {const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?p.veiculos.filter(x=>['bike','popular','esportivo'].includes(x)):[]};}
+  patrimonio() {if(this.fundador)return {casa:this.morador?.home?3:0,veiculos:['bike','popular','esportivo']};const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?p.veiculos.filter(x=>['bike','popular','esportivo'].includes(x)):[]};}
   comprarPatrimonio(id) {
     const p=this.patrimonio();if(!Object.hasOwn(PATRIMONIO,id)||!this.prog)return 'Item inválido.';
     const {base,preco:price,nivel:level}=PATRIMONIO[id];if(base!==null&&!this.morador?.home)return 'Entre com um @ que tenha casa.';
@@ -938,7 +939,7 @@ export class Jogo {
     if (p.nadando) {
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
-    } else desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving}),x,y+1,p.look,t,gestoAtual(p));
+    } else desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving,ang:p.ang}),x,y+1,p.look,t,gestoAtual(p));
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {
@@ -1038,8 +1039,8 @@ export class Jogo {
     ctx.font = '600 13px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
-    const tit = (this.p.look?.fantasia === 'policial' && this.policia.tag()) || this.quests.titulo || this.policia.tag() || this.carreira.cargo();
-    if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle = '#B8E0D2'; ctx.fillText('« ' + tit + ' »', sx, sy - 19); }
+    const tit=this.fundador?TITULO_FUNDADOR:(this.p.look?.fantasia==='policial'&&this.policia.tag())||this.quests.titulo||this.policia.tag()||this.carreira.cargo();
+    if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle=this.fundador?'#FFD166':'#B8E0D2';ctx.fillText('« '+tit+' »',sx,sy-19); }
     if (this.pet && this.p.modo !== 'carro' && this.p.modo!=='jet') {
       const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);

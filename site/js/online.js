@@ -1,9 +1,12 @@
+import { fundadorConfirmado,arrobaFundador,lookNaruto,TITULO_FUNDADOR } from './fundador.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import { desenharJet } from './jet-ski.js';
 import { desenharBonecoHD } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
 const KEY='gp_online', REC='gp_online_recovery';
+let identidadeConfirmada=null;
+export function fundadorAtivo(){return fundadorConfirmado(identidadeConfirmada);}
 let token=localStorage.getItem(KEY),accountId=null,version=0,ready=false,busy=false,conflict=false,last='',saved=0,ws,retry=1000,stopped=false,game,online=0,peers=new Map(),previousTime=0;
 const badge=document.createElement('button');badge.id='onlineStatus';badge.textContent='Conectando à cidade…';badge.title='Ver jogadores online e conexão da cidade';
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
@@ -23,7 +26,7 @@ function apply(b,preservePending=false){
 export async function initialize(){
   try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
     if(!token){const recovery=localStorage.getItem(REC);b=await request('/api/session',{method:'POST',body:JSON.stringify(recovery?{recovery}:{})});token=b.token;localStorage.setItem(KEY,token);if(b.recovery)localStorage.setItem(REC,b.recovery);}
-    apply(b,true);if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});
+    apply(b,true);identidadeConfirmada={u:b.u,temPin:!!b.temPin};if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
@@ -44,7 +47,7 @@ function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
-    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);peers.set(p.id,{...old,...p,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const especial=p.nome==='@o.yagoporto'&&p.fundador!==false;const look={...p.look};if(!especial)delete look.fundador;peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
   }catch{}};
   sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
@@ -57,10 +60,10 @@ export function presence(){return {online,players:[...peers.values()].map(p=>({i
 setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,modo:p.modo==='jet'?'jet':'pe',gesto:!game.ilha&&!game.dentro&&p.modo==='pe'?gestoAtual(p):null,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
-  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving,ang:p.ang}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
-  for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':'● ')+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
+  for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':'● ')+String(p.nome||'Visitante')+(!p.especial&&p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle=p.especial?'#FFD166':'#64e9d3';ctx.fillText(txt,sx,sy-6);if(p.especial&&p.look?.fundador==='naruto'){ctx.font='600 10px "Pixelify Sans", sans-serif';ctx.strokeText(TITULO_FUNDADOR,sx,sy-22);ctx.fillText(TITULO_FUNDADOR,sx,sy-22);ctx.font='600 12px "Pixelify Sans", sans-serif';}}ctx.restore();}
 badge.onclick=()=>{document.dispatchEvent(new CustomEvent('gp:online'));};
 export function liveStatus(){return {online,connected:conectadoChat(),message,saved,players:[...peers.values()].map(p=>({nome:String(p.nome||'Visitante').slice(0,50),nivel:Number(p.nivel)||null}))};}
 export function openAccount(){
@@ -83,12 +86,12 @@ export async function entrarComArroba(u,pin){
   const b=await request('/api/login',{method:'POST',body:JSON.stringify({u,pin:pin||undefined})});
   ready=false;stopped=true;try{ws?.close();}catch{}
   localStorage.setItem('guarapari_backup_before_login',JSON.stringify(snapshot()));
-  token=b.token;localStorage.setItem(KEY,token);localStorage.removeItem(REC);apply(b);
+  token=b.token;localStorage.setItem(KEY,token);localStorage.removeItem(REC);apply(b);identidadeConfirmada={u:b.u,temPin:!!b.temPin};
   localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));localStorage.setItem('gp_eu',JSON.stringify({u:b.u}));
   return b;
 }
-export async function definirPin(pin){const b=await request('/api/pin',{method:'POST',body:JSON.stringify({pin})});const a=meuArroba();if(a){a.temPin=b.temPin;localStorage.setItem('gp_arroba',JSON.stringify(a));}return b;}
-export async function sairDaConta(){await save(true);ready=false;stopped=true;authenticated=false;clearTimeout(reconnectTimer);ws?.close();localStorage.setItem('guarapari_backup_before_logout',JSON.stringify(snapshot()));for(const k of Object.keys(snapshot()))localStorage.removeItem(k);localStorage.removeItem(KEY);localStorage.removeItem(REC);localStorage.removeItem('gp_online_meta');token=null;accountId=null;}
+export async function definirPin(pin){const b=await request('/api/pin',{method:'POST',body:JSON.stringify({pin})});const a=meuArroba();if(a){a.temPin=b.temPin;localStorage.setItem('gp_arroba',JSON.stringify(a));}if(identidadeConfirmada)identidadeConfirmada.temPin=!!b.temPin;return b;}
+export async function sairDaConta(){await save(true);ready=false;stopped=true;authenticated=false;clearTimeout(reconnectTimer);ws?.close();localStorage.setItem('guarapari_backup_before_logout',JSON.stringify(snapshot()));for(const k of Object.keys(snapshot()))localStorage.removeItem(k);localStorage.removeItem(KEY);localStorage.removeItem(REC);localStorage.removeItem('gp_online_meta');token=null;accountId=null;identidadeConfirmada=null;}
 // ---- chat da cidade (o servidor filtra; aqui guarda as últimas, silencia quem a pessoa quiser e mostra balão em cima da cabeça)
 const chatLog=[];let chatCb=null,meuId=null;
 const mudos=()=>{try{return new Set(JSON.parse(localStorage.getItem('gp_mudos')||'[]'));}catch{return new Set();}};

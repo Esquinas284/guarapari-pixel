@@ -1,3 +1,4 @@
+import { arrobaFundador } from './fundador.js';
 import { scheduleSave } from './online.js';
 import { DIA, premioAtividade } from './balanco.js';
 // Progressão do jogador: XP e nível, moedas, prêmio diário (sequência de dias), loja de visuais e envio pro ranking.
@@ -60,16 +61,16 @@ export class Progresso {
     this.apelido = ls.get('gp_apelido', null);
     this.ultimoEnvio = 0;
   }
-  get nivel() { return nivelDe(this.xp); }
-  faixa() { const n = this.nivel, a = xpDoNivel(n), b = xpDoNivel(n + 1); return { n, de: this.xp - a, ate: b - a, titulo: titulo(n) }; }
+  get nivel(){return this.fundador?Math.max(100,nivelDe(this.xp)):nivelDe(this.xp);}
+  faixa() { const n = nivelDe(this.xp), a = xpDoNivel(n), b = xpDoNivel(n + 1); return { n, de: this.xp - a, ate: b - a, titulo: titulo(n) }; }
   salvar() { ls.set('gp_xp', this.xp); ls.set('gp_moedas', this.moedas); ls.set('gp_comprados', [...this.comprados]); }
 
   ganhar(xp, moedas = 0, motivo = '') {
     xp=Number.isFinite(Number(xp))?Math.max(0,Math.floor(Number(xp))):0;moedas=Number.isFinite(Number(moedas))?Math.max(0,Math.floor(Number(moedas))):0;
-    const antes = this.nivel;
+    const antes = nivelDe(this.xp);
     this.xp += Math.round(xp); this.moedas += Math.round(moedas); this.salvar();
     if (motivo && (xp || moedas)) this.ui.ganho(`${motivo} · +${Math.round(xp)} XP${moedas ? ` · +${Math.round(moedas)} 🪙` : ''}`);
-    const depois = this.nivel;
+    const depois = nivelDe(this.xp);
     if (depois > antes) { const bonus = Math.min(60,15 + depois * 2); this.moedas += bonus; this.salvar(); this.ui.subiu(depois, titulo(depois), bonus); }
     this.ui.hud(); this.enviar();
   }
@@ -89,8 +90,8 @@ export class Progresso {
   }
 
   // loja
-  nivelMin(k, v) { return this.comprados.has(k + ':' + v) ? 0 : NIVEL_MIN[k]?.[v] || 0; }
-  preco(k, v, gratis) { const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : Math.round(p * 1.6); }
+  nivelMin(k, v) { if(this.fundador)return 0;return this.comprados.has(k + ':' + v) ? 0 : NIVEL_MIN[k]?.[v] || 0; }
+  preco(k, v, gratis) { if(this.fundador)return 0;const p = LOJA[k]?.[v]; if (!p || gratis) return 0; return this.comprados.has(k + ':' + v) ? 0 : Math.round(p * 1.6); }
   comprar(k, v) {
     if (this.nivelMin(k, v) > this.nivel) return false;
     const p = this.preco(k,v); if (!p || this.comprados.has(k + ':' + v)) return true;
@@ -103,7 +104,7 @@ export class Progresso {
   async enviar(forcar = false) {
     if (!API || !this.extra) return;
     const agora = Date.now(); if (!forcar && agora - this.ultimoEnvio < 20000) { clearTimeout(this.tEnv); this.tEnv = setTimeout(() => this.enviar(true), 20500 - (agora - this.ultimoEnvio)); return; }
-    const extra=this.extra();if(!extra)return;this.ultimoEnvio=agora;
+    const extra=this.extra();if(!extra||arrobaFundador(extra.u))return;this.ultimoEnvio=agora;
     try { await request('/api/placar', { method: 'POST', body: JSON.stringify(this.stats(extra)) }); } catch {}
   }
   async ranking(cat = 'xp') {
