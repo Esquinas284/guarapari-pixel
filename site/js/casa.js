@@ -27,7 +27,9 @@ export function gerarInterior(dono) {
   // item da profissão (no chão)
   const ITEM = { mar: 'isopor', panela: 'panela', obra: 'tijolos', saude: 'maleta', saber: 'estante', ordem: 'cofre', noite: 'som', tech: 'pc', turismo: 'mala', batman: 'pc', tartaruga: 'pizza', prefeito: 'urna' };
   add(ITEM[tema] || 'bau', 28, 20, 10, 8);
-  return { dono, tema, espelho, piso: pick(r, PISOS), parede: pick(r, PAREDES), moveis: m, porta: { x: 42, y: ROOM_H - 4, w: 12, h: 4 }, janela: r() < 0.5 };
+  const room={ dono, tema, espelho, piso: pick(r, PISOS), parede: pick(r, PAREDES), moveis: m, porta: { x: 42, y: ROOM_H - 4, w: 12, h: 4 }, janela: r() < 0.5 };
+  if(String(dono.u).replace(/^@/,'').toLowerCase()==='lucianasandrinin')room.ents=(P,ctx,t)=>catHouseEntities(room,P,t);
+  return room;
 }
 
 export function livreDentro(room, x, y) {
@@ -139,4 +141,34 @@ function moveisPosto(P, ctx, f, t) {
     case 'bebedouro': sombra(); P(x, y, w, h, '#DADADA'); P(x + 1, y - 3, w - 2, 4, '#8ECAE6'); P(x + 2, y + 2, 1, 1, '#2E86C1'); break;
     case 'planta': P(x + 1, y + 4, 4, 4, '#B5651D'); P(x, y, 6, 4, '#2F8F3A'); P(x + 2, y - 2, 2, 2, '#3FAE4A'); break;
   }
+}
+
+const CAT_COATS=[['#20232D','#505464'],['#F8F0E5','#C9BDB1'],['#DD9148','#A85B2D'],['#9295A3','#545963'],['#F0DFBE','#705543'],['#EADBC7','#A26A46'],['#282832','#F0E7DF']];
+function catHouseEntities(room,P,t){
+ const preferred=[[31,48],[46,40],[64,46],[19,53],[76,58],[34,64],[61,65]];
+ const chosen=[];
+ return CAT_COATS.flatMap(([fur,mark],i)=>{
+  const [bx,by]=preferred[i];
+  let base=null;
+  for(let radius=0;radius<=18&&!base;radius+=2)for(let k=0;k<12&&!base;k++){
+   const x=Math.round(bx+radius*Math.cos(k*Math.PI/6)),y=Math.round(by+radius*Math.sin(k*Math.PI/6));
+   if(x<7||x>89||y<26||y>66||!livreDentro(room,x,y)||chosen.some(p=>Math.hypot(p.x-x,p.y-y)<9))continue;
+   base={x,y};
+  }
+  if(!base)return [];
+  chosen.push(base);const q={x:Math.round(base.x+Math.sin(t*.55+i*1.7)*2),y:Math.round(base.y+Math.cos(t*.42+i)*1.5)};
+  if(!livreDentro(room,q.x,q.y)){q.x=base.x;q.y=base.y;}
+  return [{y:q.y,f:()=>drawHouseCat(P,q.x,q.y,t,i,fur,mark)}];
+ });
+}
+function drawHouseCat(P,x,y,t,i,fur,mark){
+ const r=(a,b,w,h,c)=>P(x+a,y+b,w,h,c), blink=Math.sin(t*1.4+i*2)>.975;
+ r(-4,0,8,1,'rgba(0,0,0,.2)');
+ const tail=Math.sin(t*3+i)>0?-1:-2;
+ r(3,-3,2,2,fur);r(4,tail-4,1,3,fur);r(5,tail-5,1,1,mark);
+ r(-3,-4,6,4,fur);r(-2,-5,4,2,fur);r(1,-3,2,2,mark);
+ r(-4,-7,5,4,fur);r(-4,-8,1,2,fur);r(0,-8,1,2,fur);
+ r(-3,-7,1,1,'#C68D9E');r(0,-7,1,1,'#C68D9E');
+ r(-3,-5,1,1,blink?mark:'#B4E38A');r(-1,-5,1,1,blink?mark:'#B4E38A');
+ r(-2,-4,1,1,'#D18B9D');r(-3,-1,2,1,mark);r(1,-1,2,1,mark);
 }

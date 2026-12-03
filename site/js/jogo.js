@@ -3,7 +3,7 @@ import { chaveAcao,ordenarAcoes } from './interacoes.js';
 import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
 import { natalStatus,natalAberto,natalPerto,natalClaim,drawNatal } from './natal.js';
 import { visualPresente,restaurarPresente,skinLegada } from './kiss.js';
-import { cleanSupport,canGesture } from './apoiadores.js';
+import { cleanSupport,canGesture,restoreCatGift } from './apoiadores.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
@@ -204,7 +204,8 @@ export class Jogo {
     if (salvos[chave]) look = normalizarLook(salvos[chave]);
     else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
     look=cleanSupport(m?.u,restaurarPresente(m?.u,normalizarLook(look)));if(this.fundador&&look.skinPresente==='naruto')look=lookNaruto(look);
-    if(skinLegada(m?.u)){salvos[chave]=look;ls.set('gp_looks',salvos);}
+    look=restoreCatGift(m?.u,look);
+    if(skinLegada(m?.u)||look?.catGiftV===1){salvos[chave]=look;ls.set('gp_looks',salvos);}
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
