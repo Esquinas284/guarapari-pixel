@@ -3,6 +3,7 @@
 // 5 fases mais difíceis: enigmas de lógica, briga com finta e fúria, telhados com pulo segurado e drones, cofre que embaralha, chefão em 3 fases.
 // O progresso fica salvo por fase (gp_gotham: fase, tempo, inicio, fim). O servidor registra quem zera primeiro: é ele quem diz quem foi o 1º.
 import { overlay, vib } from './minigames.js';
+import { codigoVitoria } from './gotham-codigo.js';
 import { desenharBonecoHD } from './boneco.js';
 
 export const GOTHAM = { abre: Date.parse('2026-12-03T19:00:00-03:00'), nome: 'GOTHAMPARI' };
@@ -594,7 +595,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     }
 
     // ---------- final: troféu e foto ----------
-    let posicao = null, codigo = null, total = null;
+    let posicao = null, codigo = null, total = null, codDM = null;
     async function registrar() {
       if (!online) return;
       for (let i = 0; i < 6 && !posicao; i++) { // tenta algumas vezes: o save pode estar ocupado (salvamento automático) ou a rede oscilar
@@ -628,13 +629,15 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       const regra = !arroba ? '⚠️ Entra com teu @ (menu Conta) pra tua vitória valer no ranking e no prêmio.'
         : posicao === 1 ? '🏆 <b>VOCÊ FOI O 1º A ZERAR!</b> Posta essa foto no Story marcando <b>@guaraparipixel</b> e manda DM: o Pix de <b>R$10</b> vai pra um adulto responsável por você.'
         : `Você foi o <b>${posicao ? posicao + 'º' : 'mais novo'}</b> a zerar! Posta no Story marcando <b>@guaraparipixel</b>: os mais rápidos aparecem no próximo episódio 🎬`;
-      const falhou = arroba && !posicao ? ' ⚠️ <b>Não confirmou no servidor.</b> Recarrega a página (tua vitória fica salva) e abre o Gothampari de novo pra registrar.' : '';
+      codDM = arroba && !posicao ? codigoVitoria(arroba, st.tempo, st.fim) : null;
+      const falhou = codDM ? ` 📩 <b>Manda no direct do @guaraparipixel:</b> <b style="color:#FFD166;letter-spacing:1px">ZEREI ${codDM}</b> — o robô confere na hora. Vale a hora em que você terminou.` : '';
       ui.msg(regra + falhou + (codigo ? ` <small>código ${codigo}</small>` : ''));
       cena = {
         toque() { foto(); },
         draw(dt, t) { cenaFinal(c, t, dt);
           texto(c, 'ZEREI GOTHAMPARI', 150, 26, { tam: 15, cor: '#FFD166', peso: 900 }); texto(c, `${arroba ? '@' + arroba : nome} · ${mmss(st.tempo)}`, 150, 44, { tam: 9, peso: 800 });
-          if (posicao) texto(c, `${posicao}º A ZERAR`, 150, 58, { tam: 8.5, cor: '#64E9D3', peso: 900 }); },
+          if (posicao) texto(c, `${posicao}º A ZERAR`, 150, 58, { tam: 8.5, cor: '#64E9D3', peso: 900 });
+          else if (codDM) { texto(c, 'MANDA NO DIRECT: ZEREI ' + codDM, 150, 58, { tam: 7.5, cor: '#64E9D3', peso: 900 }); } },
       };
     }
     async function foto() {
@@ -646,7 +649,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       texto(x, arroba ? '@' + arroba : nome, FW / 2, 470, { tam: 62, peso: 800, lw: 12 });
       texto(x, `${posicao ? posicao + 'º a zerar · ' : ''}${mmss(st.tempo)}`, FW / 2, 1330, { tam: 58, cor: '#64E9D3', peso: 900, lw: 12 });
       texto(x, 'SEGUE E MARCA', FW / 2, FH - 330, { tam: 50, peso: 800, lw: 10 }); texto(x, '@guaraparipixel', FW / 2, FH - 250, { tam: 72, cor: '#FFD166', peso: 900, lw: 14 }); texto(x, 'guaraparipixel.vercel.app', FW / 2, FH - 165, { tam: 40, cor: '#8ECAE6', peso: 700, lw: 8 });
-      if (codigo) texto(x, `código ${codigo}`, FW / 2, FH - 90, { tam: 32, cor: '#8D99AE', peso: 700, borda: null });
+      if (codigo || codDM) texto(x, `código ${codigo || codDM}`, FW / 2, FH - 90, { tam: 32, cor: '#8D99AE', peso: 700, borda: null });
       const blob = await new Promise(r => fc.toBlob(r, 'image/png')); if (!blob) return;
       const arq = new File([blob], 'zerei-gothampari.png', { type: 'image/png' });
       try { if (navigator.canShare?.({ files: [arq] })) { await navigator.share({ files: [arq], title: 'Zerei Gothampari', text: 'Zerei Gothampari em Guarapari Pixel 🦇 @guaraparipixel' }); return; } } catch (e) { if (e?.name === 'AbortError') return; }

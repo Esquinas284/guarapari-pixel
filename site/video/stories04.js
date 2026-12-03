@@ -107,6 +107,16 @@ export async function start(GP) {
       outlined('GOTHAMPARI', W / 2, 280, T(62), '#64E9D3'); outlined('ABRE 19H', W / 2, 390, T(62), '#FFFFFF');
       linhas('5 fases · 1 vilão · o 1º que zerar aparece no próximo episódio + R$10 no Pix', W / 2, 950, F(38, 800), '#FFFFFF', 920, 52);
       adesivo(1130, 260, 'adesivo CONTAGEM (19h)', (y, h) => { box(W / 2 - 260, y + 20, 520, 200, '#0B1730'); outlined('19:00', W / 2, y + 122, T(96), '#FFD166'); }); linhas(API ? 'Ativa o sininho do perfil pra não perder a largada 🔔' : 'Toca em LEMBRAR que eu te aviso na largada', W / 2, 1460, F(32, 800), '#B8E0D2', 920, 44); marca(); } },
+    { id: 'story04-05b-quase', f() {
+      noiteGotham(L.radium, 11, 0.5); emblema(W / 2, 760, 175);
+      pill('⏰ FALTAM 10 MINUTOS', W / 2, 230, '#E63946', '#FFFFFF', 46);
+      outlined('GOTHAMPARI', W / 2, 360, T(70), '#64E9D3'); outlined('VAI ABRIR', W / 2, 465, T(70), '#FFFFFF');
+      pill('💸 R$10 NO PIX', W / 2, 1010, '#FFD166', '#0B1730', 66);
+      linhas('pro 1º que concluir os 5 desafios do Batman', W / 2, 1120, F(40, 800), '#FFFFFF', 900, 54);
+      linhas('Enigmas · Beco · Telhados · Cofre · Dr. Maré', W / 2, 1250, F(32, 700), '#8ECAE6', 900, 44);
+      pill('Entra com teu @ pra valer ✅', W / 2, 1380, '#0B2545', '#FFFFFF', 40);
+      linhas('Prêmio vai pra um adulto responsável por você', W / 2, 1480, F(26, 700), '#FFFFFF', 900, 36);
+      linhas('guaraparipixel.vercel.app', W / 2, 1585, F(36, 800), '#FFD166', 900, 46); } },
     { id: 'story04-06-abriu', f() {
       noiteGotham(L.radium, 12, 0.4); emblema(W / 2, 640, 165);
       outlined('ABRIU 🦇', W / 2, 270, T(80), '#FFD166'); outlined('CORRE!', W / 2, 390, T(80), '#FFFFFF'); pill('💸 1º QUE ZERAR LEVA R$10 NO PIX', W / 2, 865, '#FFD166', '#0B1730', 42);
@@ -146,9 +156,10 @@ export async function start(GP) {
       noiteGotham(L.radium, 12, 0.45); emblema(W / 2, 880, 250);
       pill('🏆 TEMOS CAMPEÃO', W / 2, 250, '#FFD166', '#0B1730', 52);
       outlined('1º A ZERAR', W / 2, 390, T(64), '#FFFFFF'); outlined('GOTHAMPARI', W / 2, 480, T(64), '#64E9D3');
-      if (m) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(W / 2, 1185); ctx.scale(46, 46); desenharBonecoHD(ctx, 0, 0, visualDoMorador(m), 0, {}); ctx.restore(); }
-      outlined('@' + u, W / 2, 1250, T(u.length > 16 ? 44 : 56), '#FFD166');
-      if (tempo) linhas('zerou em ' + tempo, W / 2, 1335, F(36, 800), '#FFFFFF', 900, 48);
+      const modelo = params.has('modelo'); // base pro robô: ele escreve o @ e o tempo com o ffmpeg
+      if (m && !modelo) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(W / 2, 1185); ctx.scale(46, 46); desenharBonecoHD(ctx, 0, 0, visualDoMorador(m), 0, {}); ctx.restore(); }
+      if (!modelo) outlined('@' + u, W / 2, 1250, T(u.length > 16 ? 44 : 56), '#FFD166');
+      if (tempo && !modelo) linhas('zerou em ' + tempo, W / 2, 1335, F(36, 800), '#FFFFFF', 900, 48);
       pill('💸 R$10 NO PIX GARANTIDO', W / 2, 1450, '#27AE60', '#FFFFFF', 44);
       linhas('Quem vem depois ainda aparece no próximo episódio. Bora!', W / 2, 1550, F(30, 700), '#FFFFFF', 900, 40); } },
     // ===================== CARROSSEL (faixa central 1080x1350: y 285 a 1635) =====================

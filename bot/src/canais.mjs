@@ -14,7 +14,7 @@ const JANELA = 23.5 * 3600e3; // a Meta só deixa responder DM até 24 h depois 
 const cadastroPadrao = (t, u) => /voto/i.test(t) || /G(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11}|R[0-9A-Z]{13})/.test(t.toUpperCase()) || ['cidadao', 'crime'].includes(parseComment(t, u).kind);
 const paraDM = t => t.replace(/\bComenta\b/g, 'Manda').replace(/\bcomenta\b/g, 'manda').replace(/\bcomentário\b/g, 'mensagem');
 
-export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu }) {
+export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu, plantao = null }) {
   const dir = path.join(botDir, 'data');
   const pubDir = path.join(dir, 'publicacoes'), saidaDir = path.join(dir, 'dm-saida');
   const caixaFile = path.join(dir, 'caixa-dm.json');
@@ -80,6 +80,7 @@ export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu }) {
         const dentro = Date.now() - em < JANELA;
         const jaRespondido = (dm.auto[u] || 0) > Date.now() - 864e5;
         if (!texto) acao = 'midia';
+        else if (!primeira && dentro && plantao?.ligado && (resp = plantao.naDM(u, texto, em))) { acao = 'gotham'; dm.fila.push({ para: de, u, texto: resp, gotham: true, em: Date.now() }); }
         else if (!primeira && dmAuto && dentro && !jaRespondido && cadastroPadrao(texto, u)) {
           const d = decide({ id: 'dm_' + m.id, username: u, text: texto });
           if (d?.acao === 'responder') { acao = 'auto'; resp = paraDM(d.texto); dm.auto[u] = Date.now(); dm.fila.push({ para: de, u, texto: resp, auto: true, em: Date.now() }); }
@@ -115,7 +116,7 @@ export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu }) {
       if (!para || !ult || Date.now() - ult.em > JANELA) { log(`DM para @${it.u} não enviada: passou de 24 h desde a última mensagem dela (regra da Meta)`); dm.fila.shift(); continue; }
       try {
         if (!dmAoVivo || (it.auto && !dmAuto)) log(`[simulação] mandaria DM para @${it.u}: ${it.texto}`);
-        else { await ig.enviarDM(para, it.texto); log(`DM enviada para @${it.u}${it.auto ? ' (cadastro automático)' : ' (aprovada por você)'}`); }
+        else { await ig.enviarDM(para, it.texto); log(`DM enviada para @${it.u}${it.auto ? ' (cadastro automático)' : it.gotham ? ' (plantão Gothampari)' : ' (aprovada por você)'}`); }
         ult.respondida = it.texto; dm.fila.shift(); dm.enviadas.push(Date.now()); db.save();
       } catch (e) { log('falha ao mandar DM:', e.message); if (e.status === 400) dm.fila.shift(); return; }
       if (dmAoVivo && !E.MOCK_FILE) await new Promise(r => setTimeout(r, 4000 + Math.random() * 6000));

@@ -11,6 +11,7 @@ import { pickReply } from './replies.mjs';
 import { DB, exportSite } from './db.mjs';
 import { criarPublicador } from './publicar.mjs';
 import { criarCanais } from './canais.mjs';
+import { criarPlantao } from './gotham.mjs';
 import { lerCodigo } from '../../site/js/boneco.js';
 import { PROF, BAIRRO } from '../../site/js/config.js';
 
@@ -143,6 +144,7 @@ async function coletar() {
         db.d.fila = db.d.fila.filter(f => !(f.pendente && f.u === c.username)); // já vai receber resposta agora
       }
       if (d?.acao === 'ocultar') db.d.fila.push({ id: c.id, u: c.username, ocultar: true, em: Date.now() });
+      else if (d?.acao !== 'responder' && !primeira) { const t = plantao.noComentario(c.username, String(c.text || '')); if (t) { db.d.fila.unshift({ id: c.id, u: c.username, texto: t, em: Date.now() }); log(`GOTHAM comentário @${c.username} -> ${t}`); } }
       log(`comentário @${c.username}: "${String(c.text).slice(0, 80)}" -> ${d?.acao}${d?.texto ? ' | ' + d.texto : ''}`);
     }
   }
@@ -169,7 +171,8 @@ async function enviar() {
   }
 }
 
-const canais = criarCanais({ ig, db, decide, log, botDir, E, dryRun: CFG.dryRun, eu: () => myUser });
+const plantao = criarPlantao({ db, log, E, botDir });
+const canais = criarCanais({ ig, db, decide, log, botDir, E, dryRun: CFG.dryRun, eu: () => myUser, plantao });
 
 async function renovarToken() {
   if (E.MOCK_FILE) return;
@@ -188,6 +191,7 @@ async function ciclo() {
     await enviar();
     const dms = await canais.lerDMs(); if (dms) db.save();
     await canais.enviarDMs();
+    await plantao.tique(it => { (db.d.dm ||= { vistas: {}, caixa: [], fila: [], auto: {}, enviadas: [] }).fila.push(it); db.save(); });
     await canais.publicarAprovadas();
     exportSite(db, CFG.siteData, diaAtual());
     if (publicar) publicar(`${db.d.moradores.length} moradores${n ? `, +${n} comentário(s)` : ''}`);
@@ -195,6 +199,6 @@ async function ciclo() {
   } catch (e) { log('erro no ciclo:', e.message); }
 }
 
-log(`robô iniciado (${CFG.dryRun ? 'SIMULAÇÃO: não responde de verdade' : 'AO VIVO'}) a cada ${CFG.pollS}s · ${canais.resumo()}`);
+log(`robô iniciado (${CFG.dryRun ? 'SIMULAÇÃO: não responde de verdade' : 'AO VIVO'}) a cada ${CFG.pollS}s · ${canais.resumo()}${plantao.ligado ? ' · plantão Gothampari LIGADO' : ''}`);
 await ciclo();
 if (!CFG.once) setInterval(ciclo, CFG.pollS * 1000);
