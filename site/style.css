@@ -629,3 +629,15 @@ body:has(#mg) :is(#polHud, #polRadio) { visibility: hidden; }
 .doc span { display: block; }
 .doc.cnh > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 body:has(#polHud) #gTarget { visibility: hidden; }
+
+/* ===== EVENTO DA HORA ===== */
+#gCol { display:flex;flex-direction:column;gap:6px;min-width:0;max-width:min(64%,290px);pointer-events:none; }
+#gCol #gTarget { max-width:100%; }
+#gEvento { display:flex;align-items:center;gap:7px;text-align:left;padding:5px 8px;background:linear-gradient(135deg,#5B2A86,#B23A6F)!important;animation:evPulse 2.4s ease-in-out infinite; }
+#gEvento[hidden] { display:none; }
+#gEvIco { font-size:20px;line-height:1; }
+#gEvento b { display:block;color:#FFE08A;font-size:12px;line-height:1.2; }
+#gEvento small { display:block;color:#F6E7FF;font-size:10px;line-height:1.25; }
+#gEvento.acaba small { color:#FFD166; }
+@keyframes evPulse { 0%,100% { box-shadow:inset -2px -2px 0 rgba(0,0,0,.35),0 0 0 rgba(255,209,102,0); } 50% { box-shadow:inset -2px -2px 0 rgba(0,0,0,.35),0 0 12px rgba(255,209,102,.55); } }
+body:has(#polHud) #gEvento { visibility:hidden; }

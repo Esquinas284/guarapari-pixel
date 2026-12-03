@@ -3,6 +3,7 @@ import { DIA, premioAtividade } from './balanco.js';
 // Progressão do jogador: XP e nível, moedas, prêmio diário (sequência de dias), loja de visuais e envio pro ranking.
 // Tudo salvo no aparelho; o ranking (quando o servidor estiver no ar) recebe só os números e o apelido.
 import { SITE } from './config.js';
+import { multEvento } from './eventos.js';
 import { request } from './online.js';
 // ?api=http://127.0.0.1:5190 só para testar localmente (nunca outro endereço)
 const _q = new URLSearchParams(location.search).get('api');
@@ -75,7 +76,7 @@ export class Progresso {
 
   // Retorno decrescente por atividade repetida; recordes e objetivos continuam disponíveis.
   repeticoes(){const d=DIA();if(this._repeticoes?.d!==d){const s=ls.get('gp_repeticoes',{});this._repeticoes=s.d===d?s:{d,counts:{}};}return this._repeticoes;}
-  ganharRepetivel(tipo,xp,moedas,motivo){const r=this.repeticoes(),n=r.counts[tipo]||0,p=premioAtividade(n,xp,moedas);r.counts[tipo]=n+1;ls.set('gp_repeticoes',r);this.ganhar(p.xp,p.coins,motivo);return p.coins;}
+  ganharRepetivel(tipo,xp,moedas,motivo){const r=this.repeticoes(),n=r.counts[tipo]||0,p=premioAtividade(n,xp,moedas),m=multEvento(tipo);r.counts[tipo]=n+1;ls.set('gp_repeticoes',r);if(m>1){p.xp*=m;p.coins*=m;motivo+=' · 🎉 evento 2x';}this.ganhar(p.xp,p.coins,motivo);return p.coins;}
   // Bônus de entrada modesto e fixo, sem prêmio crescente por sequência.
   premioDiario() {
     const d = hoje();

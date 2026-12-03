@@ -25,6 +25,8 @@ import { loadCity } from './data.js';
 import * as multiplayer from './online.js';
 import { gerarCartao, gerarConquista } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
+import { eventoAgora, proximoEvento, multEvento } from './eventos.js';
+import { QG_PORTA } from './policia.js';
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -644,7 +646,8 @@ async function fazerTurno(como = null) {
   if (modo==='classico' && tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
   if (modo==='classico' && tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
   const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
-  jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}`);
+  const evm = multEvento('trabalho'); if (evm > 1) { pg.xp *= evm; pg.moedas *= evm; }
+  jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}${evm > 1 ? ' · 💼 evento 2x' : ''}`);
   if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
@@ -1163,6 +1166,30 @@ function destinationNow() {
   if (!jogo || jogo.dentro || jogo.ilha) return null;
   return jogo.alvoFixo || jogo.alvoMissao() || null;
 }
+// ---------- EVENTO DA HORA (2x pra todo mundo ao mesmo tempo) ----------
+let evSlot = null;
+function eventoDestino(ev) {
+  const sj = jogo.spotsJogo || {};
+  return { pesca: () => jogo.beira(true), fresco: () => jogo.beira(false), surf: () => sj.surf, carang: () => sj.carang, policia: () => QG_PORTA,
+    trabalho: () => TRABALHOS[jogo.carreira.atual] ? jogo.localTrabalho() : null }[ev.tipo]?.() || null;
+}
+function eventoHud() {
+  const el = $('#gEvento'); if (!el || !jogo?.p) return;
+  const ev = eventoAgora(), dest = eventoDestino(ev), min = Math.max(1, Math.ceil(ev.resta / 60e3));
+  let la = 0; if (dest && !jogo.dentro && !jogo.ilha) for (const p of multiplayer.mapaOnline().players) if (Math.hypot(p.x - dest.x, p.y - dest.y) < 140) la++;
+  el.hidden = false; $('#gEvIco').textContent = ev.e; $('#gEvNome').textContent = `${ev.nome} · 2x`;
+  $('#gEvInfo').textContent = `${ev.desc} · ${min} min${la ? ` · 👥 ${la} lá agora` : ''}`;
+  el.classList.toggle('acaba', min <= 2);
+  if (evSlot !== null && evSlot !== ev.slot) { jogo.som('missao'); jogoUI.banner(`${ev.e} ${ev.nome}!`, `${ev.desc} pelos próximos 15 min. Toque no aviso pra ir até lá.`); }
+  evSlot = ev.slot;
+}
+function irEvento() {
+  const ev = eventoAgora(), dest = eventoDestino(ev), prox = proximoEvento();
+  if (ev.tipo === 'trabalho' && !TRABALHOS[jogo.carreira.atual]) { toast('💼 Escolha uma profissão na Agência do Trabalhador pra aproveitar a hora extra.'); return openAgencia(); }
+  if (!dest) return toast('Evento indisponível aqui. Saia do lugar onde você está e tente de novo.');
+  guideRoute(dest, `${ev.e} ${ev.nome}`);
+  setTimeout(() => toast(`⏭️ Depois: ${prox.e} ${prox.nome}`), 2200);
+}
 function updateExploreHud(t) {
   if (t-exploreTick < .25 || !$('#gMiniCanvas') || !jogo?.p) return;
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
@@ -1171,6 +1198,7 @@ function updateExploreHud(t) {
   const g=progressContext(),intro=starterState().ativo?starterStep():'livre',hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro],label=target&&jogo.alvoFixo?(jogo.alvoFixo.label||'Destino marcado'):q?(step?.txt||'Entregue a história'):daily?.txt||hint||g.title;
   $('#gTargetText').textContent=label;
   $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos · toque para ajuda':hint?'Toque para continuar o guia':g.short;
+  eventoHud();
   const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
   x.imageSmoothingEnabled=false;x.clearRect(0,0,w,h);x.drawImage(staticCv,left*R,top*R,sw*R,sh*R,0,0,w,h);
@@ -1596,7 +1624,7 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir(jogoUI._poi||null);
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada'); };

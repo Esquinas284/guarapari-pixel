@@ -8,6 +8,7 @@ import { hashStr, rng, pick, pixelText } from './util.js';
 import { retrato, visualDoMorador } from './boneco.js';
 import { desenharCarro } from './veiculos.js';
 import { normalizarLook } from './avatar.js';
+import { multEvento } from './eventos.js';
 import * as online from './online.js';
 
 export const L_QG = LANDMARKS.find(l => l.id === 'qg-policia');
@@ -497,11 +498,11 @@ export class Policia {
   // ---------- recompensa, medalhas e promoção ----------
   premiar(tipo, estrelas, extra = {}) {
     const j = this.j, base = { perseguicao: [55, 95], investigacao: [50, 85], blitz: [40, 70], reforco: [25, 35] }[tipo], mult = [.25, .6, .85, 1.15][estrelas] ?? .6;
-    const xp = Math.round(base[0] * mult * (1 + .04 * this.d.pat)), moedas = Math.round(base[1] * mult * (1 + .06 * this.d.pat));
+    const ev = multEvento('policia'), xp = Math.round(base[0] * mult * (1 + .04 * this.d.pat) * ev), moedas = Math.round(base[1] * mult * (1 + .06 * this.d.pat) * ev);
     this.d.xp += xp; if (tipo in this.d.oc) this.d.oc[tipo]++; if (estrelas >= 3) { this.d.perfeitas++; this.d.perf[tipo] = (this.d.perf[tipo] || 0) + 1; }
     if (extra.preso) { this.d.presos++; this.d.celas.push({ nome: extra.preso.nome, crime: extra.preso.crime, look: extra.preso.look, em: Date.now() }); this.d.celas = this.d.celas.slice(-12); }
     if (this.ativa?.id && this.ativa.tipo !== 'reforco') { this.d.feitas.push(this.ativa.id); this.d.feitas = this.d.feitas.slice(-30); }
-    j.prog?.ganhar(Math.round(xp * .6), moedas, `${EMOJI_OC[tipo]} ${NOME_OC[tipo]}`);
+    j.prog?.ganhar(Math.round(xp * .6), moedas, `${EMOJI_OC[tipo]} ${NOME_OC[tipo]}${ev > 1 ? ' · 🚨 Operação Verão 2x' : ''}`);
     try { j.carreira.d.xp.policial = (j.carreira.d.xp.policial || 0) + Math.round(xp * .5); j.carreira.salvar(); } catch {}
     j.evento('policia'); j.evento('policia:' + tipo);
     const novas = Object.entries(MEDALHAS).filter(([k, [, , ok]]) => !this.d.medalhas.includes(k) && ok(this.d)).map(([k]) => k);
