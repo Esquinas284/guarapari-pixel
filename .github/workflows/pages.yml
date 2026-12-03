@@ -1,8 +1,7 @@
 name: Publicar a cidade (GitHub Pages)
 on:
   push:
-    branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    branches: [main, cidade]  # cidade = ramo só com o cidade.json do robô (a Vercel não publica esse ramo)
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,12 +18,16 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Monta a pasta pública (só o site, sem servidor nem vídeos)
         run: |
           mkdir -p public
           cp -r site/* public/
           rm -rf public/_render public/server.js public/video/*.segments.json
           touch public/.nojekyll
+          # moradores mais recentes: vêm do ramo "cidade" (o robô envia pra lá)
+          git fetch --depth 1 origin cidade && git show FETCH_HEAD:site/data/cidade.json > public/data/cidade.json || echo "sem ramo cidade: usando o do main"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
