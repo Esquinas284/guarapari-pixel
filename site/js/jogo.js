@@ -1,3 +1,4 @@
+import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
 import { scheduleSave } from './online.js';
 import { PATRIMONIO } from './balanco.js';
 import { repararTesouro,podeCavar,podeJet,JET_NIVEL } from './aventura.js';
@@ -203,6 +204,7 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
+  viajarOnibus(origem,destino){if(!this.on||this.dentro||this.ilha||this.corrida)return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};this.trilha=[];ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
   livre(x, y, modo = this.p?.modo || 'pe') {
@@ -332,6 +334,7 @@ export class Jogo {
     if (!this.on) return null;
     const p = this.p, t = this.t || 0;
     if (this.ilha) return this.pertoIlha();
+    if(!this.dentro&&!this.corrida){const bus=paradaMaisProxima(this.w.paradas||[],p);if(podeEmbarcar(bus,p)&&bus.dist<8)return {tipo:'onibus',label:'🚌 Pegar ônibus'};}
     if (!this.dentro && this.npcs) { const n = this.npcs.find(n => dist(n, p) < 12); if (n) return { tipo: 'pisteiro', n, label: `💬 Falar com ${n.n}` }; }
     if (!this.dentro && p.modo === 'pe') { const at = this.quests.buracosAtivos(); const b = this.buracos?.find(b => at.has(b.id) && dist(b, p) < 9); if (b) return { tipo: 'buraco', b, label: '⛏️ Cavar no X' }; }
     if (!this.dentro && p.modo === 'pe' && dist(this.agencia, p) < 13) return { tipo: 'agencia', label: '💼 Agência do Trabalhador' };
@@ -445,7 +448,7 @@ export class Jogo {
       ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
       ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,'turno'],
       ['casa','🏠','Minha casa','Entrar em casa',home?{x:home.x*TS+8,y:home.y*TS+15}:null,7,'casa']
-    ].filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo}));
+    ].filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
   }
   acaoPonto(id){
     if(!this.on||this.dentro||this.ilha||this.corrida)return null;
@@ -457,6 +460,7 @@ export class Jogo {
   async agir(pontoId=null) {
     const a=pontoId?this.acaoPonto(pontoId):this.perto();if(!a)return;
     if(a.tipo==='minhaCasa')return this.entrarCasa(a.lot,this.morador);
+    if(a.tipo==='onibus')return this.ui.onibus();
     const p = this.p;
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }

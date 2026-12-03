@@ -569,6 +569,7 @@ function drawUrban(ctx,world){
     else if(e.tipo==='feira'){P(ctx,x+1,y+3,6,4,'#95704E');P(ctx,x+.5,y+1,7,2,'#B54F40');for(let k=1;k<7;k+=2)P(ctx,x+k,y+1,1,2,'#FFF1CD');}
     else{P(ctx,x+1,y+2,6,4,'#45687E');P(ctx,x+1,y+1,6,1,'#8ECAE6');P(ctx,x+2,y+3,4,2,'#9FC8D0');P(ctx,x+2,y+6,4,1,'#74543A');}
   }
+  for(const e of world.paradas||[]){const x=e.x,y=e.y;P(ctx,x-4,y+2,10,2,'rgba(0,0,0,.25)');P(ctx,x-3,y-2,8,4,'#D5DADF');P(ctx,x-4,y-7,1,10,'#33465A');P(ctx,x-4,y-9,9,6,'#12385C');P(ctx,x-3,y-8,7,4,'#51BCE0');P(ctx,x-2,y-7,5,2,'#F3F6EB');P(ctx,x-2,y-5,1,1,'#10253E');P(ctx,x+2,y-5,1,1,'#10253E');}
   for(let y=1;y<MAP_H-1;y++)for(let x=1;x<MAP_W-1;x++){const i=y*MAP_W+x;if(world.vias?.[i]!==2)continue;const px=x*TS,py=y*TS;
     if(world.get(x,y+1)===T.GRASS&&world.lotMap[i+MAP_W]===-1&&x%4===1){P(ctx,px+1,py+6,6,.5,'#F3EEE0');P(ctx,px+1,py+4,.5,2,'#F3EEE0');P(ctx,px+6,py+4,.5,2,'#F3EEE0');}
     if(ctx.hd&&world.get(x,y-1)===T.GRASS&&world.lotMap[i-MAP_W]===-1&&x%5===0){P(ctx,px+5,py+1,2,1,'#374D45');P(ctx,px+5.5,py-5,.5,6,'#49535B');P(ctx,px+5.5,py-5,2,.5,'#49535B');P(ctx,px+7,py-4.5,1,.5,'#FFF0AC');}

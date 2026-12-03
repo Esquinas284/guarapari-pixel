@@ -1,3 +1,4 @@
+import { paradaMaisProxima,podeEmbarcar } from './onibus.js';
 import { aventura } from './aventura.js';
 import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
 import { buildWorld } from './world.js';
@@ -841,6 +842,7 @@ prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
 const jogoUI = {
   toast: m => toast(m),
   marcoInicial:key=>markStarter(key),
+  onibus:()=>openViajar(),
   chegou(d){if(d.campo)toast('📍 Chegou à parada! Abra Roteiros profissionais para registrar a visita a pé.');if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt(jogo.perto());}},
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
   lugar(l) { toast(`📍 ${l.nome}`); },
@@ -1031,30 +1033,9 @@ function openAlbum() {
       ? `<div class="fig" title="@${esc(m.u)}"><img src="${avatarImg(m, 2)}" width="32" height="48" alt=""><small>${esc(m.n.split(' ')[0])}</small><small class="cor">${jogo.eco.coracoes(m.u) ? '❤️' + jogo.eco.coracoes(m.u) : ''}</small></div>`
       : `<div class="fig nao"><span>?</span><small>${m.fundador ? '⭐' : ''}</small></div>`).join('')}</div>`, 'album');
 }
-function openViajar() {
-  const lg = jogo.eco.lg;
-  const lugares = [
-    { nome: '🌱 Horta Comunitária', x: lg.horta.x + 48, y: lg.horta.y + lg.horta.h + 6 }, { nome: '🐟 Mercado do Peixe', x: lg.mercado.x, y: lg.mercado.y + 6 },
-    { nome: '📋 Quadro de Pedidos (Câmara)', x: lg.quadro.x, y: lg.quadro.y + 6 }, { nome: '🏛️ Museu do Radium', x: lg.museu.x, y: lg.museu.y + 6 },
-    { nome: '🍲 Panela de Meaípe', x: lg.cozinha.x, y: lg.cozinha.y + 6 }, { nome: '🐴 Haras', x: 38 * TS, y: 48 * TS },
-    { nome: '🏄 Escolinha de Surf (Guaibura)', x: jogo.spotsJogo.surf.x - 8, y: jogo.spotsJogo.surf.y }, { nome: '🦀 Toca dos caranguejos (Areia Preta)', x: jogo.spotsJogo.carang.x - 8, y: jogo.spotsJogo.carang.y },
-    { nome: '🏁 Largada da corrida', x: jogo.spotsJogo.corrida.x, y: jogo.spotsJogo.corrida.y + 8 }, { nome: '⛵ Píer de Perocão', x: jogo.pier.x0 + 10, y: jogo.pier.y0 + 3 },
-    ...BAIRROS.filter(b => b.id !== 'outros' && b.bx0 != null).map(b => ({ nome: '🏘️ ' + b.nome, x: b.lx * TS, y: (b.by1 + 0.6) * TS })),
-    ...LANDMARKS.filter(l => l.id !== 'placa').map(l => ({ nome: '📍 ' + l.nome, x: (l.x + l.w / 2) * TS, y: (l.y + l.h + 1) * TS })),
-    ...AREAS_INFO.filter(a => ['marlim', 'areia-preta', 'siribeira'].includes(a.id)).map(a => ({ nome: '🏖️ ' + a.nome, x: (a.x - 0.5) * TS, y: (a.y + a.h / 2) * TS })),
-  ];
-  openSheet(`<h2>🚌 Pegar o ônibus</h2><p class="hint">Pra onde você quer ir?</p>
-    <div class="fund">${lugares.map((l, i) => `<button class="tag" data-i="${i}">${esc(l.nome)}</button>`).join('')}</div>`, 'viajar');
-  body.querySelectorAll('[data-i]').forEach(el => el.onclick = () => {
-    const l = lugares[+el.dataset.i];
-    // acha um ponto livre perto do destino
-    let px = l.x, py = l.y;
-    outer: for (let r = 0; r < 60; r += 2) for (let a = 0; a < 6.28; a += 0.5) { const x = l.x + Math.cos(a) * r, y = l.y + Math.sin(a) * r; if (jogo.livre(x, y)) { px = x; py = y; break outer; } }
-    closeSheet(); jogo.p.x = px; jogo.p.y = py; jogo.alvo = null;
-    cam.x = px - W / 2 / cam.z; cam.y = py - H * 0.48 / cam.z; clampCam();
-    toast(`🚌 Chegou: ${l.nome.slice(2).trim()}`);
-  });
-}
+let destinoOnibus=null;
+function openViajar(){if(!jogando()||jogo.dentro||jogo.ilha||jogo.corrida)return toast('Volte à cidade para pegar o ônibus.');openWorldMap(true);}
+
 // conversa
 let dlg = null;
 function falarCom(m) {
@@ -1190,35 +1171,37 @@ function navigateTo(target,label='Destino') {
   if(!ok) {toast('🧭 Destino marcado. Use o joystick para se aproximar.');return;}
   toast('🧭 Rota: '+label);
 }
-function openWorldMap(){
- if(!jogo?.p)return;
- openSheet('<h2>🗺️ Mapa da cidade</h2><div class="mapControls"><button id="mapMinus" aria-label="Diminuir zoom">−</button><button id="mapPlus" aria-label="Aumentar zoom">+</button><button id="mapMe">📍 Eu</button><button id="mapAll">Cidade inteira</button></div><canvas id="cityMap" width="480" height="600" aria-label="Mapa interativo: arraste, use dois dedos ou os botões de zoom"></canvas><div id="mapInfo" class="hint" role="status"></div><p class="hint">⚪ Você · 🟢 Jogadores online · 🟡 Objetivo · 🔵 Locais. Toque para selecionar, arraste para navegar.</p><button class="btn primary wide" id="mapRoute" disabled>🧭 Traçar rota até o ponto</button><button class="btn wide" id="mapSearch">🔎 Buscar locais</button><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">🚌 Viajar de ônibus</button><button class="btn wide" id="mapActivities">Atividades</button>','worldmap');
- const el=$('#cityMap'),x=el.getContext('2d'),w=el.width,h=el.height;let cam=cameraMapa(w,h,WORLD_W,WORLD_H,2.5,jogo.p.x,jogo.p.y),selected=null,hit=[],down=null,pointers=new Map(),dragged=false;
+function openWorldMap(modo=false){
+ if(!jogo?.p)return;const bus=modo===true,paradas=world.paradas||[],origin=bus?paradaMaisProxima(paradas,jogo.p):null;
+ openSheet('<h2>'+(bus?'🚌 Rede de ônibus':'🗺️ Mapa da cidade')+'</h2><div class="mapControls"><button id="mapMinus" aria-label="Diminuir zoom">−</button><button id="mapPlus" aria-label="Aumentar zoom">+</button><button id="mapMe">📍 Eu</button><button id="mapAll">Cidade inteira</button></div><canvas id="cityMap" width="480" height="600" aria-label="Mapa interativo: arraste, use dois dedos ou os botões de zoom"></canvas><div id="mapInfo" class="hint" role="status"></div><p class="hint">'+(bus?'🚌 Azul: paradas · amarelo: embarque · laranja: destino. Toque na parada para desembarcar. Viagem gratuita.':'⚪ Você · 🟢 Online · 🟡 Objetivo · 🚌 Ônibus · ícones: locais. Toque para identificar.')+'</p><button class="btn primary wide" id="mapRoute" disabled>'+(bus?'Escolha uma parada':'🧭 Traçar rota até o ponto')+'</button><button class="btn wide" id="mapSearch">🔎 Buscar '+(bus?'paradas':'locais')+'</button><button class="btn wide" id="mapUrban">📍 Pontos de interesse</button><button class="btn wide" id="mapBus">'+(bus?'🗺️ Mapa normal':'🚌 Viajar de ônibus')+'</button><button class="btn wide" id="mapActivities">Atividades</button>','worldmap'+(bus?' busmap':''));
+ const el=$('#cityMap'),x=el.getContext('2d'),w=el.width,h=el.height;let cam=bus?cameraMapa(w,h,WORLD_W,WORLD_H):cameraMapa(w,h,WORLD_W,WORLD_H,2.5,jogo.p.x,jogo.p.y),selected=bus?paradas.find(q=>q.id===destinoOnibus)||null:null,hit=[],down=null,pointers=new Map(),dragged=false;
  const loc=e=>{const r=el.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*w,y:(e.clientY-r.top)/r.height*h};};
  function point(p,color,r,label){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;const q=mapaTela(cam,p);if(q.x<0||q.y<0||q.x>w||q.y>h)return;x.fillStyle=color;x.strokeStyle='#10253e';x.lineWidth=2;x.beginPath();x.arc(q.x,q.y,r,0,Math.PI*2);x.fill();x.stroke();if(label){x.font='bold 13px sans-serif';x.strokeStyle='#0B1730';x.lineWidth=3;x.strokeText(label,q.x+9,q.y-7);x.fillStyle='#fff';x.fillText(label,q.x+9,q.y-7);hit.push({p,q});}}
+ function marker(p,color,emoji,label){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return;const q=mapaTela(cam,p);if(q.x<8||q.y<8||q.x>w-8||q.y>h-8)return;x.fillStyle='#10253E';x.fillRect(q.x-10,q.y-10,20,20);x.fillStyle=color;x.fillRect(q.x-8,q.y-8,16,16);x.font='12px sans-serif';x.textAlign='center';x.fillText(emoji,q.x,q.y+4);x.textAlign='left';hit.push({p,q});if(label){x.font='bold 12px sans-serif';x.strokeStyle='#0B1730';x.lineWidth=3;x.strokeText(p.nome,q.x+12,q.y-6);x.fillStyle='#fff';x.fillText(p.nome,q.x+12,q.y-6);}}
  function render(){if(!el.isConnected||$('#sheet').classList.contains('hidden'))return;hit=[];x.fillStyle='#0B2545';x.fillRect(0,0,w,h);const top=mapaTela(cam,{x:0,y:0});x.imageSmoothingEnabled=false;x.drawImage(staticCv,top.x,top.y,WORLD_W*cam.escala,WORLD_H*cam.escala);
-  for(const e of world.equipamentos||[])point({x:(e.x+.5)*TS,y:(e.y+.5)*TS},'#55A9FF',4);
+  const poi=jogo.pontosGuia().filter(p=>p.tipo!=='onibus');
+  if(!bus||cam.zoom>=2){for(const p of poi)marker(p,'#E0E8ED',p.emoji,cam.zoom>=3||selected?.id===p.id);for(const l of [...LANDMARKS,...AREAS_INFO]){if(poi.some(p=>Math.hypot(p.x-(l.x+l.w/2)*TS,p.y-(l.y+l.h/2)*TS)<18))continue;marker({id:'local-'+l.id,nome:l.nome,label:l.praia?'Praia':'Ponto de referência',x:(l.x+l.w/2)*TS,y:(l.y+l.h/2)*TS},'#C6D9DB',l.praia?'🏖️':'📍',cam.zoom>=4||selected?.id==='local-'+l.id);}}
+  for(const p of paradas)marker(p,selected?.id===p.id?'#FFB86B':origin?.id===p.id?'#FFD166':'#55A9FF','🚌',cam.zoom>=2.5||selected?.id===p.id);
   for(const b of BAIRROS.filter(b=>b.id!=='outros'&&b.lx!=null)){const q=mapaTela(cam,{x:b.lx*TS,y:b.ly*TS});if(q.x<0||q.y<0||q.x>w||q.y>h)continue;x.font='12px sans-serif';x.strokeStyle='#0B1730';x.lineWidth=3;x.strokeText(b.nome,q.x,q.y);x.fillStyle='#fff';x.fillText(b.nome,q.x,q.y);}
-  const live=multiplayer.mapaOnline();for(const p of live.players)point(p,'#64E9D3',6,cam.zoom>=2||selected?.id===p.id?p.nome:null);
+  const live=multiplayer.mapaOnline();if(!bus)for(const p of live.players)point(p,'#64E9D3',6,cam.zoom>=2||selected?.id===p.id?p.nome:null);
   // dots remain selectable at overview zoom
-  for(const p of live.players){const q=mapaTela(cam,p);if(!hit.some(z=>z.p.id===p.id)&&q.x>=0&&q.y>=0&&q.x<=w&&q.y<=h)hit.push({p,q});}
-  point(destinationNow(),'#FFD166',6);if(!jogo.dentro&&!jogo.ilha)point(jogo.p,'#fff',7,'Você');if(selected)point(selected,'#FFB86B',8);
-  $('#mapInfo').textContent=(selected?'Selecionado: '+(selected.nome||'ponto do mapa')+' · ':'')+Math.round(cam.zoom*100)+'% · '+live.players.length+' jogadores no mapa · '+(live.global?'cidade inteira (áreas públicas)':'apenas jogadores próximos disponíveis');
-  $('#mapRoute').disabled=!selected||!!jogo.dentro||!!jogo.ilha;
+  if(!bus)for(const p of live.players){const q=mapaTela(cam,p);if(!hit.some(z=>z.p.id===p.id)&&q.x>=0&&q.y>=0&&q.x<=w&&q.y<=h)hit.push({p,q});}
+  if(!bus)point(destinationNow(),'#FFD166',6);if(!jogo.dentro&&!jogo.ilha)point(jogo.p,'#fff',7,'Você');if(selected)point(selected,'#FFB86B',8);
+  const info=$('#mapInfo'),action=$('#mapRoute');if(bus){const near=podeEmbarcar(origin,jogo.p);info.textContent=(origin?'Embarque: '+origin.nome+(near?' · você está no ponto':' · '+Math.ceil(origin.dist/TS)+' blocos'):'Sem parada disponível')+(selected?' | Desembarque: '+selected.nome:' | Selecione uma parada')+' · '+Math.round(cam.zoom*100)+'%';action.disabled=!origin||!selected||selected.id===origin.id||!!jogo.dentro||!!jogo.ilha;action.textContent=near?'🚌 Embarcar para '+(selected?.nome||'...'):'🧭 Ir ao ponto de embarque';}else{info.textContent=(selected?'Selecionado: '+(selected.nome||'ponto do mapa')+(selected.label?' · '+selected.label:'')+' · ':'')+Math.round(cam.zoom*100)+'% · '+live.players.length+' jogadores no mapa · '+(live.global?'cidade inteira (áreas públicas)':'jogadores próximos');action.disabled=!selected||!!jogo.dentro||!!jogo.ilha;action.textContent=selected?.tipo==='onibus'?'🧭 Ir ao ponto de ônibus':'🧭 Traçar rota até o ponto';}
  }
- function select(p){const q=hit.filter(z=>z.p.id).sort((a,b)=>Math.hypot(a.q.x-p.x,a.q.y-p.y)-Math.hypot(b.q.x-p.x,b.q.y-p.y))[0];if(q&&Math.hypot(q.q.x-p.x,q.q.y-p.y)<16){selected={...q.p};}else{const m=mapaMundo(cam,p);if(m.x<0||m.y<0||m.x>=WORLD_W||m.y>=WORLD_H)return;selected=m;}render();}
+ function select(p){const q=hit.filter(z=>z.p.id&&(!bus||z.p.tipo==='onibus')).sort((a,b)=>Math.hypot(a.q.x-p.x,a.q.y-p.y)-Math.hypot(b.q.x-p.x,b.q.y-p.y))[0];if(q&&Math.hypot(q.q.x-p.x,q.q.y-p.y)<20){selected={...q.p};if(bus)destinoOnibus=selected.id;}else if(!bus){const m=mapaMundo(cam,p);if(m.x<0||m.y<0||m.x>=WORLD_W||m.y>=WORLD_H)return;selected=m;}render();}
  el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);const p=loc(e);pointers.set(e.pointerId,p);if(pointers.size===1){down=p;dragged=false;}else{dragged=true;down=null;}};
  el.onpointermove=e=>{if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId),p=loc(e);if(pointers.size===2){const q=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1],d0=Math.hypot(old.x-q.x,old.y-q.y),d1=Math.hypot(p.x-q.x,p.y-q.y);if(d0>5&&d1>5){cam=zoomMapa(cam,cam.zoom*d1/d0,{x:(old.x+q.x)/2,y:(old.y+q.y)/2});cam=moverMapa(cam,(p.x-old.x)/2,(p.y-old.y)/2);}dragged=true;}else if(down){if(Math.hypot(p.x-down.x,p.y-down.y)>7)dragged=true;if(dragged)cam=moverMapa(cam,p.x-old.x,p.y-old.y);}pointers.set(e.pointerId,p);render();};
  el.onpointerup=e=>{const p=loc(e);pointers.delete(e.pointerId);if(!dragged&&down)select(p);if(!pointers.size)down=null;};el.onpointercancel=e=>{pointers.delete(e.pointerId);down=null;dragged=true;};el.onlostpointercapture=e=>pointers.delete(e.pointerId);
  el.onwheel=e=>{e.preventDefault();cam=zoomMapa(cam,cam.zoom*(e.deltaY<0?1.25:.8),loc(e));render();};
- $('#mapPlus').onclick=()=>{cam=zoomMapa(cam,cam.zoom*1.5);render();};$('#mapMinus').onclick=()=>{cam=zoomMapa(cam,cam.zoom/1.5);render();};$('#mapMe').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H,3,jogo.p.x,jogo.p.y);render();};$('#mapAll').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H);render();};$('#mapRoute').onclick=()=>{if(selected)navigateTo(selected,selected.nome||'ponto do mapa');};
- $('#mapSearch').onclick=openPointList;$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();};$('#mapActivities').onclick=openAdventure;
+ $('#mapPlus').onclick=()=>{cam=zoomMapa(cam,cam.zoom*1.5);render();};$('#mapMinus').onclick=()=>{cam=zoomMapa(cam,cam.zoom/1.5);render();};$('#mapMe').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H,3,jogo.p.x,jogo.p.y);render();};$('#mapAll').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H);render();};$('#mapRoute').onclick=()=>{if(!selected)return;if(!bus){navigateTo(selected,selected.nome||'ponto do mapa');if(selected.tipo==='onibus'&&jogo.alvoFixo)jogo.alvoFixo.ponto=selected.id;return;}if(!origin||selected.id===origin.id)return;if(!podeEmbarcar(origin,jogo.p)){if(jogo.p.modo!=='pe')return toast('Desça do veículo antes de embarcar.');destinoOnibus=selected.id;navigateTo(origin,origin.nome);if(jogo.alvoFixo)jogo.alvoFixo.ponto=origin.id;return;}if(!jogo.viajarOnibus(origin.id,selected.id))return toast('Não foi possível embarcar. Aproxime-se do ponto.');destinoOnibus=null;closeSheet();jogo.som('motor');jogoUI._arrival=null;toast('🚌 Chegou: '+selected.nome);};
+ $('#mapSearch').onclick=()=>{if(!bus)return openPointList();openSheet('<h2>🔎 Buscar parada</h2><input id="poiSearch" type="search" placeholder="Nome do bairro ou ponto"><div id="poiResults"></div><button class="btn wide" id="busBack">Voltar ao mapa</button>','point');const show=()=>{const e=$('#poiResults');e.innerHTML=filtrarPontos(paradas.map(p=>({...p,label:p.bairro})),$('#poiSearch').value).map(p=>`<button class="activity" data-stop="${esc(p.id)}"><span>🚌</span><div><b>${esc(p.nome)}</b><small>${esc(p.bairro)}</small></div></button>`).join('')||'<p>Nenhuma parada encontrada.</p>';e.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{destinoOnibus=b.dataset.stop;openWorldMap(true);});};$('#poiSearch').oninput=show;$('#busBack').onclick=openViajar;show();};$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>bus?openWorldMap(false):openViajar();$('#mapActivities').onclick=openAdventure;
  let busy=false;async function refresh(){if(!el.isConnected||$('#sheet').classList.contains('hidden')){clearInterval(timer);return;}if(!busy){busy=true;try{await multiplayer.atualizarMapa();}finally{busy=false;}}if(el.isConnected&&!$('#sheet').classList.contains('hidden'))render();}
  const timer=setInterval(refresh,4000);render();refresh();
 }
 function openUrban(){
  const list=world.equipamentos||[];
- openSheet(`<h2>🏙️ Infraestrutura urbana</h2><p class="hint">Explore as novas praças, jardins e equipamentos. Pontos de ônibus são referências; use o menu de viagens para viajar.</p>${list.map((e,i)=>`<button class="activity" data-urban="${i}"><span>${({praca:'⛲',jardim:'🌳',bike:'🚲',feira:'🏪',onibus:'🚌'})[e.tipo]}</span><div><b>${esc(e.nome)}</b><small>Traçar rota</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="urbanMap">🗺️ Voltar ao mapa</button>`,'urban');
+ openSheet(`<h2>🏙️ Infraestrutura urbana</h2><p class="hint">Explore as novas praças, jardins e equipamentos. Pontos de ônibus permitem embarcar e escolher uma parada no mapa.</p>${list.map((e,i)=>`<button class="activity" data-urban="${i}"><span>${({praca:'⛲',jardim:'🌳',bike:'🚲',feira:'🏪',onibus:'🚌'})[e.tipo]}</span><div><b>${esc(e.nome)}</b><small>Traçar rota</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="urbanMap">🗺️ Voltar ao mapa</button>`,'urban');
  body.querySelectorAll('[data-urban]').forEach(b=>b.onclick=()=>{const e=list[+b.dataset.urban];navigateTo({x:(e.x+.5)*TS,y:(e.y+.5)*TS},e.nome);});$('#urbanMap').onclick=openWorldMap;
 }
 let starterPos=null,starterDistance=0,starterCache=null;

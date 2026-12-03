@@ -1,3 +1,4 @@
+import { gerarParadas } from './onibus.js';
 // Geografia estilizada de Guarapari (norte no topo, mar a leste).
 // Determinística: o mesmo código gera exatamente o mesmo mapa sempre.
 import { MAP_W, MAP_H, BAIRROS, LANDMARKS } from './config.js';
@@ -174,5 +175,5 @@ export function buildWorld() {
     if (y % 3 === 0 && hash2(y, 1, 77) < 0.7) palms.push({ x: coast[y], y, s: hash2(y, 2, 78) });
   }
 
-  return { g, get, coast, sandW, lots, lotMap, owner, streetBlock, bairroLots, palms, vias, eixo, equipamentos };
+  const world={g,get,coast,sandW,lots,lotMap,owner,streetBlock,bairroLots,palms,vias,eixo,equipamentos};world.paradas=gerarParadas(world,BAIRROS,LANDMARKS,8,T,MAP_W,MAP_H);return world;
 }

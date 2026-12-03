@@ -440,3 +440,5 @@ body:not(.jogando) #chatFeed, body.chat-open #chatFeed { display: none; }
 #chatFeed .cf b { color: #64e9d3; } #chatFeed .cf.eu { border-left-color: var(--sun); } #chatFeed .cf.eu b { color: var(--sun); }
 #chatFeed .cf.sai { opacity: 0; transform: translateX(-12px); }
 @keyframes cfIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.busmap #cityMap{width:min(100%,49dvh);border-color:#55A9FF}.busmap #mapInfo{color:#D8F2FF;background:#13315C;padding:9px;border:2px solid #000}.busmap #mapRoute{min-height:48px;white-space:normal}
