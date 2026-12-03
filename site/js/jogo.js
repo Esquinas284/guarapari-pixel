@@ -1013,7 +1013,7 @@ return;}
   localTrabalho(id = this.carreira.atual) { const t = TRABALHOS[id]; return t ? t.onde(this.ctxQuest()) : null; }
   ctxQuest() {
     const self = this;
-    return { w: this.w, lg: this.eco?.lg, pier: this.pier, spotsJogo: this.spotsJogo, pos:this.p, conversas:this.eco?.diario?.conversas, get agencia() { return self.agencia; }, get urna() { return self.urna; },
+    return { w: this.w, lg: this.eco?.lg, showroom:this.showroom?.entrada,pier: this.pier, spotsJogo: this.spotsJogo, pos:this.p, conversas:this.eco?.diario?.conversas, get agencia() { return self.agencia; }, get urna() { return self.urna; },
       orla: y => ({ x: (this.w.coast[y] - 1) * TS + 4, y: y * TS + 4 }), qg: () => QG_PORTA, beira: m => this.beira(m), localTrabalho: () => this.localTrabalho(),
       npc: id => this.npcs?.find(n => n.id === id), buraco: id => this.buracos?.find(b => b.id === id) };
   }

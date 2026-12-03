@@ -1,0 +1,4 @@
+export function gridMove(pos,next,blocked,w=5,h=3){if(!Number.isInteger(pos)||!Number.isInteger(next)||next<0||next>=w*h||pos<0||pos>=w*h||blocked.includes(next))return false;return Math.abs(pos%w-next%w)+Math.abs(Math.floor(pos/w)-Math.floor(next/w))===1;}
+export function puzzleProgress(current,target){return target.reduce((n,x,i)=>n+(current[i]===x?1:0),0);}
+export function nextIngredient(recipe,step,id){return Number.isInteger(step)&&step>=0&&step<recipe.length&&recipe[step]===id;}
+export const ROUTE_LAYOUTS=Object.freeze([{blocked:[6,8],start:0,end:14},{blocked:[1,8,13],start:4,end:10},{blocked:[3,6,11],start:0,end:14},{blocked:[2,8,11],start:10,end:4}]);

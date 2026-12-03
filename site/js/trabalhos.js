@@ -1,3 +1,4 @@
+import {gridMove,puzzleProgress,nextIngredient,ROUTE_LAYOUTS} from './profissoes-extra.js';
 // Jogos de trabalho de Guarapari Pixel: cada profissão tem o seu. Ficam mais difíceis com o nível da profissão (nv 1–10).
 // Todos devolvem { pontos, estrelas (0–3), max } ou null se a pessoa fechar. Toque no desenho (canvas) ou no botão.
 import { overlay, entrada, particulas, estoura, vib, hd, caixa } from './minigames.js';
@@ -366,4 +367,30 @@ export function ritmo(som = () => {}, nv = 1) {
   });
 }
 
-export const JOGOS_TRABALHO = { consulta, suspeito, resgate, quiz, receita, fogo, obra, troco, ritmo };
+export function oficina(som=()=>{},nv=1){
+ return jogo('🧰 Oficina Atlântico','Ajuste os quatro módulos para combinar com as cores de referência. Quebra-cabeça fictício.',som,(ui,st,acabar)=>{
+ const colors=['#4FADDB','#F2BE60','#7BD3A4','#C78AE2'],N=5;let i=0,score=0,elapsed=0,goal=[],cur=[];const limit=Math.max(8,17-nv*.7);
+ const next=()=>{goal=Array.from({length:4},()=>Math.floor(Math.random()*4));cur=goal.map(k=>(k+1+Math.floor(Math.random()*3))%4);elapsed=0;};next();
+ const boxes=Array.from({length:4},(_,k)=>({x:25+k*65,y:105,w:55,h:45}));
+ const finish=ok=>{if(ok){score+=12;som('concha');estoura(150,91,'#74D6B6',8);}else som('erro');if(++i>=N)acabar(score,N*12,'Serviço encerrado');else next();};
+ return {toque(p){const k=boxes.findIndex(q=>dentro(p,q));if(k<0)return;cur[k]=(cur[k]+1)%4;if(puzzleProgress(cur,goal)===4)finish(true);},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#172B3A');P(7,7,286,176,'#2E4352');txt('OFICINA ATLÂNTICO',150,19,'#D9F0F3',9);txt('Módulo '+Math.min(N,i+1)+'/'+N,18,34,'#FFFFFF',7,'left');txt(String(score),280,34,'#FFD166',9,'right');if(st.fim)return;P(19,45,262,47,'#12212E');for(let k=0;k<4;k++){P(28+k*65,52,49,30,colors[goal[k]]);txt(String(goal[k]+1),52+k*65,70,'#152537',8);botao(ui,boxes[k],String(cur[k]+1),colors[cur[k]],9);}txt('Toque para girar o seletor',150,166,'#DCE7E9',7);elapsed+=dt;barraTempo(c,20,176,260,5,Math.max(0,1-elapsed/limit));if(elapsed>=limit)finish(false);}};
+ });
+}
+export function sucos(som=()=>{},nv=1){
+ return jogo('🍹 Balcão tropical','Memorize a sequência e monte o suco sem álcool. Toque nos ingredientes na ordem certa.',som,(ui,st,acabar)=>{
+ const ingr=[['Limão','#B9E36A'],['Morango','#F47B87'],['Abacaxi','#FFD26B'],['Gelo','#9FD9F1']],N=5;let i=0,score=0,step=0,elapsed=0,recipe=[];const show=Math.max(1.6,3.2-nv*.13),duration=Math.max(7,14-nv*.4);
+ const next=()=>{recipe=Array.from({length:nv>=5?4:3},()=>Math.floor(Math.random()*4));step=0;elapsed=0;};next();
+ const rs=ingr.map((_,k)=>({x:8+k*73,y:130,w:65,h:44}));
+ const finish=ok=>{if(ok){score+=12;som('concha');estoura(150,86,'#FFD166',9);}else som('erro');if(++i>=N)acabar(score,N*12,'Pedidos finalizados');else next();};
+ return {toque(p){if(elapsed<show)return;const k=rs.findIndex(q=>dentro(p,q));if(k<0)return;if(!nextIngredient(recipe,step,k)){finish(false);return;}if(++step===recipe.length)finish(true);else som('concha');},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#164554');P(0,102,300,88,'#6C4B3D');txt('SUCOS DA ORLA',150,19,'#FFF2CE',9);txt('Pedido '+Math.min(N,i+1)+'/'+N,12,34,'#FFFFFF',7,'left');txt(String(score),286,34,'#FFD166',9,'right');if(st.fim)return;elapsed+=dt;txt(elapsed<show?'MEMORIZE O PEDIDO':'MONTE O PEDIDO',150,50,'#FFFFFF',8);for(let k=0;k<recipe.length;k++){const x=150-(recipe.length*52)/2+k*52;P(x,59,46,32,k<step||elapsed<show?ingr[recipe[k]][1]:'#294356');txt(k<step||elapsed<show?ingr[recipe[k]][0]:'?',x+23,78,k<step||elapsed<show?'#102B42':'#FFFFFF',5);}for(let k=0;k<4;k++)botao(ui,rs[k],ingr[k][0],ingr[k][1],6);barraTempo(c,15,113,270,5,Math.max(0,1-Math.max(0,elapsed-show)/duration));if(elapsed>=show+duration)finish(false);}};
+ });
+}
+export function entregas(som=()=>{},nv=1){
+ return jogo('📦 Rota de entregas','Toque nos blocos vizinhos para chegar ao destino, sem passar pelos bloqueios.',som,(ui,st,acabar)=>{
+ const N=4,limit=Math.max(12,24-nv);let i=0,score=0,elapsed=0,route,pos,moves=0;const reset=()=>{route=ROUTE_LAYOUTS[i%ROUTE_LAYOUTS.length];pos=route.start;elapsed=0;moves=0;};reset();
+ const rs=Array.from({length:15},(_,k)=>({x:32+(k%5)*48,y:49+Math.floor(k/5)*38,w:44,h:34}));
+ const finish=ok=>{if(ok){score+=Math.max(8,15-Math.max(0,moves-6));som('concha');estoura(150,104,'#F8D576',8);}else som('erro');if(++i>=N)acabar(score,N*15,'Rotas concluídas');else reset();};
+ return {toque(p){const k=rs.findIndex(q=>dentro(p,q));if(!gridMove(pos,k,route.blocked)){if(k>=0)som('erro');return;}pos=k;moves++;if(pos===route.end)finish(true);},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#243D4F');txt('CENTRAL DE ENTREGAS',150,19,'#E7F4F2',9);txt('Rota '+Math.min(N,i+1)+'/'+N,13,35,'#FFFFFF',7,'left');txt('Pontos '+score,285,35,'#FFD166',7,'right');if(st.fim)return;for(let k=0;k<rs.length;k++){const q=rs[k],blocked=route.blocked.includes(k),col=blocked?'#66707B':k===pos?'#FFD166':k===route.end?'#63C6A3':'#385D6B';P(q.x,q.y,q.w,q.h,col);P(q.x,q.y,q.w,1,'#819DA5');if(blocked){for(let z=0;z<4;z++)P(q.x+4+z*10,q.y+14,6,4,'#D3A26A');}else if(k===pos)txt('VOCÊ',q.x+22,q.y+20,'#182E40',7);else if(k===route.end)txt('FIM',q.x+22,q.y+20,'#183E3D',7);else if(gridMove(pos,k,route.blocked))txt('•',q.x+22,q.y+20,'#B0D9D9',9);}elapsed+=dt;barraTempo(c,30,174,240,5,Math.max(0,1-elapsed/limit));if(elapsed>=limit)finish(false);}};
+ });
+}
+export const JOGOS_TRABALHO = { consulta, suspeito, resgate, quiz, receita, fogo, obra, troco, ritmo,oficina,sucos,entregas };

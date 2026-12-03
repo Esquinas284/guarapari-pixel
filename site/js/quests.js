@@ -26,6 +26,9 @@ export const TRABALHOS = {
   vendedor: { nome: 'Comerciante', emoji: '💰', jogo: 'troco', salario: 45, lugar: 'Mercado do Peixe', onde: c => c.lg?.mercado, setores: ['turismo', 'tech'] },
   dj: { nome: 'DJ', emoji: '🎧', jogo: 'ritmo', salario: 50, lugar: 'Orla (à noite rende mais)', onde: c => c.orla(126), setores: ['noite'] },
   pescador: { nome: 'Pescador(a)', emoji: '🎣', jogo: 'pescar', salario: 45, lugar: 'Píer de Perocão', onde: c => c.pier?.ponta, setores: ['mar'] },
+  mecanico:{nome:'Mecânico(a)',emoji:'🧰',jogo:'oficina',salario:60,lugar:'Concessionária e oficina',onde:c=>c.showroom||c.agencia,profs:['mecanico']},
+  bartender:{nome:'Bartender',emoji:'🍹',jogo:'sucos',salario:55,lugar:'Quiosques da Praia do Morro',onde:c=>c.orla(126),profs:['bartender']},
+  entregador:{nome:'Entregador(a)',emoji:'📦',jogo:'entregas',salario:55,lugar:'Quadro de Pedidos',onde:c=>c.lg?.quadro,profs:['motorista','entregador']},
   surfista: { nome: 'Surfista', emoji: '🏄', jogo: 'surf', salario: 40, lugar: 'Escolinha de surf da Guaibura', onde: c => c.spotsJogo?.surf, profs: ['surfista'] },
 };
 export const CARGOS = ['Estagiário(a)', 'Aprendiz', 'Júnior', 'Pleno', 'Sênior', 'Chefe', 'Mestre', 'Referência', 'Lenda', 'Lenda de Guarapari'];

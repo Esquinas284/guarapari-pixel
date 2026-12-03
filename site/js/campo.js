@@ -10,7 +10,10 @@ export const ROTEIROS=Object.freeze({
  vendedor:['Circuito do comércio','lavoura','mercado','quadro'],
  dj:['Roteiro de produção','agencia','cozinha','trabalho'],
  pescador:['Circuito pesqueiro','trabalho','mercado','quadro'],
- surfista:['Circuito esportivo','trabalho','carang','corrida']
+ surfista:['Circuito esportivo','trabalho','carang','corrida'],
+ mecanico:['Circuito automotivo','showroom','agencia','mercado'],
+ bartender:['Roteiro dos sabores','trabalho','lavoura','cozinha'],
+ entregador:['Circuito logístico','quadro','mercado','agencia']
 });
 export function construirRoteiro(id,points,livre){
  const r=ROTEIROS[id];if(!r)return null;const seen=new Set(),stops=[];

@@ -19,3 +19,6 @@ const pts=TOURS.litoral.stops.map((id,i)=>({id,x:i*30,y:10,limite:12}));let d=cl
 const room=decorRoom({moveis:[{tipo:'sofa',solid:true}]},'neon');assert.equal(room.moveis[0].solid,true);assert.equal(room.parede,DECOR.neon.wall);assert.equal(Object.keys(TOURS).length,4);console.log('Horizontes regression tests passed');
 
 const {safeVisit}=await import('../site/js/horizontes.js');assert.deepEqual(safeVisit({x:0,y:0},(x,y)=>x===3&&y===0),{x:3,y:0});
+
+const {gridMove,puzzleProgress,nextIngredient,ROUTE_LAYOUTS}=await import('../site/js/profissoes-extra.js');
+assert.equal(gridMove(4,5,[]),false);assert.equal(gridMove(0,1,[1]),false);assert.equal(gridMove(0,5,[]),true);assert.equal(puzzleProgress([1,0,2,3],[1,0,3,3]),3);assert.equal(nextIngredient([0,2],1,2),true);assert.equal(nextIngredient([0,2],2,2),false);for(const r of ROUTE_LAYOUTS){let queue=[r.start],seen=new Set(queue);while(queue.length){const x=queue.shift();for(let n=0;n<15;n++)if(!seen.has(n)&&gridMove(x,n,r.blocked)){seen.add(n);queue.push(n);}}assert.ok(seen.has(r.end));}console.log('New career puzzle tests passed');

@@ -1,6 +1,9 @@
 // Situações fictícias e decisões de organização. Não são instruções profissionais reais.
 // Cada pergunta contém uma resposta correta e duas alternativas; ordem embaralhada.
 export const CASOS={
+ mecanico:{nome:'Recepção da oficina',casos:[['Chegou um novo cliente.','Registrar o pedido de serviço','Apagar a fila','Prometer prazo sem consultar'],['Faltou uma peça no estoque.','Conferir disponibilidade','Inventar estoque','Ignorar o pedido'],['Um serviço terminou.','Registrar a conclusão','Duplicar cobrança','Descartar registro'],['O cliente pediu orçamento.','Aguardar autorização','Cobrar sem avisar','Ocultar os valores']]},
+ bartender:{nome:'Balcão da orla',casos:[['Chegaram dois pedidos de suco.','Registrar os pedidos na ordem','Ignorar o primeiro','Trocar os pedidos'],['Um ingrediente acabou.','Informar e oferecer alternativa','Inventar disponibilidade','Servir outro sem avisar'],['O balcão está sujo.','Higienizar a área','Continuar sem limpar','Esconder a sujeira'],['Um cliente informou alergia.','Conferir ingredientes e avisar a equipe','Ignorar o aviso','Adivinhar os ingredientes']]},
+ entregador:{nome:'Central de encomendas',casos:[['Uma encomenda não tem destino.','Conferir o cadastro','Escolher destino aleatório','Descartar a etiqueta'],['Uma rua está fechada.','Planejar rota alternativa segura','Ignorar a sinalização','Bloquear o trânsito'],['A entrega terminou.','Registrar a confirmação','Registrar duas vezes','Apagar o pedido'],['O destinatário não está disponível.','Registrar a tentativa','Abandonar a caixa','Publicar o endereço']]},
  medico:{nome:'Plantão na recepção',casos:[
  ['Dois pacientes chegaram ao balcão. Como organizar a fila?','Encaminhar à triagem da equipe','Atender por amizade','Ignorar a fila'],
  ['O cadastro de um paciente tem um dado incorreto.','Conferir o cadastro com a equipe','Inventar um dado','Apagar todos os cadastros'],
