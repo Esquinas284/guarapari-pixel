@@ -15,9 +15,11 @@ export function criarPublicador({ repoDir, arquivo, intervaloS = 90, log = conso
   const quem = ['-c', 'user.name=Cartório Guarapari Pixel', '-c', 'user.email=cartorio@users.noreply.github.com'];
   function prepara() {
     if (fs.existsSync(path.join(dir, '.git'))) return true;
-    const url = git(repoDir, 'remote', 'get-url', 'origin').stdout.trim();
-    const r = spawnSync('git', ['clone', '-q', '--depth', '1', '--single-branch', '--branch', RAMO, url, dir], { encoding: 'utf8', timeout: 120000 });
+    // a cópia usa a mesma chave do repositório principal (core.sshCommand), senão o GitHub recusa
+    const url = git(repoDir, 'remote', 'get-url', 'origin').stdout.trim(), ssh = git(repoDir, 'config', '--get', 'core.sshCommand').stdout.trim();
+    const r = spawnSync('git', [...(ssh ? ['-c', 'core.sshCommand=' + ssh] : []), 'clone', '-q', '--depth', '1', '--single-branch', '--branch', RAMO, url, dir], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) { log('publicar: não consegui baixar o ramo cidade:', (r.stderr || '').replace(/https:\/\/[^@\s]+@/g, 'https://***@').trim().slice(0, 300)); return false; }
+    if (ssh) git(dir, 'config', 'core.sshCommand', ssh);
     return true;
   }
   return function publicar(resumo = '') {
