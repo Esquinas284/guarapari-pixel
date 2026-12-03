@@ -381,20 +381,20 @@ function quadroHD(o, step, bob) {
   const A = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3]);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4, a = d[i + 3];
-    if (a < 40) { if (A(x - 1, y) > 200 || A(x + 1, y) > 200 || A(x, y - 1) > 200 || A(x, y + 1) > 200) { out[i] = 22; out[i + 1] = 18; out[i + 2] = 34; out[i + 3] = 230; } continue; }
+    if (a < 40) { if (A(x - 1, y) > 200 || A(x + 1, y) > 200 || A(x, y - 1) > 200 || A(x, y + 1) > 200) { out[i] = 29; out[i + 1] = 36; out[i + 2] = 48; out[i + 3] = 215; } continue; }
     let k = 0;
-    if (A(x, y - 2) < 40) k += 0.16; if (A(x - 2, y) < 40) k += 0.05; if (A(x + 2, y) < 40) k -= 0.1; if (A(x, y + 2) < 40) k -= 0.12;
+    if(A(x,y-2)<40)k+=.23;if(A(x-2,y)<40)k+=.08;if(A(x+2,y)<40)k-=.13;if(A(x,y+2)<40)k-=.16;
     if (k) { const [r2, g2, b2] = ajusta(d[i], d[i + 1], d[i + 2], k); out[i] = r2; out[i + 1] = g2; out[i + 2] = b2; }
   }
   img.data.set(out); g.putImageData(img, 0, 0);
-  CACHE.set(key, c); if (CACHE.size > 5000) CACHE.delete(CACHE.keys().next().value);
+  CACHE.set(key, c); if (CACHE.size > 1800) CACHE.delete(CACHE.keys().next().value);
   return c;
 }
 // (x, y) = pés no mundo (px do mapa)
 export function desenharBonecoHD(ctx, x, y, o, t = 0, { walk = false, corte = null } = {}) {
   const ph = o.ph || 0, step = walk ? (Math.sin(t * 12 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 24 + ph) > 0 ? 1 : 0;
   const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX;
-  if (corte == null) { ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(x - 2.5, y - 0.5, 5, 1); ctx.fillRect(x - 2, y, 4, 0.5); }
+  if(corte==null){ctx.fillStyle='rgba(19,39,48,.16)';ctx.fillRect(x-3,y-.5,6,1.5);ctx.fillStyle='rgba(19,39,48,.24)';ctx.fillRect(x-2,y,4,.5);}
   const c = quadroHD(o, step, bob);
   if (corte == null) ctx.drawImage(c, X, Y, LW * PIX, LH * PIX);
   else { const hh = Math.min(LH * PIX, corte - Y); if (hh > 0) ctx.drawImage(c, 0, 0, c.width, Math.round(hh / PIX * SC), X, Y, LW * PIX, Math.round(hh / PIX * SC) / SC * PIX); }

@@ -442,3 +442,12 @@ body:not(.jogando) #chatFeed, body.chat-open #chatFeed { display: none; }
 @keyframes cfIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .busmap #cityMap{width:min(100%,49dvh);border-color:#55A9FF}.busmap #mapInfo{color:#D8F2FF;background:#13315C;padding:9px;border:2px solid #000}.busmap #mapRoute{min-height:48px;white-space:normal}
+
+/* Visual 17: superfície sólida, contorno pixel mais fino e contraste noturno. */
+:root{--panel:#112C46;--navy:#102840;--navy2:#1B3A56;--sun:#FFDA85;--sea:#70D4CE}
+.brand,.pop,#gTop>* ,#gActs button,#gTarget,#gMini{border:2px solid #0A192B;box-shadow:inset 0 1px 0 #496581,0 2px 0 #0A192B,0 3px 6px #08152344;border-radius:3px}
+#gActs button.on,#gRank{color:#13263A}#gActs button.on{background:#FFDA85}
+#sheet,#chatBox{background:#112B43;border:2px solid #52718A;box-shadow:0 6px 24px #06152688;border-radius:5px}
+#sheetBody .btn,#sheetBody .activity,#sheetBody .tag,#chatQuick button{border-color:#081D30;border-width:2px;border-radius:3px;box-shadow:inset 0 1px 0 #59718A44}
+#sheetBody .btn.primary{color:#13273A;background:#FFDA85}#sheetBody .hint{line-height:1.45;color:#BFD8E1}#sheetBody h2{line-height:1.8}#chatForm button{color:#10253E;background:#FFDA85}#gTarget b{line-height:1.35}#gMiniCanvas,#cityMap{border-color:#486981}#joy{border-color:#0B1C30;box-shadow:inset 0 0 0 2px #7BADC322}#joy i{box-shadow:0 3px 0 #9E7538}
+@media(prefers-reduced-motion:reduce){.brand,.pop,#gTarget,#gActs button{transition:none}}

@@ -294,14 +294,14 @@ function render(tMs) {
   if (jogo?.ilha) { jogo.renderIlha(ctx, cv.width, cv.height, t, DPR, W < 760 ? 5 : 6); return; }
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#0B4F6C'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#124C72'; ctx.fillRect(0, 0, cv.width, cv.height);
   const vw = W / cam.z, vh = H / cam.z;
   const sx = Math.max(0, Math.floor(cam.x)), sy = Math.max(0, Math.floor(cam.y));
   const sw = Math.min(WORLD_W, Math.ceil(cam.x + vw) + 1) - sx, sh = Math.min(WORLD_H, Math.ceil(cam.y + vh) + 1) - sy;
   ctx.setTransform(s, 0, 0, s, -ox, -oy);
   const R = staticCv.R || 1;
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
-  live.focos = jogando() && !jogo.dentro && !jogo.ilha ? [{ x: jogo.p.x, y: jogo.p.y - 4, r: 30 }, ...multiplayer.presence().players.map(q => ({ x: q.x, y: q.y - 4, r: 22, f: 0.7 }))] : [];
+  live.focos = jogando() && !jogo.dentro && !jogo.ilha ? [{ x: jogo.p.x, y: jogo.p.y - 4, r: 38 }, ...multiplayer.presence().players.map(q => ({ x: q.x, y: q.y - 4, r: 22, f: 0.7 }))] : [];
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (jogando() && !jogo.dentro && !jogo.ilha && !sheetOpen() && jogo.alvo && jogo.rota?.length) {
     ctx.save(); ctx.setTransform(s,0,0,s,-ox,-oy);ctx.strokeStyle='#FFD166';ctx.lineWidth=0.8;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(jogo.p.x,jogo.p.y);for(const q of [jogo.alvo,...jogo.rota])ctx.lineTo(q.x,q.y);ctx.stroke();ctx.restore();
@@ -813,7 +813,7 @@ function montar() {
   world = buildWorld();
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
-  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO ? 1 : 2 }));
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2 }));
   live = new Live(world, city, info, VIDEO ? { crowd: Number(params.get('crowd')) || 0 } : {});
   if (LEVE) { live.nuvens = false; live.leve = true; }
   if (!VIDEO) {

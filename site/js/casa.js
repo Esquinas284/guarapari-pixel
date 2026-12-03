@@ -45,7 +45,7 @@ export function desenharInterior(P, ctx, room, t) {
   // piso em tábuas
   for (let y = PAREDE; y < ROOM_H; y += 4) { P(0, y, ROOM_W, 4, (y / 4) % 2 ? p1 : p2); for (let x = ((y / 4) % 3) * 9; x < ROOM_W; x += 24) P(x, y, 1, 4, 'rgba(0,0,0,.08)'); }
   // parede
-  P(0, 0, ROOM_W, PAREDE, room.parede); P(0, PAREDE - 2, ROOM_W, 2, 'rgba(0,0,0,.12)'); P(0, 0, ROOM_W, 1, 'rgba(0,0,0,.2)');
+  P(0,0,ROOM_W,PAREDE,room.parede);P(0,0,ROOM_W,2,'rgba(255,255,255,.22)');P(0,PAREDE-3,ROOM_W,3,'#8C8276');P(0,PAREDE-3,ROOM_W,.5,'#E7DCCC');P(0,PAREDE,ROOM_W,1,'rgba(0,0,0,.14)');for(let x=0;x<ROOM_W;x+=16)P(x,3,.5,PAREDE-7,'rgba(0,0,0,.035)');
   // janela com o mar
   const jx = room.espelho ? 14 : 62;
   P(jx, 3, 20, 11, '#FFFFFF'); P(jx + 1, 4, 18, 5, '#8ECAE6'); P(jx + 1, 9, 18, 4, '#2EC4B6');
@@ -116,7 +116,7 @@ export function gerarPosto() {
 export function desenharPosto(P, ctx, room, t) {
   const [p1, p2] = room.piso;
   for (let y = PAREDE; y < ROOM_H; y += 6) for (let x = 0; x < ROOM_W; x += 6) P(x, y, 6, 6, ((x + y) / 6) % 2 ? p1 : p2); // piso de lajota
-  P(0, 0, ROOM_W, PAREDE, room.parede); P(0, PAREDE - 3, ROOM_W, 3, '#E63946'); P(0, 0, ROOM_W, 1, 'rgba(0,0,0,.2)');
+  P(0,0,ROOM_W,PAREDE,room.parede);P(0,0,ROOM_W,2,'#F1F5F3');P(0,PAREDE-3,ROOM_W,3,'#B64D50');P(0,PAREDE-3,ROOM_W,.5,'#E49C9E');P(0,PAREDE,ROOM_W,1,'rgba(0,0,0,.15)');
   P(36, 2, 24, 9, '#0B6E4F'); pixelText(ctx, 'POSTO', 38, 4, '#FFFFFF'); // placa
   P(4, 3, 26, 11, '#BFE3E0'); pixelText(ctx, 'CONSULTA', 5, 6, '#0B2545');
   P(68, 3, 24, 11, '#FFF1B8'); pixelText(ctx, 'VACINA', 70, 6, '#8E3B46');

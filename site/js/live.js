@@ -1,3 +1,5 @@
+import { palmeira,carroAmbiente,barcoVivo,ondas } from './visual.js';
+import { guardaSol } from './praia-art.js';
 // Camada viva. TUDO é função do tempo t (segundos): mesma t => mesmo quadro.
 // Isso deixa a animação igual em qualquer tela (60/120 Hz) e permite renderizar vídeo quadro a quadro.
 import { TS, MAP_H } from './config.js';
@@ -68,7 +70,7 @@ export class Live {
     if (!this._lc || this._lc.width !== lw || this._lc.height !== lh) { this._lc = document.createElement('canvas'); this._lc.width = lw; this._lc.height = lh; }
     const c = this._lc.getContext('2d'), s = W2 / view.w / k, w = this.w;
     c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, lw, lh);
-    c.fillStyle = `rgba(6,16,46,${(0.7 * light.night).toFixed(3)})`; c.fillRect(0, 0, lw, lh);
+    c.fillStyle = `rgba(6,16,46,${(0.52 * light.night).toFixed(3)})`; c.fillRect(0, 0, lw, lh);
     c.globalCompositeOperation = 'destination-out';
     const furo = (wx, wy, r, forca = 1) => { const x = (wx - view.x) * s, y = (wy - view.y) * s, rr = r * s; if (x < -rr || y < -rr || x > lw + rr || y > lh + rr) return;
       const g = c.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, `rgba(0,0,0,${forca})`); g.addColorStop(0.55, `rgba(0,0,0,${(forca * 0.55).toFixed(2)})`); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -90,30 +92,14 @@ export class Live {
       const ph = hash2(y, k, 21) * 6.28;
       if (Math.sin(t * 1.7 + ph) > 0.92) P((w.coast[y] + SAND_W + 2 + hash2(y, k, 22) * 22) * TS, y * TS + k * 3, 3, 1, 'rgba(255,255,255,.7)');
     }
-    // espuma
-    for (let y = y0; y <= y1; y++) {
-      const sx = (w.coast[y] + Math.max(w.sandW[y], 2)) * TS;
-      for (let k = 0; k < 8; k += 2) {
-        const sw = Math.sin(t * 1.6 + y * 0.7 + k * 0.4);
-        P(sx + 1 + sw * 1.5, y * TS + k, 2, 2, sw > -0.3 ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)');
-      }
-    }
+    // Espuma apenas onde realmente há praia; não pinta rochas, estradas ou ilhas.
+    for(let y=y0;y<=y1;y++){if(!w.sandW[y]||isRocky(y))continue;const sx=(w.coast[y]+w.sandW[y])*TS;if(sx<view.x-25||sx>view.x+view.w+25)continue;ondas(P,sx,y*TS,t,y);}
     // monazita brilhando
     for (let y = BLACK_RANGE[0]; y <= BLACK_RANGE[1]; y++) for (let k = 0; k < 5; k++) {
       if (Math.sin(t * 3 + hash2(y, k, 7) * 6.28) > 0.85) P((w.coast[y] + hash2(y, k, 8) * 2.8) * TS, y * TS + hash2(y, k, 9) * 8, 1, 1, '#9CF6C8');
     }
-    // coqueiros (balançando)
-    for (const p of w.palms) {
-      const px = p.x * TS + 1, py = p.y * TS; if (!vis(py)) continue;
-      const sway = Math.round(Math.sin(t * 1.2 + p.y) * 1);
-      P(px + 3, py + 7, 5, 1, 'rgba(0,0,0,.15)');
-      P(px + 3, py - 2, 1, 9, '#8A5A35'); P(px + 4, py - 6, 1, 5, '#8A5A35');
-      const tx = px + 4 + sway, ty = py - 8;
-      P(tx - 4, ty + 1, 4, 1, '#2F8F3A'); P(tx + 1, ty + 1, 4, 1, '#2F8F3A');
-      P(tx - 5, ty + 2, 2, 1, '#2F8F3A'); P(tx + 4, ty + 2, 2, 1, '#2F8F3A');
-      P(tx - 2, ty, 5, 1, '#3FAE4A'); P(tx - 1, ty - 1, 3, 1, '#3FAE4A');
-      P(tx, ty + 2, 1, 1, '#6B4423');
-    }
+    // Coqueiros com folhas articuladas, sombra e tronco texturizado.
+    for(const p of w.palms){const x=p.x*TS+4,y=p.y*TS+6;if(!vis(y)||x<view.x-20||x>view.x+view.w+20)continue;palmeira(P,x,y,t,p.y);}
     // "sumiço": cada coisa desaparece num instante, varrendo de cima para baixo da tela
     const sc = this.scene;
     const gone = (py) => {
@@ -132,7 +118,7 @@ export class Live {
       const gk = gone(u.y); if (gk === 2) continue;
       if (gk > 0) { puff(u.x + 2, u.y, gk); continue; }
       if (u.towel) P(u.x, u.y, 2, 4, u.c);
-      else { P(u.x - 1, u.y + 4, 6, 2, 'rgba(0,0,0,.15)'); P(u.x, u.y, 5, 2, u.c); P(u.x + 1, u.y - 1, 3, 1, u.c); P(u.x + 2, u.y, 1, 2, '#FFFFFF'); P(u.x + 2, u.y + 2, 1, 3, '#6B4423'); }
+      else guardaSol(P,u.x,u.y,u.c,'#FFF0DB');
     }
     // banhistas
     const n = this.beach.length;
@@ -153,12 +139,11 @@ export class Live {
       const px = (rodoviaX(Math.floor(y)) + c.lane) * TS + 2;
       const gk = gone(py); if (gk === 2) continue;
       if (gk > 0) { puff(px + 2, py + 3, gk); continue; }
-      P(px, py + 7, 4, 1, 'rgba(0,0,0,.25)');
-      P(px, py, 4, 7, c.c); P(px, py + (c.lane ? 1 : 4), 4, 2, '#8ECAE6');
+      carroAmbiente(P,px,py,c.c,!!c.lane);
     }
     // carro de som
     { const y = wrap(60 + 0.6 * t, MAP_H), py = y * TS, px = rodoviaX(Math.floor(y)) * TS + 2;
-      P(px, py, 4, 8, '#F2F2F2'); P(px, py + 5, 4, 2, '#8ECAE6'); P(px + 1, py - 2, 2, 2, '#FFD166');
+      carroAmbiente(P,px,py,'#E5E7E1');P(px+1,py-2,2,2,'#FFD166');
       this.somPos = [px + 2, py]; }
     // bandeira da Câmara
     if (this.info.flag) { const [fx, fy] = this.info.flag;
@@ -175,13 +160,12 @@ export class Live {
     for (const b of this.boats) {
       const py = b.y * TS + Math.round(Math.sin(t * 2 + b.y)), px = b.x * TS;
       if (!vis(py)) continue;
-      P(px, py + 2, 8, 3, b.c); P(px + 1, py + 5, 6, 1, '#5A3A22'); P(px + 3, py - 4, 1, 6, '#555'); P(px + 4, py - 4, 3, 4, '#F2F2F2');
+      barcoVivo(P,px,py,t,b.c);
     }
     // passeio de barco Praia do Morro <-> Três Ilhas
     { const k = (Math.sin(t * 0.08) + 1) / 2;
       const px = (w.coast[110] + SAND_W + 3 + k * 13) * TS, py = (110 - k * 34) * TS;
-      if (vis(py)) { P(px, py, 10, 4, '#F2F2F2'); P(px + 2, py - 3, 6, 3, '#2E86C1'); P(px, py + 4, 10, 1, '#1A5276');
-        P(px + 10, py + 2, 4, 1, 'rgba(255,255,255,.6)'); } }
+      if(vis(py)){barcoVivo(P,px,py,t,'#D68A51');for(let j=0;j<5;j++)P(px+13+j*3,py+2+Math.sin(t*4+j),2,1,'rgba(210,250,248,.55)');} }
     // vapor da panela de Meaípe
     if (this.info.panela) { const [vx, vy] = this.info.panela;
       for (let i = 0; i < 4; i++) { const k = (t * 0.6 + i * 0.25) % 1; P(vx + Math.sin(k * 6 + i) * 3, vy - k * 14, 2, 2, `rgba(255,255,255,${(0.6 * (1 - k)).toFixed(2)})`); } }
@@ -242,7 +226,7 @@ export class Live {
         ctx.fillStyle = `rgba(255,120,90,${(0.08 * g).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, H);
       }
       if (light.night > 0) {
-        if (this.leve) { ctx.fillStyle = `rgba(11,26,58,${(0.58 * light.night).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
+        if (this.leve) { ctx.fillStyle = `rgba(11,26,58,${(0.43 * light.night).toFixed(3)})`; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); }
         else this.escuro(ctx, view, light, t, y0, y1);
       }
       ctx.restore();

@@ -202,13 +202,13 @@ export function desenharCavaloHD(ctx, x, y, ang, cor, t, moving) {
 // ---- carro: de lado (indo pros lados) e de cima/frente (indo pra cima/baixo), rodas girando
 const CARRO_LADO = [
   '......wwwwwwww......',
-  '.....wvvvvvvvvw.....',
+  '.....wlvvvvvvlw.....',
   '....wvvvccccvvvw....',
-  '.cccccccccccccccccc.',
+  '.cllllllllllllllccc.',
   'hcccccccccccccccccct',
-  'hcdddddddddddddddcct',
+  'hcddddddccdddddddcct',
   '.ccc..cccccccc..ccc.',
-  '...oo..........oo...',
+  '...or..........ro...',
 ];
 const CARRO_CIMA = [
   '..cccccccc..',
@@ -226,7 +226,7 @@ const CARRO_CIMA = [
 ];
 export function desenharCarroHD(ctx, x, y, ang, cor, t, comMotorista = null, moving = true) {
   const c = Math.cos(ang), s = Math.sin(ang), horiz = Math.abs(c) >= Math.abs(s), giro = moving && Math.floor(t * 14) % 2;
-  const pal = { c: cor, d: tom(cor, -0.3), v: '#8ECAE6', w: tom(cor, -0.15), h: '#FFF3C4', t: '#E63946', o: giro ? '#1B1B1B' : '#3B3A40' };
+  const pal={c:cor,d:tom(cor,-.32),l:tom(cor,.35),v:'#7BB1CA',w:tom(cor,-.15),h:'#FFF3C4',t:'#E63946',o:'#1E2631',r:giro?'#7F8F9A':'#B1BDC1'};
   if (horiz) {
     const rows = CARRO_LADO.map(r => r);
     if (comMotorista) rows[2] = '....wvvv' + 'ss' + 'ccvvvw....';
@@ -241,7 +241,7 @@ export function desenharCarroHD(ctx, x, y, ang, cor, t, comMotorista = null, mov
 // ---- bike de lado, pedal girando
 export function desenharBikeHD(ctx, x, y, ang, t, moving) {
   const f = Math.cos(ang) >= 0 ? 1 : -1, g = moving ? Math.floor(t * 12) % 2 : 0;
-  const rows = ['.........gg.', '..........g.', '...rrrrrrr..', '..r.r..r.r..', '.ooor.r.ooo.', g ? 'o.p.o.op..o.' : 'o..po.o.p.o.', '.ooo...ooo..'];
+  const rows=['.........gg.','..........g.','...rrrrrrr..','..r.r..r.r..','.ooor.r.ooo.',g?'o.p.o.op..o.':'o..po.o.p.o.','.ooo...ooo..'];
   sombra(ctx, x, y + 0.6, 8);
-  pinta(ctx, quadroV('bike' + g, rows, { r: '#E63946', g: '#9AA3AD', o: '#2B2B2B', p: '#9AA3AD' }), x, y + 1, f);
+  pinta(ctx, quadroV('bike' + g, rows, {r:'#C95048',g:'#DAE4E7',o:'#27323D',p:'#A9BEC5'}), x, y + 1, f);
 }
