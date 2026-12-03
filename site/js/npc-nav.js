@@ -18,7 +18,7 @@ export class NPCNav{
  neighbors(k){const x=k%this.W,y=Math.floor(k/this.W),n=[];if(x>0)n.push(k-1);if(x<this.W-1)n.push(k+1);if(y>0)n.push(k-this.W);if(y<this.H-1)n.push(k+this.W);return n;}
  point(k){return {x:(k%this.W+.5)*this.S,y:(Math.floor(k/this.W)+.5)*this.S,k};}
  tile(x,y){const tx=Math.floor(x/this.S),ty=Math.floor(y/this.S);return tx>=0&&tx<this.W&&ty>=0&&ty<this.H?ty*this.W+tx:-1;}
- livre(x,y){const k=this.tile(x,y);return k>=0&&!!this.ok[k];}
+ livre(x,y){const k=this.tile(x,y);return k>=0&&!!this.ok[k]&&!bloqueioSocial(this.w.social,x,y);}
  snap(p,pool=this.land){let best=-1,d=Infinity;for(const k of pool){const q=this.point(k),v=(p.x-q.x)**2+(p.y-q.y)**2;if(v<d){best=k;d=v;}}return best<0?null:this.point(best);}
  reservar(p,group,beach=false){let used=this.used.get(group);if(!used)this.used.set(group,used=new Set());let best=-1,score=Infinity;const pool=beach?this.slotBeach:this.slotLand;
  for(const k of pool){if(used.has(k))continue;const q=this.point(k),d=(q.x-p.x)**2+(q.y-p.y)**2+(this.public[k]?0:100);if(d<score){score=d;best=k;}}
@@ -63,4 +63,27 @@ export function passoCalmo(p,q,dt,speed,livre,free){
  const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d<.05)return {...q,arrived:true};
  const step=Math.min(d,Math.max(0,dt)*speed),next={x:p.x+dx/d*step,y:p.y+dy/d*step};if(!livre(next.x,next.y)||!free(next))return null;
  return {...next,arrived:step===d};
+}
+
+const mix=(a,b)=>{let n=Math.imul(a^b,0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;};
+// Individual off-grid destinations, chosen once, away from travel lanes when possible.
+export function destinoVivo(nav,base,id,serial,reservas,posicoes,{beach=false,from=null,local=false}={}){
+ let best=null,score=Infinity;const cx=Math.floor(base.x/nav.S),cy=Math.floor(base.y/nav.S),rad=local?7:14;
+ for(let y=Math.max(1,cy-rad);y<=Math.min(nav.H-2,cy+rad);y++)for(let x=Math.max(1,cx-rad);x<=Math.min(nav.W-2,cx+rad);x++){
+ const k=y*nav.W+x;if(!nav.ok[k]||(beach&&!nav.beachSetHas(k)))continue;
+ const tile=nav.w.get(x,y);if(!beach&&![nav.T.GRASS,nav.T.STREET,nav.T.ORLA,nav.T.PLAZA,nav.T.RESTINGA].includes(tile))continue;
+ const q=nav.point(k),seed=(id+Math.imul(serial+1,1723))|0;q.x+=(mix(seed,k)-.5)*4.8;q.y+=(mix(seed,k+815)-.5)*4.8;
+ if(!nav.livre(q.x,q.y)||!reservas.free(id,q,13)||!posicoes.free(id,q,9))continue;
+ const d=Math.hypot(q.x-base.x,q.y-base.y),travel=from?Math.hypot(q.x-from.x,q.y-from.y):0;
+ if(local&&(travel<16||travel>64||d>76))continue;
+ const lane=tile===nav.T.STREET?11:tile===nav.T.ORLA?3:0,rank=d*.54+lane+mix(seed,k+17)*24+(local?Math.abs(travel-34)*.25:0);
+ if(rank<score){best=q;score=rank;}
+ }
+ if(!best&&!local){const q=destinoCalmo(nav,base,id,reservas,beach);if(q&&posicoes.free(id,q,9)&&nav.livre(q.x,q.y))best=q;}
+ return best;
+}
+export function rotaViva(nav,from,to){
+ const k=nav.tile(from.x,from.y);if(k<0||!nav.ok[k])return null;
+ const path=nav.rota(nav.point(k),to);if(!path)return null;
+ const out=path.map(q=>({...q}));if(Math.hypot(out.at(-1).x-to.x,out.at(-1).y-to.y)>.05)out.push({...to});return out;
 }
