@@ -10,10 +10,10 @@ const P = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h);
 
 const BASE = {
   [T.DEEP]: ['#124C72', '#195B80'], [T.WATER]: ['#207F9A', '#2B93AD'], [T.SHALLOW]: ['#56BEB9', '#85D6CA'],
-  [T.SAND]: ['#F0DDB2', '#E7CDA0'], [T.BLACK]: ['#4A4650', '#605A61'], [T.GRASS]: ['#67975B', '#78A96A'],
+  [T.SAND]: ['#F0DDB2', '#E7CDA0'], [T.BLACK]: ['#4A4650', '#605A61'], [T.GRASS]: ['#6C9A65', '#7DA975'],
   [T.ROCK]: ['#767B82', '#9A9EA4'], [T.FOREST]: ['#305E45', '#3C7450'], [T.RESTINGA]: ['#94A875', '#B0BD83'],
-  [T.LAGOON]: ['#4A2E1C', '#5C3A24'], [T.RIVER]: ['#1A8FA0', '#2AA3B0'], [T.ROAD]: ['#3A3A44', '#41414B'],
-  [T.STREET]: ['#717D88', '#828D96'], [T.ORLA]: ['#EADCCB', '#D8C2A8'], [T.PLAZA]: ['#E3D3C3', '#D2BFAA'],
+  [T.LAGOON]: ['#4A2E1C', '#5C3A24'], [T.RIVER]: ['#1A8FA0', '#2AA3B0'], [T.ROAD]: ['#394651', '#46525D'],
+  [T.STREET]: ['#52636E', '#627480'], [T.ORLA]: ['#EADCCB', '#D8C2A8'], [T.PLAZA]: ['#E3D3C3', '#D2BFAA'],
   [T.HILL]: ['#28513F', '#3B6A4B'],
 };
 const WATERISH = new Set([T.DEEP, T.WATER, T.SHALLOW]);
@@ -185,6 +185,7 @@ function profundidade(ctx, world) {
 function arvoreHD(ctx, x0, y0, big) {
   // árvore maior (copa ~1,5 lote de largura), desenhada a partir do mesmo ponto
   copa((x,y,w,h,c)=>P(ctx,x,y,w,h,c),x0+4,y0+8,big,Math.floor(hash2(x0,y0,84)*3));
+  for(let i=0;i<5;i++){const dx=hash2(x0+i,y0,85)*6-3,dy=hash2(x0,y0+i,86)*4-6;P(ctx,x0+4+dx,y0+8+dy,.5,.5,'rgba(215,240,160,.36)');}
 }
 function arvoreBase(ctx, x, y, big) {
   const s = big ? 1 : 0.85;
@@ -606,6 +607,9 @@ export function assignHomes(world, moradores, fundadosIniciais) {
 }
 
 function drawUrban(ctx,world){
+  // Urban finishing: drainage grates, tactile paving, curb shadows and small landscaped corners.
+  for(let y=1;y<MAP_H-1;y++)for(let x=1;x<MAP_W-1;x++){const t=world.get(x,y);if(t!==T.STREET&&t!==T.ROAD)continue;const px=x*TS,py=y*TS;const sides=[[0,-1],[0,1],[-1,0],[1,0]];for(const [dx,dy] of sides){const q=world.get(x+dx,y+dy);if(![T.GRASS,T.PLAZA,T.ORLA,T.FOREST,T.RESTINGA].includes(q))continue;const vertical=!!dx,xx=px+(dx>0?7:0),yy=py+(dy>0?7:0);P(ctx,xx,yy,vertical?1:8,vertical?8:1,'#AFB7B3');P(ctx,xx+(dx<0?1:dx>0?-0.5:0),yy+(dy<0?1:dy>0?-0.5:0),vertical?.5:8,vertical?8:.5,'#35444E');if(hash2(x,y,871)<.12){const gx=vertical?xx+(dx>0?-2:1):px+2,gy=vertical?py+2:yy+(dy>0?-2:1);P(ctx,gx,gy,vertical?1.5:4,vertical?4:1.5,'#273944');for(let k=0;k<3;k++)P(ctx,gx+(vertical?0:k*1.25),gy+(vertical?k*1.25:0),vertical?1.5:.5,vertical?.5:1.5,'#7F929B');}}
+  }
   for(const e of world.equipamentos||[]){const x=e.x*TS,y=e.y*TS;P(ctx,x,y,8,8,'#C8C4B2');P(ctx,x+.5,y+.5,7,7,'#E3DFD1');
     if(e.tipo==='praca'||e.tipo==='jardim'){P(ctx,x+1,y+1,6,4,'#548955');P(ctx,x+2,y+1,4,3,'#76B475');P(ctx,x+3,y+2,2,2,'#E9CF82');P(ctx,x+1,y+6,6,1,'#8E6245');}
     else if(e.tipo==='bike'){P(ctx,x+1,y+1,6,5,'#316D79');for(let k=1;k<7;k+=2)P(ctx,x+k,y+2,.5,3,'#D7E5E7');}

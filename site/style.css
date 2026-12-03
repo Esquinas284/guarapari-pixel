@@ -661,3 +661,14 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 #mg:not(.gotham):not(.pol) .mgmsg { font: 600 14px/1.4 Montserrat, system-ui, sans-serif; color: #D5E2F2; min-height: 2.8em; margin: 9px 2px; }
 #mg:not(.gotham):not(.pol) .mgbtn { font: 800 15px/1 Montserrat, system-ui, sans-serif; letter-spacing: .4px; border: 0; border-radius: 14px; padding: 16px 10px; background: linear-gradient(180deg, #FFE08A, #FFB703); color: #10233F; box-shadow: 0 6px 18px rgba(255,183,3,.3); }
 #mg:not(.gotham):not(.pol) .mgbtn:active { transform: translateY(1px) scale(.99); }
+
+/* 37: grouped game menu, showroom and home designer */
+.gp37-menuhero{background:linear-gradient(115deg,#19475c,#142d49);border:1px solid #63808f;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:6px;color:#fff}.gp37-menuhero b{font:700 19px/1.2 system-ui,sans-serif}.gp37-menuhero small{font:13px system-ui;color:#FFDB91}
+.gp37-search{width:100%;padding:10px 12px;min-height:44px;margin:10px 0 2px;border:1px solid #5D7D93;border-radius:9px;background:#102B42;color:white;font:16px system-ui}
+.gp37-menu-group h3{font:700 14px system-ui!important;color:#A8D6D3!important;margin:15px 0 6px!important}.gp37-menu-group .gameMenu{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.gp37-menu-group .gameMenu button{border:1px solid #45657E;border-radius:9px;background:linear-gradient(#23435C,#142D46);min-height:64px;font-family:system-ui}.gp37-menu-group .gameMenu b{font:600 12px/1.25 system-ui}.gp37-menu-group [hidden],.gp37-menu-group .gameMenu button[hidden]{display:none!important}
+.gp37-carview{display:block;width:100%;max-width:320px;height:auto;margin:0 auto 10px;background:radial-gradient(ellipse at 50% 68%,#536879,#182837);border:1px solid #496981;border-radius:12px;image-rendering:pixelated}
+.gp37-vehicle-spec{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;padding:12px;background:#17344D;border-radius:8px;margin:12px 0;font:13px system-ui}.gp37-vehicle-spec b{color:#FFD166}
+.gp37-stat{height:12px;display:flex;align-items:center;gap:5px;font:10px system-ui;color:#BBD0DA}.gp37-stat i{display:block;max-width:65px;height:4px;background:#74CABD;border-radius:3px}
+.gp37-decor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gp37-decor button{background:#18334A;border:1px solid #58758B;border-radius:9px;padding:10px;min-width:0;color:white;display:flex;flex-direction:column;gap:6px;text-align:left}.gp37-decor small{font:11px system-ui;color:#C6DDE2}.gp37-decor b{font:600 13px system-ui}.gp37-swatches{display:flex;height:42px;border-radius:5px;overflow:hidden;width:100%}.gp37-swatches i{flex:1}
+.gp37-tour{padding:12px;margin:8px 0;background:#17344D;border:1px solid #496980;border-radius:10px;font:14px/1.4 system-ui}.gp37-tour b{color:#FFDA85}.gp37-tour small{color:#C5DBE2}
+@media(max-width:350px){.gp37-menu-group .gameMenu{grid-template-columns:repeat(2,minmax(0,1fr))}}

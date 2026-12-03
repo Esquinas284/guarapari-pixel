@@ -4,7 +4,7 @@ import {desenharCarroHD} from './veiculos.js';
 const H=MAP_H*TS,wrap=(v,n)=>((v%n)+n)%n;
 const COLORS=['#C8553D','#E8EDF0','#3287B3','#3D4352','#27AE60','#E3B34F'];
 export const PAINTS=Object.freeze({red:'#E63946',blue:'#2E86C1',black:'#343842',white:'#F2F2F2',green:'#27AE60',gold:'#C99C46',purple:'#8E6CCF'});
-export function carPaint(id,k){return Object.hasOwn(PAINTS,k)?PAINTS[k]:id==='esportivo'?PAINTS.red:PAINTS.blue;}
+export function carPaint(id,k){return Object.hasOwn(PAINTS,k)?PAINTS[k]:({esportivo:PAINTS.red,supercarro:PAINTS.gold,classico:PAINTS.white,suv:PAINTS.black}[id]||PAINTS.blue);}
 export function signalPhase(t,id=0){const s=wrap(t+id*4,24);return s<13?'green':s<15?'amber':'red';}
 export function laneX(y,lane){const k=Math.max(0,Math.min(MAP_H-1,Math.floor(y/TS)));return (rodoviaInicio(k)+lane+.5)*TS;}
 export function junctions(w){const out=[];let a=-1;for(let y=0;y<=MAP_H;y++){const l=rodoviaInicio(Math.min(y,MAP_H-1)),r=rodoviaFim(Math.min(y,MAP_H-1));const cross=y<MAP_H&&((w.get(l-1,y)===T.STREET&&w.eixo?.[y*MAP_W+l-1]===1)||(w.get(r+1,y)===T.STREET&&w.eixo?.[y*MAP_W+r+1]===1));if(cross&&a<0)a=y;if(!cross&&a>=0){if(y-a>=2)out.push({id:out.length,y0:a*TS,y1:y*TS});a=-1;}}return out;}
@@ -32,4 +32,4 @@ export function showroomPoint(w){
  if(!best||score<best.score)best={tx:x,ty:y,x:x*TS,y:y*TS,entrada:pos,score};
  }return best;
 }
-export function drawShowroom(ctx,P,q,t){if(!q)return;const x=q.x,y=q.y;P(x,y,16,16,'#9BACAF');P(x+.5,y+.5,15,15,'#4F616A');P(x+1,y+1,14,4,'#142B3F');P(x+1,y+1,14,.7,'#D7C18B');ctx.save();ctx.font='2.5px sans-serif';ctx.textAlign='center';ctx.fillStyle='#FFF0C8';ctx.fillText('AUTO',x+8,y+4);ctx.restore();desenharCarroHD(ctx,x+8,y+10,0,'#D33749',t,null,false,'esportivo');P(x+.6,y+15,14.8,.7,'#F2D07C');}
+export function drawShowroom(ctx,P,q,t){if(!q)return;const x=q.x,y=q.y;P(x-.8,y+1,17.6,16,'rgba(13,29,37,.25)');P(x,y,16,16,'#9BACAF');P(x+.5,y+.5,15,15,'#4F616A');P(x+1,y+1,14,4,'#142B3F');P(x+1,y+1,14,.7,'#D7C18B');ctx.save();ctx.font='2.5px sans-serif';ctx.textAlign='center';ctx.fillStyle='#FFF0C8';ctx.fillText('AUTO',x+8,y+4);ctx.restore();desenharCarroHD(ctx,x+8,y+10,-.25,'#C99C46',t,null,false,'supercarro');P(x+.6,y+15,14.8,.7,'#F2D07C');}

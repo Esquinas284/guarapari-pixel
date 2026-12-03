@@ -9,6 +9,7 @@ import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
 import { scheduleSave } from './online.js';
 import { PATRIMONIO } from './balanco.js';
+import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,cleanTour,nextTour,stampTour,decorRoom,safeVisit} from './horizontes.js';
 import { repararTesouro,podeCavar,podeJet,JET_NIVEL } from './aventura.js';
 import { barcoPraia,conchaPraia } from './praia-art.js';
 import { pontoValido,podeInteragir } from './guia.js';
@@ -187,7 +188,7 @@ export class Jogo {
     // só joga como morador quem entrou com o @ (o servidor confirma qual @ é desta conta)
     let meu = null; try { meu = JSON.parse(localStorage.getItem('gp_arroba') || 'null'); } catch {}
     if (eu.u && eu.u !== meu?.u) { const legacy = this.city.moradores.find(m => m.u === eu.u); eu = { nome: legacy?.n || 'Visitante', v: eu.v || 0 }; }
-    this.eu = eu; ls.set('gp_eu', eu);
+    this.eu = eu;this._tourCache=null;this._tourTarget=null;this._tourTargetAt=0; ls.set('gp_eu', eu);
     let x, y, nome, look;
     const m = eu.u && this.city.moradores.find(mm => mm.u === eu.u);
     this.morador=m||null;this.fundador=!!privilegio&&m?.u==='o.yagoporto';if(this.prog)this.prog.fundador=this.fundador;if(this.carreira)this.carreira.fundador=this.fundador;
@@ -269,7 +270,7 @@ export class Jogo {
     const b=1-Math.exp(-(car?(len?car.k:car.freio):M.k*(len?1:1.6))*dt); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
     const sp = Math.hypot(p.vx, p.vy);
-    if(sp>4){const target=Math.atan2(p.vy,p.vx);if(car){const delta=Math.atan2(Math.sin(target-p.ang),Math.cos(target-p.ang));p.ang+=delta*Math.min(1,dt*(p.veic?.proprio==='esportivo'?12:8));}else p.ang=target;}
+    if(sp>4){const target=Math.atan2(p.vy,p.vx);if(car){const delta=Math.atan2(Math.sin(target-p.ang),Math.cos(target-p.ang));p.ang+=delta*Math.min(1,dt*(['esportivo','supercarro'].includes(p.veic?.proprio)?12:8));}else p.ang=target;}
     p.moving = sp > 6;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     let bateu = false;
@@ -375,6 +376,7 @@ return;}
     if(p.gesto==='sit'){yield {tipo:'levantar',label:'⬆ Levantar'};return;}
     if(p.modo!=='pe'){const pc=!this.corrida&&this.policia.pertoCena(p);if(pc)yield pc;yield {tipo:'descer',label:`⬇ Descer ${p.modo==='carro'?'do carro':p.modo==='bike'?'da bike':'do cavalo'}`};if(p.modo==='bike'&&!this.corrida&&this.spotsJogo&&dist(this.spotsJogo.corrida,p)<14)yield {tipo:'corrida',label:'🏁 Corrida de bike da orla'};return;}
     if(this.corrida)return;
+    const tour=this.tourNext();if(tour&&!this.policia.ativa&&dist(tour,p)<=Math.min(15,tour.limite||12))yield {tipo:'tourStamp',missao:true,label:'📍 Registrar visita: '+tour.nome};
     if(this.showroom&&dist(this.showroom.entrada,p)<=13)yield {tipo:'showroom',label:'🚘 Visitar concessionária'};
     if(this.w.social?.vila&&dist(this.w.social.vila.entrada,p)<=12)yield {tipo:'vilaNatal',label:'🎄 Vila Natalina'};
     if(natalAberto())for(const q of natalPerto(this.w.social?.vila,p,this.natalItens()))yield {tipo:'natalPresente',s:q,label:'🎁 Colecionar presente de Natal'};
@@ -463,6 +465,11 @@ return;}
   }
 
   // executa a ação do botão / tecla E
+  tourData(){return this._tourCache||(this._tourCache=cleanTour(ls.get('gp_tours',{})));}
+  saveTour(d){this._tourCache=d;this._tourTarget=null;this._tourTargetAt=0;ls.set('gp_tours',d);}
+  selectTour(id){if(!Object.hasOwn(TOURS,id))return false;const d=cleanTour(this.tourData());d.active=id;this.saveTour(d);return true;}
+  tourNext(){if(!this.tourData().active)return null;const now=Date.now();if(now-this._tourTargetAt<500)return this._tourTarget;this._tourTargetAt=now;const q=nextTour(this.tourData(),this.pontosGuia());this._tourTarget=q?{...q,...safeVisit(q,(x,y)=>this.livre(x,y,'pe'))}:null;return this._tourTarget;}
+  stampTour(){const q=this.tourNext(),points=this.pontosGuia().map(p=>q&&p.id===q.id?q:p);const d=stampTour(this.tourData(),points,this.p,this.on&&!this.dentro&&!this.ilha&&!this.corrida&&!this.policia.ativa);if(!d)return false;this.saveTour(d);return true;}
   natalItens(){const raw=ls.get('gp_natal26',[]);return Array.isArray(raw)?[...new Set(raw.filter(x=>typeof x==='string'&&/^natal26-[0-5]$/.test(x)))]:[];}
   pontosGuia(){
     const lg=this.eco.lg,sj=this.spotsJogo||{},home=this.morador?.home,tr=TRABALHOS[this.carreira.atual];
@@ -504,6 +511,7 @@ return;}
     if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
     if(a.tipo==='pracaSocial')return this.ui.toast('⛲ Praça do Encontro · use os bancos e o menu de gestos.');if(a.tipo==='vilaNatal')return this.ui.natal?.();
     if(a.tipo==='showroom')return this.ui.showroom?.();
+    if(a.tipo==='tourStamp'){if(this.stampTour()){this.som('missao');this.ui.toast('📍 Carimbo registrado!');this.ui.tours?.();}return;}
     if(a.tipo==='natalPresente'){const next=natalClaim(this.w.social?.vila,p,this.natalItens(),a.s.id);if(!next)return;ls.set('gp_natal26',next);this.som('missao');this.ui.toast('🎁 Presente colecionado! '+next.length+'/6');return;}
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
@@ -587,7 +595,7 @@ return;}
   }
 
   // ---------- dentro de casa ----------
-  patrimonio() {if(this.fundador)return {casa:this.morador?.home?3:0,veiculos:['bike','popular','esportivo']};const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?p.veiculos.filter(x=>['bike','popular','esportivo'].includes(x)):[]};}
+  patrimonio() {if(this.fundador)return {casa:this.morador?.home?3:0,veiculos:[...GARAGE_IDS]};const p=ls.get('gp_patrimonio',{});return {casa:Math.max(0,Math.min(3,Math.floor(Number(p.casa)||0))),veiculos:Array.isArray(p.veiculos)?[...new Set(p.veiculos.filter(x=>GARAGE_IDS.includes(x)))]:[]};}
   comprarPatrimonio(id) {
     const p=this.patrimonio();if(!Object.hasOwn(PATRIMONIO,id)||!this.prog)return 'Item inválido.';
     const {base,preco:price,nivel:level}=PATRIMONIO[id];if(base!==null&&!this.morador?.home)return 'Entre com um @ que tenha casa.';
@@ -600,7 +608,7 @@ return;}
     this.ui.hud();return null;
   }
   corVeiculo(id){return carPaint(id,ls.get('gp_car_paint',{})?.[id]);}
-  pintarVeiculo(id,cor){if(!['popular','esportivo'].includes(id)||!this.patrimonio().veiculos.includes(id)||!Object.hasOwn(PAINTS,cor))return false;const colors={...ls.get('gp_car_paint',{})};colors[id]=cor;ls.set('gp_car_paint',colors);if(this.p?.veic?.proprio===id)this.p.veic.cor=PAINTS[cor];return true;}
+  pintarVeiculo(id,cor){if(!CAR_IDS.includes(id)||!this.patrimonio().veiculos.includes(id)||!Object.hasOwn(PAINTS,cor))return false;const colors={...ls.get('gp_car_paint',{})};colors[id]=cor;ls.set('gp_car_paint',colors);if(this.p?.veic?.proprio===id)this.p.veic.cor=PAINTS[cor];return true;}
   usarVeiculo(id) {
     if(!this.on||this.dentro||this.ilha||this.p.modo!=='pe')return 'Saia para a cidade e fique a pé primeiro.';
     if(!this.patrimonio().veiculos.includes(id))return 'Você ainda não possui este veículo.';
@@ -618,11 +626,13 @@ return;}
     if(tier>=1){room.moveis.push({tipo:'estante',x:43,y:18,w:10,h:6,solid:false});room.moveis.push({tipo:'planta',x:34,y:18,w:6,h:8,solid:false});}
     if(tier>=2){room.moveis.push({tipo:'pc',x:56,y:20,w:10,h:6,solid:false});room.moveis.push({tipo:'som',x:58,y:55,w:10,h:6,solid:false});}
     if(tier>=3){room.parede='#FFF1B8';room.piso=['#E8D9B5','#D8C9A5'];room.moveis.push({tipo:'cofre',x:28,y:59,w:10,h:6,solid:false});room.moveis.push({tipo:'tapete',x:40,y:56,w:16,h:10,solid:false,cor:'#8E3B46'});}
-    return room;
+    return decorRoom(room,this.homeDecor());
   }
+  homeDecor(){const id=ls.get('gp_home_decor','original');return Object.hasOwn(DECOR,id)?id:'original';}
+  setHomeDecor(id){if(!this.morador||!Object.hasOwn(DECOR,id)||(!this.fundador&&this.prog.nivel<DECOR[id].level))return false;ls.set('gp_home_decor',id);if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));return true;}
   setHomeTheme(id) {
     if(!['original','praia','moderna','tropical','elegante'].includes(id)||!this.morador)return false;
-    ls.set('gp_casa_tema',id);
+    ls.set('gp_casa_tema',id);ls.set('gp_home_decor','original');
     if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));
     return true;
   }

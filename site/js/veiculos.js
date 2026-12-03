@@ -206,6 +206,9 @@ export const CARROS = Object.freeze({
   emprestado:{nome:'Compacto emprestado',max:90,k:2.5,freio:4.2,largura:6,comprimento:10.5},
   popular:{nome:'Sedã urbano',max:128,k:3.5,freio:5.2,largura:6.5,comprimento:11.5},
   esportivo:{nome:'GT Litoral',max:159,k:5.1,freio:6.6,largura:7,comprimento:13},
+  suv:{nome:'SUV Atlântico',max:143,k:3.6,freio:5.8,largura:7,comprimento:12.5},
+  classico:{nome:'Clássico 67',max:137,k:3.1,freio:4.9,largura:6.5,comprimento:12},
+  supercarro:{nome:'Vortex GT-R',max:186,k:5.8,freio:7.4,largura:7,comprimento:13.5},
   viatura:{nome:'Viatura',max:156,k:4.2,freio:6,largura:7,comprimento:12}
 });
 export const perfilCarro=id=>CARROS[Object.hasOwn(CARROS,id)?id:'emprestado'];
@@ -214,9 +217,9 @@ export const perfilCarro=id=>CARROS[Object.hasOwn(CARROS,id)?id:'emprestado'];
 const carroCache=new Map(),CAR_ANGLES=32;
 function spriteCarro(modelo,cor,index){
  const key=modelo+':'+cor+':'+index;if(carroCache.has(key))return carroCache.get(key);
- const spec=perfilCarro(modelo),sport=modelo==='esportivo',pol=modelo==='viatura';
+ const spec=perfilCarro(modelo),sport=['esportivo','supercarro'].includes(modelo),pol=modelo==='viatura';
  const L=spec.comprimento/2,W=spec.largura/2,A=index*2*Math.PI/CAR_ANGLES,ca=Math.cos(A),sa=Math.sin(A);
- const size=20,scale=8,c=document.createElement('canvas');c.width=size*scale;c.height=size*scale;
+ const size=20,scale=6,c=document.createElement('canvas');c.width=size*scale;c.height=size*scale;
  const g=c.getContext('2d');g.scale(scale,scale);g.translate(size/2,size/2);
  const project=([x,y,z])=>[x*ca-y*sa,x*sa+y*ca-z*.86];
  const face=(pts,color,stroke=null)=>{g.beginPath();pts.forEach((p,i)=>{const [x,y]=project(p);if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.closePath();g.fillStyle=color;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=.13;g.stroke();}};
@@ -228,13 +231,14 @@ function spriteCarro(modelo,cor,index){
  // Low chassis and dark rubber. Contact patches and metal rims are visible on the near flank.
  const wheels=[[-L+2,-W],[-L+2,W],[L-2.1,-W],[L-2.1,W]];
  for(const [x,y] of wheels)box(x-1.05,x+1.05,y-.45,y+.45,0,1.25,'#202A33','#101820');
- const bodyZ=sport?1.25:1.6,roofZ=sport?2.65:3.25;
+ const suv=modelo==='suv',classic=modelo==='classico',hyper=modelo==='supercarro';
+ const bodyZ=sport?1.25:suv?2.1:1.6,roofZ=hyper?2.35:sport?2.65:suv?4:classic?3.0:3.25;
  const ring=(l,w,z)=>[[-l+.85,-w,z],[l-1.25,-w,z],[l,-w+1.05,z],[l,w-1.05,z],[l-1.25,w,z],[-l+.85,w,z],[-l,w-1.05,z],[-l,-w+1.05,z]];
  const base=ring(L,W,.55),top=ring(L-.2,W-.12,bodyZ);
  for(let i=0;i<base.length;i++){const j=(i+1)%base.length,d=(base[i][0]+base[j][0])*sa+(base[i][1]+base[j][1])*ca;if(d>0)face([base[i],base[j],top[j],top[i]],tom(cor,-.35), '#22303C');}
  face(top,cor,'#18232B');
  // Sculpted hood/rear deck with beveled paint reflections.
- const x0=-L+(sport?2.1:2.35),x1=L-(sport?3.8:2.65),wy=W-.7;
+ const x0=-L+(suv?1.2:classic?3.2:sport?2.1:2.35),x1=L-(hyper?4.3:sport?3.8:suv?2:classic?3.1:2.65),wy=W-.7;
  face([[x1,-wy,bodyZ],[L-.7,-W+1.1,bodyZ],[L-.7,W-1.1,bodyZ],[x1,wy,bodyZ]],tom(cor,.13));
  face([[-L+.75,-W+1,bodyZ],[x0,-wy,bodyZ],[x0,wy,bodyZ],[-L+.75,W-1,bodyZ]],tom(cor,-.12));
  const rz0=x0+(sport?.65:.9),rz1=x1-(sport?.85:.65),rw=W-(sport?1.28:1.03);
@@ -268,14 +272,17 @@ function spriteCarro(modelo,cor,index){
  for(const y of [-1,1])box(-L+.75,-L+1.15,y*(W-1.2)-.18,y*(W-1.2)+.18,bodyZ,bodyZ+.65,'#343F46','#121A23');
  box(-L+.45,-L+1.25,-W+.15,W-.15,bodyZ+.65,bodyZ+.88,'#3D4850','#121C26');
  }
+ if(suv){for(const y of [-1,1])box(rz0-.2,rz1+.2,y*(rw-.15)-.13,y*(rw-.15)+.13,roofZ,roofZ+.22,'#C6D4D8','#4B5964');box(-L+.2,-L+.65,-W+.4,W-.4,.8,1.1,'#A4B3B9','#33424B');}
+ if(classic){for(const side of [-1,1]){const y=side*(W-.95);face([[L-.6,y-.35,bodyZ+.03],[L-.2,y-.2,bodyZ+.03],[L-.2,y+.2,bodyZ+.03],[L-.6,y+.35,bodyZ+.03]],'#FFF1B0','#BFC7C4');}box(-L+.05,-L+.38,-W+.25,W-.25,.75,1.1,'#DDE4E5','#71818A');box(L-.4,L-.05,-W+.25,W-.25,.75,1.1,'#DDE4E5','#71818A');}
+ if(hyper){face([[x1+.1,-.25,bodyZ+.04],[L-1,-.25,bodyZ+.04],[L-1,.25,bodyZ+.04],[x1+.1,.25,bodyZ+.04]],'#EDEFF2');box(-L+.25,-L+.75,-W+.1,W-.1,bodyZ+.95,bodyZ+1.2,'#27313B','#0B1520');}
  if(pol){box(rz0+.4,rz0+.95,-rw+.2,0,roofZ,roofZ+.35,'#F75765','#A42531');box(rz0+.4,rz0+.95,0,rw-.2,roofZ,roofZ+.35,'#609EFF','#2756A0');}
- const out={c,w:size,h:size};if(carroCache.size>=384)carroCache.delete(carroCache.keys().next().value);carroCache.set(key,out);return out;
+ const out={c,w:size,h:size};if(carroCache.size>=160)carroCache.delete(carroCache.keys().next().value);carroCache.set(key,out);return out;
 }
 export function desenharCarroHD(ctx,x,y,ang,cor,t,comMotorista=null,moving=true,modelo='emprestado'){
  if(!Number.isFinite(x)||!Number.isFinite(y))return;
  if(!Object.hasOwn(CARROS,modelo))modelo='emprestado';
  if(!/^#[0-9a-f]{6}$/i.test(cor||''))cor='#C8553D';cor=cor.toUpperCase();
- const spec=perfilCarro(modelo),sport=modelo==='esportivo',a=Number.isFinite(ang)?ang:0;
+ const spec=perfilCarro(modelo),sport=['esportivo','supercarro'].includes(modelo),a=Number.isFinite(ang)?ang:0;
  const idx=((Math.round(a/(2*Math.PI)*CAR_ANGLES)%CAR_ANGLES)+CAR_ANGLES)%CAR_ANGLES,q=spriteCarro(modelo,cor,idx);
  const sm=ctx.imageSmoothingEnabled;ctx.save();ctx.translate(x,y);
  ctx.save();ctx.rotate(a);ctx.fillStyle='rgba(9,17,24,.28)';ctx.beginPath();ctx.ellipse(.35,.55,spec.comprimento*.52,spec.largura*.51,0,0,Math.PI*2);ctx.fill();

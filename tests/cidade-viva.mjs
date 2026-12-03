@@ -11,3 +11,11 @@ const s=showroomPoint(w);assert.ok(s);for(let y=s.ty;y<s.ty+2;y++)for(let x=s.tx
 const gift=natalPontos(w.social.vila)[0];assert.equal(natalStatus(OPEN-1),'obras');assert.equal(natalStatus(OPEN),'aberta');assert.equal(natalStatus(END),'encerrada');assert.equal(natalInaugurada(END),true);assert.equal(natalClaim(w.social.vila,gift,[],gift.id,OPEN-1),null);assert.equal(natalClaim(w.social.vila,gift,[gift.id],gift.id,OPEN),null);assert.deepEqual(natalClaim(w.social.vila,gift,[],gift.id,OPEN),[gift.id]);
 assert.equal(carPaint('esportivo','bad'),'#E63946');assert.equal(ordenarAcoes([{tipo:'onibus'},{tipo:'pol:cena'}],{tipo:'onibus'})[0].tipo,'pol:cena');
 console.log('City smoke tests passed:',state.cars.length,'vehicles,',state.signs.length,'signals, gap',min);
+
+const {GARAGE_IDS,CAR_IDS,DECOR,TOURS,cleanTour,tourPoints,nextTour,stampTour,decorRoom}=await import('../site/js/horizontes.js');
+const {PATRIMONIO}=await import('../site/js/balanco.js');const {CARROS,perfilCarro}=await import('../site/js/veiculos.js');
+assert.equal(GARAGE_IDS.length,6);for(const id of GARAGE_IDS)assert.ok(PATRIMONIO[id]);for(const id of CAR_IDS)assert.ok(CARROS[id]);assert.ok(perfilCarro('supercarro').max>perfilCarro('esportivo').max);
+const pts=TOURS.litoral.stops.map((id,i)=>({id,x:i*30,y:10,limite:12}));let d=cleanTour({active:'litoral',done:{litoral:['fake']}});assert.equal(nextTour(d,pts).id,pts[0].id);assert.equal(stampTour(d,pts,{x:30,y:10,modo:'pe'},true),null);assert.equal(stampTour(d,pts,{x:0,y:10,modo:'carro'},true),null);assert.equal(stampTour(d,pts,{x:0,y:10,modo:'pe'},false),null);for(const p of pts)d=stampTour(d,pts,{...p,modo:'pe'},true);assert.equal(d.done.litoral.length,4);assert.equal(nextTour(d,pts),null);assert.equal(stampTour(d,pts,{...pts[0],modo:'pe'},true),null);
+const room=decorRoom({moveis:[{tipo:'sofa',solid:true}]},'neon');assert.equal(room.moveis[0].solid,true);assert.equal(room.parede,DECOR.neon.wall);assert.equal(Object.keys(TOURS).length,4);console.log('Horizontes regression tests passed');
+
+const {safeVisit}=await import('../site/js/horizontes.js');assert.deepEqual(safeVisit({x:0,y:0},(x,y)=>x===3&&y===0),{x:3,y:0});

@@ -56,6 +56,8 @@ export function desenharInterior(P, ctx, room, t) {
   P(qx - 2, 2, 34, 14, '#8A5A35'); P(qx - 1, 3, 32, 12, '#FFF8E7');
   pixelText(ctx, 'LAR DE', qx + 15 - 11, 4, '#8E3B46'); pixelText(ctx, nome, qx + 15 - Math.floor((nome.length * 4 - 1) / 2), 10, '#0B2545');
   decoParede(P, ctx, room, room.espelho ? 4 : 84, 4, t);
+  // Optional wall-mounted TV and accent lighting, without changing the collision map.
+  if(room.decor&&room.decor!=='original'){const x=room.espelho?3:84,y=4;P(x-1,y-1,11,8,'#25333E');P(x,y,9,5,'#152C40');P(x+.5,y+.5,8,4,room.decor==='neon'?'#735DB3':'#548C9D');P(x+1,y+1,5,.5,'#C5E5EC');P(x+4,y+6,2,.5,'#A5B5C5');P(x-1,y+8,11,.5,room.decor==='neon'?'#E7A3FF':'#F1D49D');}
   // porta
   P(room.porta.x, ROOM_H - 3, room.porta.w, 3, '#5A3A22'); P(room.porta.x + 2, ROOM_H - 2, room.porta.w - 4, 1, '#FFD166');
   // móveis (de trás pra frente)
