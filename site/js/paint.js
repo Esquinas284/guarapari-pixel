@@ -3,7 +3,7 @@ import { copa,quiosque } from './visual.js';
 import { barcoPraia,guardaSol } from './praia-art.js';
 // Pintura da camada estática (terreno, landmarks, casas) em pixel art
 import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE } from './config.js';
-import { T, rodoviaX, isRocky, SAND_W } from './world.js';
+import { T, rodoviaX, rodoviaInicio, rodoviaFim, isRocky, SAND_W } from './world.js';
 import { hash2, hashStr, rng, pick, pixelText, pixelTextWidth, fmt } from './util.js';
 
 const P = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
@@ -71,10 +71,15 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   }
   if (t === T.RESTINGA && hash2(x, y, 80) < 0.4) { P(ctx, px + 2, py + 3, 3, 2, '#5E8A30'); if (hash2(x, y, 81) < 0.3) P(ctx, px + 3, py + 2, 1, 1, '#FFD166'); }
   if (t === T.ROAD) {
-    const rx = rodoviaX(y);
-    if (x === rx && y % 2 === 0) P(ctx, px + 7, py + 1, 1, 4, '#FFD166');
-    if (x === rx) P(ctx, px, py, 1, TS, '#8F8A96');
-    if (x === rx + 1) P(ctx, px + 7, py, 1, TS, '#8F8A96');
+    const rx=rodoviaInicio(y),rf=rodoviaFim(y),k=x-rx;
+    P(ctx,px,py,8,8,'#373F4A');
+    const joins=world.get(rx-1,y)===T.STREET||world.get(rf+1,y)===T.STREET;
+    if(!joins){
+      if(k===1){P(ctx,px+7,py,.45,8,'#E4C56A');P(ctx,px+6,py,.35,8,'#E4C56A');}
+      if((k===0||k===2)&&y%2===0)P(ctx,px+7.7,py+1,.3,4,'#D6DAD9');
+      if(x===rx){P(ctx,px,py,1,8,'#858D94');P(ctx,px+1.3,py,.4,8,'#E6E5DD');}
+      if(x===rf){P(ctx,px+7,py,1,8,'#858D94');P(ctx,px+6.3,py,.4,8,'#E6E5DD');}
+    }
   }
   if (t === T.STREET) {
     const avenue=world.vias?.[y*MAP_W+x]===2,road=(xx,yy)=>[T.ROAD,T.STREET].includes(world.get(xx,yy));
@@ -89,8 +94,10 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
     const axis=world.eixo?.[y*MAP_W+x]||0;
     const left=road(x-1,y),right=road(x+1,y),up=road(x,y-1),down=road(x,y+1);
     const topLane=!up&&down, leftLane=!left&&right;
-    if(axis===1&&left&&right&&topLane&&x%2===0)P(ctx,px+1,py+7.4,5,.6,avenue?'#F4D472':'#C7C9C7');
-    if(axis===2&&up&&down&&leftLane&&y%2===0)P(ctx,px+7.4,py+1,.6,5,avenue?'#F4D472':'#C7C9C7');
+    const same=(xx,yy)=>world.get(xx,yy)===T.STREET&&world.eixo?.[yy*MAP_W+xx]===axis;
+    // Locate the actual midpoint of each 3/4-tile carriageway.
+    if(axis===1&&left&&right){let a=0,b=0;while(a<5&&same(x,y-a-1))a++;while(b<5&&same(x,y+b+1))b++;const n=a+b+1,mid=n*4-a*8;if(n>=2&&n<=4&&mid>=0&&mid<8&&x%2===0)P(ctx,px+1,py+mid,5,.45,avenue?'#F4D472':'#D4D9D7');}
+    if(axis===2&&up&&down){let a=0,b=0;while(a<5&&same(x-a-1,y))a++;while(b<5&&same(x+b+1,y))b++;const n=a+b+1,mid=n*4-a*8;if(n>=2&&n<=4&&mid>=0&&mid<8&&y%2===0)P(ctx,px+mid,py+1,.45,5,avenue?'#F4D472':'#D4D9D7');}
     // Faixa de pedestres nas entradas da rodovia, antes do encontro das pistas.
     if(axis===1&&(world.get(x-1,y)===T.ROAD||world.get(x+1,y)===T.ROAD)){const off=world.get(x-1,y)===T.ROAD?1:5;for(let k=1;k<7;k+=2)P(ctx,px+off,py+k,2,.75,'#EDEEE5');}
     // Calçada e sarjeta com profundidade, sem alterar colisão ou lotes.
@@ -133,7 +140,7 @@ function detalheTile(ctx, t, x, y, world, tipo) {
     P(ctx, px, py, 0.5, TS, 'rgba(255,255,255,.35)'); P(ctx, px + TS - 0.5, py, 0.5, TS, 'rgba(0,0,0,.12)');
   } else if (t === T.ROAD) {
     for (let i = 0; i < 10; i++) P(ctx, px + meia(i, 341), py + meia(i, 342), 0.5, 0.5, r(i, 343) < 0.5 ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.08)');
-    const rx = rodoviaX(y); if (x === rx) P(ctx, px + 1, py, 0.5, TS, 'rgba(255,255,255,.55)'); if (x === rx + 1) P(ctx, px + 6.5, py, 0.5, TS, 'rgba(255,255,255,.55)');
+    const rx=rodoviaInicio(y),rf=rodoviaFim(y);if(x===rx&&world.get(x-1,y)!==T.STREET)P(ctx,px,py,.5,8,'rgba(255,255,255,.24)');if(x===rf&&world.get(x+1,y)!==T.STREET)P(ctx,px+7.5,py,.5,8,'rgba(255,255,255,.24)');
   } else if (t === T.FOREST || t === T.HILL) {
     for (let i = 0; i < 8; i++) P(ctx, px + meia(i, 351), py + meia(i, 352), 0.5, 0.5, r(i, 353) < 0.5 ? 'rgba(10,40,5,.35)' : 'rgba(160,220,90,.35)');
   } else if (t === T.ROCK) {

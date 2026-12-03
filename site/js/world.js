@@ -29,6 +29,9 @@ export function coastX(y) {
 }
 export const SAND_W = 8; // largura da faixa de areia (tiles)
 export const rodoviaX = y => 30 + Math.round(Math.sin(y * 0.035) * 1.5);
+export const RODOVIA_LARGURA=4;
+export const rodoviaInicio=y=>rodoviaX(y)-1;
+export const rodoviaFim=y=>rodoviaInicio(y)+RODOVIA_LARGURA-1;
 const inRanges = (y, r) => r.some(([a, b]) => y >= a && y <= b);
 export const isRocky = y => inRanges(y, ROCKY);
 
@@ -105,7 +108,7 @@ export function buildWorld() {
   river(x => 145 + Math.sin(x * 0.22) * 0.8, coast[145] + SAND_W);
 
   // 7. Rodovia do Sol (passa por cima dos rios = ponte)
-  for (let y = 0; y < MAP_H; y++) { const rx = rodoviaX(y); set(rx, y, T.ROAD); set(rx + 1, y, T.ROAD); }
+  for (let y = 0; y < MAP_H; y++) { for(let rx=rodoviaInicio(y);rx<=rodoviaFim(y);rx++)set(rx,y,T.ROAD); }
 
   // 8. Orla (calçadão)
   for (let y = 0; y < MAP_H; y++) {
@@ -120,7 +123,7 @@ export function buildWorld() {
       for (let x = L.x; x < L.x + L.w; x++)
         if (get(x, y) === T.GRASS || get(x, y) === T.RESTINGA) set(x, y, T.PLAZA);
 
-  // Malha 7.0: bairros com quadras de 4x4, ruas de 2 tiles, acessos à rodovia.
+  // Malha 31: quadras compactas de 4x4, ruas de 3-4 tiles, rodovia com 4 tiles.
   // Os moradores conservam seu bairro; os lotes são redistribuídos deterministicamente.
   const lots=[],lotMap=new Int32Array(MAP_W*MAP_H).fill(-1),owner=new Uint8Array(MAP_W*MAP_H),streetBlock=new Int32Array(MAP_W*MAP_H).fill(-1),bairroLots={},vias=new Uint8Array(MAP_W*MAP_H),eixo=new Uint8Array(MAP_W*MAP_H),equipamentos=[];
   let blockId=0;
@@ -131,18 +134,18 @@ export function buildWorld() {
   for(let y=1;y<MAP_H;y++){const rx=rodoviaX(y),prev=rodoviaX(y-1);if(rx!==prev){const x=Math.min(rx,prev);if(land(x,y)){set(x,y,T.ROAD);vias[y*MAP_W+x]=1;}}}
   for(const [bi,b] of BAIRROS.entries()){
     const list=[],east=b.lado==='leste',x0=b.x0,x1=b.x1??Math.max(...Array.from({length:b.y1-b.y0+1},(_,i)=>coast[b.y0+i]-2));
-    const step=6, top=b.y0;
+    const step=8, top=b.y0;
     // Avenidas transversais começam na rodovia e cruzam os bairros; ruas locais formam a grade.
     for(let y=top;y<=b.y1;y++){
-      const horizontal=(y-top)%step<2;
-      for(let x=east?rodoviaX(y)+2:x0-1;x<=(east?coast[y]-2:rodoviaX(y)-1);x++){
+      const avenue=Math.floor((y-top)/step)%2===0, horizontal=(y-top)%step<(avenue?4:3);
+      for(let x=east?rodoviaFim(y)+1:x0-1;x<=(east?coast[y]-2:rodoviaInicio(y)-1);x++){
         const vertical=x>=x0&&x<=x1&&(x-x0)%step>=4;
-        if(horizontal||vertical)road(x,y,horizontal&&(Math.floor((y-top)/step)%2===0)?2:3,horizontal?1:2);
+        if(horizontal||vertical)road(x,y,horizontal&&avenue?2:3,horizontal?1:2);
       }
       // Corredor coletor paralelo à rodovia quando existe espaço livre.
-      const edge=east?rodoviaX(y)+2:rodoviaX(y)-1;road(edge,y,3,2);
+      const edge=east?rodoviaFim(y)+1:rodoviaInicio(y)-1;for(let k=0;k<3;k++)road(edge+(east?k:-k),y,3,2);
     }
-    for(let by=top+2;by+1<=b.y1;by+=step)for(let bx=x0;bx+1<=x1;bx+=step){
+    for(let by=top+4;by+1<=b.y1;by+=step)for(let bx=x0;bx+1<=x1;bx+=step){
       const blk=blockId++;
       for(const [dx,dy] of [[0,0],[2,0],[0,2],[2,2]]){
         const lx=bx+dx,ly=by+dy;if(lx+1>x1||ly+1>b.y1)continue;let ok=true;
@@ -150,6 +153,14 @@ export function buildWorld() {
         if(!ok)continue;const lot={id:lots.length,x:lx,y:ly,b:b.id,block:blk};lots.push(lot);list.push(lot);
         for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++){lotMap[yy*MAP_W+xx]=lot.id;owner[yy*MAP_W+xx]=bi+1;}
       }
+    }
+    // Fill irregular residual blocks without touching roads, landmarks or existing lots.
+    for(let ly=b.y0;ly+1<=b.y1;ly++)for(let lx=x0;lx+1<=x1;lx++){
+      let ok=true;for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++)if(!land(xx,yy)||get(xx,yy)!==T.GRASS||lotMap[yy*MAP_W+xx]!==-1)ok=false;
+      if(!ok)continue;
+      if(![[lx-1,ly],[lx-1,ly+1],[lx+2,ly],[lx+2,ly+1],[lx,ly-1],[lx+1,ly-1],[lx,ly+2],[lx+1,ly+2]].some(([xx,yy])=>[T.ROAD,T.STREET].includes(get(xx,yy))))continue;
+      const lot={id:lots.length,x:lx,y:ly,b:b.id,block:blockId++};lots.push(lot);list.push(lot);
+      for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++){lotMap[yy*MAP_W+xx]=lot.id;owner[yy*MAP_W+xx]=bi+1;}
     }
     // Pavimento público e mobiliário em áreas livres, fora dos terrenos residenciais.
     const mid=Math.floor((b.y0+b.y1)/2),options=[];

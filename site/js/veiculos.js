@@ -1,7 +1,7 @@
 // Veículos, montarias, cachorros e os "pontos" novos da cidade (bicicletários, quiosques, haras, carros estacionados).
 // Física arcade: velocidade com inércia (acelera e freia aos poucos), atrito por terreno e quique ao bater.
 import { TS, MAP_H } from './config.js';
-import { T, isRocky, rodoviaX } from './world.js';
+import { T, isRocky, rodoviaX, rodoviaFim } from './world.js';
 import { hash2, rng, pick } from './util.js';
 
 // k = quão rápido a velocidade chega no alvo (maior = mais "grudado" no controle)
@@ -40,11 +40,11 @@ export function gerarPontos(world) {
   for (let y = 0; y < MAP_H && carros.length < 14; y += 1) for (let x = 0; x < 96 && carros.length < 14; x++) {
     if (world.get(x, y) !== T.STREET || hash2(x, y, 55) > 0.025) continue;
     const blk = world.streetBlock[y * 96 + x]; if (blk < 0) continue;
-    const vert = world.get(x, y - 1) === T.STREET && world.get(x, y + 1) === T.STREET;
+    const vert=world.eixo?.[y*96+x]===2;if(carros.some(c=>Math.hypot(c.x-(x*TS+4),c.y-(y*TS+4))<18))continue;
     carros.push({ x: x * TS + 4, y: y * TS + 4, ang: vert ? Math.PI / 2 : 0, cor: pick(r, CORES_CARRO) });
   }
   // locadora na entrada da cidade (perto da Rodovia do Sol)
-  for (const [i, y] of [100, 103, 150, 153].entries()) carros.push({ x: (rodoviaX(y) + 3) * TS + 2, y: y * TS + 2, ang: 0, cor: CORES_CARRO[i + 2] });
+  for(const [i,y] of [100,103,150,153].entries()){const x=rodoviaFim(y)+1;if(world.get(x,y)===T.STREET)carros.push({x:x*TS+4,y:y*TS+4,ang:Math.PI/2,cor:CORES_CARRO[i+2]});}
   // haras entre Setiba e Santa Mônica
   const haras = { x: 34 * TS, y: 42 * TS, w: 8 * TS, h: 5 * TS };
   const cavalos = [0, 1, 2].map(i => ({ x: haras.x + 12 + i * 18, y: haras.y + 18 + (i % 2) * 8, cor: CORES_CAVALO[i], ph: i * 2 }));
@@ -203,10 +203,10 @@ export function desenharCavaloHD(ctx, x, y, ang, cor, t, moving) {
 }
 // Veículos 28: modelos distintos, sprites de cima em alta densidade e direção contínua.
 export const CARROS = Object.freeze({
-  emprestado:{nome:'Compacto emprestado',max:90,k:2.5,freio:4.2,largura:7,comprimento:12},
-  popular:{nome:'Sedã urbano',max:128,k:3.5,freio:5.2,largura:7.5,comprimento:13.5},
-  esportivo:{nome:'GT Litoral',max:159,k:5.1,freio:6.6,largura:8,comprimento:15},
-  viatura:{nome:'Viatura',max:156,k:4.2,freio:6,largura:8,comprimento:14}
+  emprestado:{nome:'Compacto emprestado',max:90,k:2.5,freio:4.2,largura:6,comprimento:10.5},
+  popular:{nome:'Sedã urbano',max:128,k:3.5,freio:5.2,largura:6.5,comprimento:11.5},
+  esportivo:{nome:'GT Litoral',max:159,k:5.1,freio:6.6,largura:7,comprimento:13},
+  viatura:{nome:'Viatura',max:156,k:4.2,freio:6,largura:7,comprimento:12}
 });
 export const perfilCarro=id=>CARROS[Object.hasOwn(CARROS,id)?id:'emprestado'];
 // Orthographic 2.5D: each mesh is built in local car coordinates and projected
