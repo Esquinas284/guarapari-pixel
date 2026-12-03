@@ -1,3 +1,4 @@
+import { barcoPraia,guardaSol } from './praia-art.js';
 // Pintura da camada estática (terreno, landmarks, casas) em pixel art
 import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE } from './config.js';
 import { T, rodoviaX, isRocky, SAND_W } from './world.js';
@@ -459,17 +460,15 @@ function drawBeach(ctx, world, pop) {
   // guarda-sóis e cangas: a praia enche conforme a cidade cresce
   const rows = [];
   for (let y = 0; y < MAP_H; y++) if (world.sandW[y] && !isRocky(y)) rows.push(y);
-  const n = Math.min(rows.length * 2, Math.round(pop / 6));
+  const n = Math.min(Math.floor(rows.length/3), Math.round(pop / 16));const used=[];
   const cols = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#FF8C42', '#FFFFFF'];
   for (let i = 0; i < n; i++) {
     const y = rows[Math.floor(hash2(i, 3, 11) * rows.length)];
     const x = Math.round((world.coast[y] + 1 + hash2(i, 4, 12) * (SAND_W - 2.4)) * TS), py = y * TS + Math.floor(hash2(i, 5, 13) * 6);
+    if(used.some(q=>Math.hypot(x-q.x,py-q.y)<19))continue;used.push({x,y:py});
     const c = cols[Math.floor(hash2(i, 6, 14) * cols.length)], c2 = cols[(Math.floor(hash2(i, 6, 14) * cols.length) + 3) % cols.length];
     if (hash2(i, 7, 15) < 0.55) { // guarda-sol listrado com sombra e cadeirinha
-      P(ctx, x - 2, py + 5, 10, 3, 'rgba(120,80,30,.18)');
-      P(ctx, x - 1, py, 9, 2, c); P(ctx, x, py - 1, 7, 1, c); P(ctx, x + 2, py - 2, 3, 1, c);
-      P(ctx, x + 1, py, 1, 2, c2); P(ctx, x + 5, py, 1, 2, c2); P(ctx, x + 3, py - 1, 1, 1, '#FFFFFF');
-      P(ctx, x + 3, py + 2, 1, 5, '#6B4423');
+      guardaSol((x,y,w,h,c)=>P(ctx,x,y,w,h,c),x,py,c,c2);
       if (hash2(i, 8, 16) < 0.5) { P(ctx, x + 5, py + 4, 3, 2, '#FFFFFF'); P(ctx, x + 7, py + 3, 1, 2, '#FFFFFF'); P(ctx, x + 5, py + 6, 1, 1, '#9AA3AD'); P(ctx, x + 7, py + 6, 1, 1, '#9AA3AD'); }
     } else { // canga listrada
       P(ctx, x, py, 3, 6, c); P(ctx, x, py + 1, 3, 1, c2); P(ctx, x, py + 4, 3, 1, c2); P(ctx, x + 3, py + 1, 1, 5, 'rgba(120,80,30,.15)');
@@ -485,7 +484,7 @@ function drawBeach(ctx, world, pop) {
       for (let k = 2; k < 18; k += 2) P(ctx, x + k, py0(y) + 1, 1, 3, 'rgba(255,255,255,.35)'); }
     if (h > 0.82) for (let k = 0; k < 5; k++) P(ctx, x0 + 6 + k * 4, py0(y) + 3 + (k % 2) * 2, 1, 1, 'rgba(150,110,60,.28)'); // pegadas
     if (y % 31 === 11 && world.sandW[y]) { const x = x0 + (SAND_W - 1) * TS - 2; // barquinho de pesca puxado na areia
-      P(ctx, x, py0(y) + 3, 12, 3, '#2E86C1'); P(ctx, x + 1, py0(y) + 6, 10, 1, '#1A5276'); P(ctx, x + 1, py0(y) + 3, 10, 1, '#FFFFFF'); P(ctx, x + 4, py0(y) + 1, 3, 2, '#E8A33D'); }
+      barcoPraia((x,y,w,h,c)=>P(ctx,x,y,w,h,c),x,py0(y)+3); }
   }
   drawMarlim(ctx, world);
   // cadeia da Ilha Rasa (base de concreto; grades e presos ficam na camada viva)

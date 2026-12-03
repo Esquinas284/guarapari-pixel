@@ -1,5 +1,7 @@
 import { scheduleSave } from './online.js';
 import { PATRIMONIO } from './balanco.js';
+import { repararTesouro,podeCavar,podeJet,JET_NIVEL } from './aventura.js';
+import { barcoPraia,conchaPraia } from './praia-art.js';
 import { pontoValido,podeInteragir } from './guia.js';
 // Modo JOGAR: o seu bonequinho em Guarapari Pixel.
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
@@ -112,7 +114,7 @@ export class Jogo {
     this.bairrosHoje = new Set(this.dia.bairros || []);
     this.visto = new Set(); this.visitados=new Set(ls.get('gp_visitados',[]));this.casasVistas=new Set(ls.get('gp_casas_vistas',[])); this.fx = []; this.audio = null; this.trilha = []; this.dentro = null; this.bateuEm = 0;
     this.mudo = ls.get('gp_mudo', false);
-    this.praias = new Set(ls.get('gp_praias', [])); this.bichos = ls.get('gp_bichos', {}); this.tesouro = ls.get('gp_tesouro', false);
+    this.praias = new Set(ls.get('gp_praias', [])); this.bichos = ls.get('gp_bichos', {}); this.tesouro = ls.get('gp_tesouro', false);this.pistaTesouro=!!ls.get('gp_pista_tesouro',false);this.repararQuestTesouro();
     this.ilhaDia = ls.get('gp_ilhadia', null); if (!this.ilhaDia || this.ilhaDia.d !== hojeKey()) this.ilhaDia = { d: hojeKey(), pocas: [], naufragio: false, farol: false, mirante: false };
     this.ilhasGer = {};
   }
@@ -124,7 +126,7 @@ export class Jogo {
     this.npcs = pisteiros(world, this.pier); this.buracos = buracos(world); this.cavados = new Set(ls.get('gp_buracos', []));
     // pontos dos mini-games no mapa
     const areia = y => ({ x: (world.coast[y] + SAND_W / 2) * TS, y: y * TS + 4 });
-    this.spotsJogo = { surf: { ...areia(184), nome: 'Escolinha de Surf' }, carang: { ...areia(157), nome: 'Toca dos caranguejos' }, corrida: { x: (world.coast[109] - 1) * TS + 4, y: 109 * TS + 4, nome: 'Largada da corrida' } };
+    this.spotsJogo = { jet: {...areia(132),nome:'Jet ski'}, surf: { ...areia(184), nome: 'Escolinha de Surf' }, carang: { ...areia(157), nome: 'Toca dos caranguejos' }, corrida: { x: (world.coast[109] - 1) * TS + 4, y: 109 * TS + 4, nome: 'Largada da corrida' } };
     this.cps = [113, 118, 123, 128, 133, 138].map(y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 }));
     this.recordes = ls.get('gp_recordes', { peixe: {} });
     this.conchas = this.gerarConchas(); this.eco?.setWorld(world);
@@ -348,6 +350,7 @@ export class Jogo {
     if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) return { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
       const sj = this.spotsJogo, rec = this.recordes;
+      if(p.modo==='pe'&&dist(sj.jet,p)<13)return {tipo:'jet',label:podeJet(this.prog?.nivel)?'🌊 Pilotar jet ski':'🔒 Jet ski · nível '+JET_NIVEL};
       if (p.modo === 'pe' && dist(sj.surf, p) < 14) return { tipo: 'surf', label: `🏄 Surfar na Guaibura${rec.surf ? ` (recorde ${rec.surf})` : ''}` };
       if (p.modo === 'pe' && dist(sj.carang, p) < 14) return { tipo: 'carang', label: `🦀 Caçar caranguejos${rec.carang ? ` (recorde ${rec.carang})` : ''}` };
       if ((p.modo === 'pe' || p.modo === 'bike') && dist(sj.corrida, p) < 14) return { tipo: 'corrida', label: `🏁 Corrida de bike da orla${rec.corrida ? ` (recorde ${(rec.corrida / 1000).toFixed(1)}s)` : ''}` };
@@ -434,6 +437,7 @@ export class Jogo {
       ['museu','🏛️','Museu','Doar artefatos',lg.museu,12,'museu'],
       ['cozinha','🍲','Cozinha','Preparar refeições',lg.cozinha,12,'cozinha'],
       ['barco','⛵','Ilhas','Embarcar',this.pier?.ponta,11,'barco'],
+      ['jet','🌊','Jet ski','Circuito aquático · nível '+JET_NIVEL,sj.jet,13,'jet'],
       ['surf','🏄','Surf','Surfar',sj.surf,13,'surf'],
       ['carang','🦀','Caranguejos','Jogar',sj.carang,13,'carang'],
       ['corrida','🏁','Corrida','Iniciar corrida',sj.corrida,13,'corrida'],
@@ -469,6 +473,7 @@ export class Jogo {
     if (a.tipo === 'farmacia') return this.ui.farmacia();
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
+    if(a.tipo==='jet'){if(!podeJet(this.prog?.nivel))return this.ui.toast('🔒 Jet ski liberado no nível '+JET_NIVEL+'.');const v=await this.ui.minigame('jet');if(Number.isInteger(v)){this.recordes.jet=Math.max(this.recordes.jet||0,v);ls.set('gp_recordes',this.recordes);this.ui.toast('🌊 Passeio concluído · '+v+'/10 boias. Recorde: '+this.recordes.jet);}return;}
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
       await this.ui.tutorial(a.tipo);
@@ -742,12 +747,13 @@ export class Jogo {
   }
 
   // ---------- ilhas ----------
+  repararQuestTesouro(){if(repararTesouro(this.quests.d.ativas['tesouro-2'],this.tesouro)){this.quests.salvar();return true;}return false;}
   irIlha(id) {
     const il = this.ilhasGer[id] ||= gerarIlha(id);
     this.ilha = { il, p: { x: il.spawn.x, y: il.spawn.y, vx: 0, vy: 0, moving: false } };
     this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.trilha = [];
     if (!this.ilhaDia.visitou?.includes(id)) { (this.ilhaDia.visitou ||= []).push(id); ls.set('gp_ilhadia', this.ilhaDia); this.prog?.ganhar(40, 20, `⛵ ${il.def.nome}`); }
-    this.evento('ilha'); this.ui.entrouIlha(il);
+    this.evento('ilha:'+id);this.repararQuestTesouro();this.ui.entrouIlha(il);
   }
   sairIlha(silencioso) {
     this.ilha = null; this.alvo = null; this.p.x = this.pier.ponta.x - 10; this.p.y = this.pier.ponta.y; this.p.vx = this.p.vy = 0;
@@ -773,7 +779,7 @@ export class Jogo {
       if (o.tipo === 'farol') return { tipo: 'farol', label: '🗼 Subir no farol' };
       if (o.tipo === 'mirante') return { tipo: 'olhar', label: '🔭 Olhar o horizonte' };
       if (o.tipo === 'naufragio') return { tipo: 'naufragio', label: D.naufragio ? '⚓ O naufrágio (já explorado hoje)' : '⚓ Explorar o naufrágio' };
-      if (o.tipo === 'tesouro' && !this.tesouro) return { tipo: 'tesouro', label: this.eco.tem('mapa') || this.eco.museu.has('mapa') ? '⛏️ Cavar no X (Mapa de 1677)!' : '❌ Um X marcado na areia… (precisa de um mapa)' };
+      if(o.tipo==='tesouro'&&!this.tesouro&&this.quests.ativa('tesouro-2'))return {tipo:'tesouro',label:podeCavar(this.quests.d.ativas['tesouro-2'],this.eco.tem('mapa')||this.eco.museu.has('mapa'),this.pistaTesouro,this.tesouro)?'⛏️ Escavar o baú':'🔎 Investigar a areia'};
     }
     const pc = il.pocas.find(p => Math.hypot(p.x - q.x, p.y - q.y) < 9 && !D.pocas.includes(il.id + p.id));
     if (pc) return { tipo: 'poca', pc, label: '🦀 Olhar a poça de maré' };
@@ -787,7 +793,7 @@ export class Jogo {
   async agirIlha(a) {
     const D = this.ilhaDia, G = (xp, m, txt) => this.prog?.ganhar(xp, m, txt), salva = () => ls.set('gp_ilhadia', D);
     if (a.tipo === 'voltar') return this.sairIlha();
-    if (a.tipo === 'farol') { this.som('missao'); if (!D.farol) { D.farol = true; salva(); this.evento('farol'); G(60, 40, '🗼 Farol'); } return this.ui.toast('🗼 Lá de cima do farol dá pra ver a costa inteira de Guarapari, e o Radium lá longe. Que vista!'); }
+    if(a.tipo==='farol'){const st=this.quests.d.ativas['tesouro-2'];if(st?.passo===0)this.evento('ilha:escalvada');if(st&&(st.passo===1||st.passo===2)&&!this.tesouro&&!this.pistaTesouro){const ok=await this.ui.minigame('pistaTesouro');if(!ok)return;this.pistaTesouro=true;ls.set('gp_pista_tesouro',true);}if(!D.farol){D.farol=true;salva();G(60,40,'🗼 Farol');this.evento('farol:escalvada');}else if(st?.passo===1)this.quests.evento('farol:escalvada');if(this.repararQuestTesouro())return this.ui.banner('📜 Missão recuperada!','Volte ao Tito para concluir.');return this.ui.toast(this.pistaTesouro?'🧭 Pista guardada! Procure o X ao sul da ilha.':'🗼 Que vista da costa de Guarapari!');}
     if (a.tipo === 'olhar') { this.som('oi'); return this.ui.toast(['🐬 Golfinhos passando lá no fundo!', '🐋 Será uma baleia jubarte? Elas passam por aqui no inverno.', '⛵ Um veleiro cruzando o horizonte.', '🌅 Daqui o pôr do sol deve ser lindo.'][Math.floor(Math.random() * 4)]); }
     if (a.tipo === 'naufragio') {
       if (D.naufragio) return this.ui.toast('⚓ Já vasculhou o naufrágio hoje. A maré traz coisa nova amanhã.');
@@ -796,6 +802,7 @@ export class Jogo {
     if (a.tipo === 'tesouro') {
       if(this.tesouro)return this.ui.toast('Tesouro já encontrado.');
       if (!(this.eco.tem('mapa') || this.eco.museu.has('mapa'))) return this.ui.toast('❌ Sem o Mapa do tesouro de 1677 você não sabe onde cavar. Procure cavando os pontos brilhando no continente!');
+      if(!podeCavar(this.quests.d.ativas['tesouro-2'],this.eco.tem('mapa')||this.eco.museu.has('mapa'),this.pistaTesouro,this.tesouro))return this.ui.toast('🗼 Falta decifrar a pista no farol.');const ok=await this.ui.minigame('escavaTesouro');if(!ok||this.tesouro)return;
       this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');
       return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas.  +1.200 🪙');
     }
@@ -819,11 +826,12 @@ export class Jogo {
     ctx.setTransform(s, 0, 0, s, -Math.round(cx * s), -Math.round(cy * s)); ctx.imageSmoothingEnabled = false;
     ctx.drawImage(il.canvas, 0, 0, Wp, Hp);
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }; P.ctx = ctx; P.escala = 0;
-    desenharIlhaViva(P, il, t, { pocas: this.ilhaDia.pocas.filter(x => x.startsWith(il.id)).map(x => x), tesouro: this.tesouro });
+    desenharIlhaViva(P, il, t, { pocas: this.ilhaDia.pocas.filter(x => x.startsWith(il.id)).map(x => x), tesouro: this.tesouro,pista:this.pistaTesouro&&this.quests.d.ativas['tesouro-2']?.passo===2 });
     if (this.pet) { const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: q.x - 8, y: q.y + 2 }; desenharDog(P, Math.round(tr.x), Math.round(tr.y + 2), this.pet.cor, t, q.moving, q.vx >= 0 ? 1 : -1); }
     if (q.nadando) desenharBoneco(P, q.x, q.y + 2, this.p.look, t, { corte: q.y - 2 }); else desenharBoneco(P, q.x, q.y + 1, this.p.look, t, { walk: q.moving });
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = `600 ${Math.round(13 * dpr)}px "Pixelify Sans", sans-serif`; ctx.lineWidth = 3.5 * dpr; ctx.strokeStyle = 'rgba(11,23,48,.95)';
+    const st=this.quests.d.ativas['tesouro-2'],dest=il.id==='escalvada'&&st?(st.passo<2||!this.pistaTesouro&&!this.tesouro?il.obj.find(o=>o.tipo==='farol'):st.passo===2&&!this.tesouro?il.obj.find(o=>o.tipo==='tesouro'):st.passo>=3?il.spawn:null):null;if(dest&&Math.hypot(dest.x-q.x,dest.y-q.y)>15){const a=Math.atan2(dest.y-q.y,dest.x-q.x);ctx.save();ctx.translate((q.x-cx)*s+Math.cos(a)*34*dpr,(q.y-cy)*s+Math.sin(a)*34*dpr);ctx.rotate(a);ctx.fillStyle='#FFD166';ctx.beginPath();ctx.moveTo(10*dpr,0);ctx.lineTo(-6*dpr,-6*dpr);ctx.lineTo(-6*dpr,6*dpr);ctx.closePath();ctx.fill();ctx.restore();}
     const lx = (q.x - cx) * s, ly = (q.y - 12 - cy) * s; ctx.strokeText('▼ ' + this.p.nome, lx, ly); ctx.fillStyle = '#FFD166'; ctx.fillText('▼ ' + this.p.nome, lx, ly);
   }
   tapIlha(px, py) { const tf = this.ilha?.tf; if (tf) this.alvo = { x: px / tf.s + tf.cx, y: py / tf.s + tf.cy }; }
@@ -838,7 +846,7 @@ export class Jogo {
       P(pr.x0, pr.y0 + 7, pr.x1 - pr.x0, 1, 'rgba(0,0,0,.25)'); P(pr.x0, pr.y0, pr.x1 - pr.x0, 6, '#A0703F');
       for (let x = pr.x0; x < pr.x1; x += 2) P(x, pr.y0, 0.5, 6, '#7A5230');
       for (let x = pr.x0 + 4; x < pr.x1; x += 10) { P(x, pr.y0 + 6, 1, 3, '#5A3A22'); P(x, pr.y0 - 2, 1, 2, '#5A3A22'); }
-      const bx = pr.ponta.x + 8, by = pr.y0 + 1 + Math.round(Math.sin(t * 2)); P(bx - 6, by, 14, 4, '#F2F2F2'); P(bx - 4, by + 4, 10, 1, '#1A5276'); P(bx - 3, by - 4, 6, 4, '#2E86C1'); P(bx + 1, by - 9, 1, 5, '#555'); P(bx + 2, by - 9, 4, 3, '#FFD166');
+      const bx=pr.ponta.x+12,by=pr.y0+3;barcoPraia(P,bx,by,t);
     } }
     { const ag = this.agencia; if (ag.y > view.y - 30 && ag.y < view.y + view.h + 30) { // placa da Agência do Trabalhador
       P(ag.x - 1, ag.y - 12, 1, 12, '#555'); P(ag.x - 9, ag.y - 19, 18, 8, '#0B2545'); P(ag.x - 9, ag.y - 19, 18, 1, '#2E86C1'); pixelText(ctx, 'VAGAS', ag.x - 9 + 0.5, ag.y - 18, '#FFD166'); } }
@@ -855,6 +863,7 @@ export class Jogo {
     }
     if (this.spotsJogo) {
       const sj = this.spotsJogo, vis = (q) => q.x > view.x - 30 && q.x < view.x + view.w + 30 && q.y > view.y - 30 && q.y < view.y + view.h + 30;
+      if(vis(sj.jet)){const q=sj.jet;P(q.x-7,q.y-1,14,3,'rgba(30,50,64,.25)');P(q.x-6,q.y-5,12,5,'#F4F4E8');P(q.x-4,q.y-6,8,4,'#F15A44');P(q.x-2,q.y-8,4,4,'#10253E');P(q.x-7,q.y-20,16,7,'#0B2545');pixelText(ctx,'JET',q.x-4,q.y-19,'#FFD166');}
       if (vis(sj.surf)) { const q = sj.surf; for (const [i, c] of ['#E63946', '#FFD166', '#2EC4B6'].entries()) { P(q.x - 6 + i * 4, q.y - 12, 3, 12, c); P(q.x - 6 + i * 4, q.y - 13, 3, 1, '#FFFFFF'); } P(q.x - 8, q.y, 14, 1, '#8A5A35'); pixelText(ctx, 'SURF', q.x - 7, q.y - 20, '#0B2545'); }
       if (vis(sj.carang)) { const q = sj.carang; P(q.x - 1, q.y - 14, 1, 14, '#8A5A35'); P(q.x - 8, q.y - 16, 16, 7, '#F2E2C4'); P(q.x - 4, q.y - 14, 8, 3, '#E63946'); P(q.x - 6, q.y - 15, 2, 2, '#E63946'); P(q.x + 4, q.y - 15, 2, 2, '#E63946'); }
       if (vis(sj.corrida)) { const q = sj.corrida; P(q.x + 4, q.y - 14, 1, 14, '#555'); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) P(q.x + 5 + i * 2, q.y - 14 + j * 2, 2, 2, (i + j) % 2 ? '#1B1B1B' : '#FFFFFF'); }
@@ -871,7 +880,7 @@ export class Jogo {
     for (const d of this.pt.dogs) { if (this.pet && this.pet.id === d.id && this.on) continue; const q = this.dogPos(d, t); if (vis(q.x, q.y)) desenharDog(P, q.x, q.y, d.cor, t, true, q.dir); }
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || !vis(c.x, c.y)) continue;
-      P(c.x - 1, c.y, 3, 2, c.c); P(c.x, c.y - 1, 1, 1, c.c); P(c.x - 1, c.y + 2, 3, 1, 'rgba(0,0,0,.15)');
+      conchaPraia(P,c.x,c.y,c.c);
       if (Math.sin(t * 4 + c.id) > 0.75) { P(c.x + 2, c.y - 3, 1, 1, '#FFFFFF'); P(c.x + 1, c.y - 4, 3, 1, 'rgba(255,255,255,.6)'); }
     }
     this.fx = this.fx.filter(f => t - f.t0 < 0.8);

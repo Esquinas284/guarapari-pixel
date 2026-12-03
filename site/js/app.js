@@ -1,3 +1,4 @@
+import { aventura } from './aventura.js';
 import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
 import { buildWorld } from './world.js';
 import { PATRIMONIO } from './balanco.js';
@@ -923,6 +924,7 @@ const jogoUI = {
   },
   async minigame(tipo, op = {}) {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}$('#joy i').style.transform='';
+    if(['pistaTesouro','escavaTesouro','jet'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
     if (tipo === 'pescar') {
       const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), ...op });
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);

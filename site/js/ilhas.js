@@ -1,3 +1,4 @@
+import { barcoPraia } from './praia-art.js';
 // Ilhas de Guarapari Pixel: cenários próprios, visitados de barco a partir do Píer de Perocão.
 // Cada ilha é um mapinha de tiles gerado de forma fixa, pintado uma vez em alta (leve pro celular).
 import { hash2, rng, pixelText } from './util.js';
@@ -54,6 +55,7 @@ export function gerarIlha(id) {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (g[y * W + x] === IT.SAND && dist[y * W + x] < 0.75 && hash2(x, y, d.seed + 5) < 0.06) coqueiros.push({ x: x * TS + 2, y: y * TS });
   const obj = d.obj.map(([tipo, x, y]) => ({ tipo, x: x * TS + 4, y: y * TS + 4 }));
   for (const o of obj) { const tx = o.x >> 3, ty = o.y >> 3; for (let yy = ty - 1; yy <= ty + 1; yy++) for (let xx = tx - 1; xx <= tx + 1; xx++) if (g[yy * W + xx] !== IT.CAIS) g[yy * W + xx] = o.tipo === 'farol' || o.tipo === 'mirante' ? IT.ROCK : IT.SAND; }
+  for(const o of obj)if(o.tipo==='farol'||o.tipo==='mirante'){const tx=o.x>>3,ty=o.y>>3;for(let k=1;k<=2;k++)g[(ty+k)*W+tx]=IT.SAND;}
   const ilha = { id, def: d, W, H, g, cais, pocas, coqueiros, obj, spawn: { x: (cais.x0 + 1) * TS + 4, y: cais.y * TS + 4 } };
   ilha.canvas = pintar(ilha);
   return ilha;
@@ -108,12 +110,12 @@ export function desenharIlhaViva(P, il, t, estado) {
     P(p.x - 3, p.y - 1, 7, 3, '#2E86C1'); P(p.x - 2, p.y - 2, 5, 1, '#2E86C1'); P(p.x - 2, p.y, 3, 1, '#5DADE2');
     if (!feita && Math.sin(t * 4 + p.id) > 0.4) { P(p.x + 1, p.y - 4, 1, 2, '#FFFFFF'); P(p.x, p.y - 3, 3, 0.5, '#FFE8A0'); }
   }
-  for (const o of il.obj) if (o.tipo === 'tesouro' && !estado.tesouro) { P(o.x - 2, o.y - 2, 1, 1, '#C0392B'); P(o.x + 2, o.y - 2, 1, 1, '#C0392B'); P(o.x - 1, o.y - 1, 3, 1, '#C0392B'); P(o.x - 2, o.y, 1, 1, '#C0392B'); P(o.x + 2, o.y, 1, 1, '#C0392B'); }
+  for (const o of il.obj) if (o.tipo === 'tesouro' && !estado.tesouro && estado.pista) { P(o.x - 2, o.y - 2, 1, 1, '#C0392B'); P(o.x + 2, o.y - 2, 1, 1, '#C0392B'); P(o.x - 1, o.y - 1, 3, 1, '#C0392B'); P(o.x - 2, o.y, 1, 1, '#C0392B'); P(o.x + 2, o.y, 1, 1, '#C0392B'); }
   for (let i = 0; i < 4; i++) { // caranguejos andando de lado
     const p = il.pocas[i % il.pocas.length]; if (!p) break;
     const x = p.x + Math.sin(t * 0.8 + i * 2) * 10, y = p.y + 4 + i % 2 * 2, lg = Math.sin(t * 12 + i) > 0 ? 1 : 0;
     P(x - 2, y, 4, 2, '#E63946'); P(x - 3, y - 1 + lg, 1, 1, '#E63946'); P(x + 2, y - lg, 1, 1, '#E63946'); P(x - 1, y - 1, 1, 1, '#1B1B1B'); P(x + 1, y - 1, 1, 1, '#1B1B1B');
   }
   const c = il.cais, bx = (c.x0 - 1) * TS, by = c.y * TS + 6 + Math.round(Math.sin(t * 2)); // barco esperando
-  P(bx - 6, by, 14, 4, '#F2F2F2'); P(bx - 4, by + 4, 10, 1, '#1A5276'); P(bx - 3, by - 4, 6, 4, '#2E86C1'); P(bx + 8, by + 2, 3, 1, 'rgba(255,255,255,.6)');
+  barcoPraia(P,bx,by,t);for(const o of il.obj)if(o.tipo==='farol'){for(let k=3;k<24;k+=2)P(o.x+Math.cos(t*.8)*k,o.y-20+Math.sin(t*.8)*k*.3,2,1,'rgba(255,232,153,.4)');P(o.x-2,o.y-21,4,2,'#FFF5B0');}
 }

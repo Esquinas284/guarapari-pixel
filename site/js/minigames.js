@@ -1,3 +1,4 @@
+import { peixePraia } from './praia-art.js';
 // Mini-games de Guarapari Pixel. Toque/clique ou Espaço/E. Cada um devolve o resultado pro jogo dar prêmio e guardar recorde.
 const PEIXES = [ // cm: faixa de tamanho; forca: quanto puxa na briga
   { id: 'peroa', nome: 'Peroá', cor: '#9AA3AD', peso: 34, raro: 'comum', cm: [18, 35], forca: 0.8 },
@@ -119,7 +120,7 @@ export function pescar(som = () => {}, op = {}) {
       if (fase === 'briga') { const big = peixe.id === 'marlim' ? 1.8 : 1; c.fillStyle = 'rgba(11,23,48,.45)'; c.fillRect(fxX - 12 * big, fy - 4, 24 * big, 8); c.fillRect(fxX + 10 * big, fy - 6, 5 * big, 12); }
       if (fase === 'pegou' || (fase === 'fim' && progresso >= 1)) {
         const px = 150, py = 100 - Math.abs(Math.sin(t * 4)) * 20, big = peixe.id === 'marlim' ? 2 : 1;
-        P(px - 14 * big, py, 24 * big, 8 * big, peixe.cor); P(px + 10 * big, py - 3 * big, 6 * big, 14 * big, peixe.cor); P(px - 12 * big, py + 2 * big, 3 * big, 3 * big, '#111');
+        peixePraia(P,px,py,peixe.cor,big,peixe.id);
         if (big > 1) { P(px - 30, py + 4, 16, 2, '#9AA3AD'); P(px - 4, py - 10, 12, 10, '#163F73'); }
         txt(`${cm} cm`, 150, 150, '#FFD166', 12);
       }

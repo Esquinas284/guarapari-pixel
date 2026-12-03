@@ -89,7 +89,7 @@ export class Gente {
     const ay = praia.beachY;
     const sobeAreia = (pt, f) => ({ ...pt, x: pt.x + f * TS }); // espalha na areia larga em vez de fazer fila no calçadão
     const almoco = { ...jit(sobeAreia(this.orla(ay), h(15) < 0.6 ? 1 + h(16) * 1.6 : 0), 3), r: 3, nome: 'Almoçando na orla', emoji: '🍽️', act: 'almoco' };
-    const rowsPM = this.sandRows('praia-do-morro');
+    const rowsPM = this.sandRows(h(19)<.35?'praia-do-morro':m.b);
     const role = { ...jit(sobeAreia(this.orla(rowsPM[Math.floor(h(9) * rowsPM.length)]), 0.8 + h(14) * (SAND_W - 2)), 3), r: 4, nome: 'Curtindo a orla', emoji: '🌙', act: 'role' };
     const bairroAleat = () => { const ids = Object.keys(this.w.bairroLots).filter(id => this.w.bairroLots[id].length); return ids[Math.floor(h(10) * ids.length)]; };
     const lotePt = (bid) => { const ls = this.w.bairroLots[bid] || []; const lt = ls[Math.floor(h(11) * ls.length)] || l; return { x: lt.x * TS + 6, y: lt.y * TS + 15 }; };
@@ -219,7 +219,7 @@ export class Gente {
   // ninguém fica dentro do outro: quem está a menos de 6 px de alguém é empurrado pra um lado fixo (por @)
   espalhar() {
     // Reconstrói a grade em cada passagem, resolve cada par uma vez e limita deslocamentos.
-    const K=12,MIN=8;
+    const K=16,MIN=10;
     const entries=[...this.cur].filter(([m,s])=>!s.hidden&&!s.car&&s.act!=='preso').map(([m,s],i)=>({m,s,i,ox:s.x,oy:s.y}));
     for(let pass=0;pass<3;pass++){
       const cells=new Map();
@@ -233,7 +233,7 @@ export class Gente {
         }
       }
     }
-    for(const e of entries){const dx=e.s.x-e.ox,dy=e.s.y-e.oy,d=Math.hypot(dx,dy);if(d>8){e.s.x=e.ox+dx*8/d;e.s.y=e.oy+dy*8/d;}}
+    for(const e of entries){const dx=e.s.x-e.ox,dy=e.s.y-e.oy,d=Math.hypot(dx,dy);if(d>10){e.s.x=e.ox+dx*10/d;e.s.y=e.oy+dy*10/d;}}
   }
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {

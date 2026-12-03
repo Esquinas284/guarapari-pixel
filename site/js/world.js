@@ -25,7 +25,7 @@ export function coastX(y) {
   const s = t * t * (3 - 2 * t);
   return x0 + (x1 - x0) * s + Math.sin(y * 0.9) * 0.5;
 }
-export const SAND_W = 6; // largura da faixa de areia (tiles)
+export const SAND_W = 8; // largura da faixa de areia (tiles)
 export const rodoviaX = y => 30 + Math.round(Math.sin(y * 0.035) * 1.5);
 const inRanges = (y, r) => r.some(([a, b]) => y >= a && y <= b);
 export const isRocky = y => inRanges(y, ROCKY);

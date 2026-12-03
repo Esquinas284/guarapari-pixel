@@ -133,7 +133,7 @@ export const QUESTS = [
       { txt: 'Cave o X em Peracanga', ev: 'buraco:peracanga', meta: 1, cavar: 'peracanga', alvo: c => c.buraco('peracanga') }],
     premio: { moedas: 300, xp: 200, item: 'mapa' } },
   { id: 'tesouro-2', req: ['tesouro-1'], titulo: 'O X da Ilha Escalvada', de: npc('tito'), desc: PISTAS.tito2.join(' '), npc: true,
-    passos: [{ txt: 'Pegue o barco pra Ilha Escalvada (no píer)', ev: 'ilha', meta: 1, alvo: c => c.pier?.ponta }, { txt: 'Suba no farol da ilha', ev: 'farol', meta: 1 }, { txt: 'Cave o tesouro no X da ilha', ev: 'tesouro', meta: 1 }],
+    passos: [{ txt: 'Pegue o barco pra Ilha Escalvada (no píer)', ev: 'ilha:escalvada', meta: 1, alvo: c => c.pier?.ponta }, { txt: 'Suba no farol e decifre a pista', ev: 'farol:escalvada', meta: 1 }, { txt: 'Localize o X e escave o baú', ev: 'tesouro', meta: 1 }],
     premio: { moedas: 500, xp: 300, titulo: 'Caçador(a) de Tesouros' } },
   { id: 'carreira', req: ['primeiro-emprego'], titulo: 'Subindo na carreira', de: giver(m => !!m.fundador, 'cr'), desc: 'Chegue ao nível 3 na sua profissão. Turno bem feito dá mais experiência!',
     passos: [{ txt: 'Chegue ao nível 3 numa profissão', ev: 'cargo3', meta: 1, alvo: c => c.localTrabalho() }],
