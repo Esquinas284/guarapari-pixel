@@ -1,5 +1,7 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import { temPresenteKiss } from './kiss.js';
+import { benefits,mural,TIERS,SKINS,canGesture } from './apoiadores.js';
+import { drawSupportSkin } from './apoio-visual.js';
 import { GESTOS } from './social.js';
 import { paradaMaisProxima,podeEmbarcar,nomeParada,ordenarParadas,acaoOnibus,distribuirRotulos } from './onibus.js';
 import { aventura } from './aventura.js';
@@ -849,8 +851,8 @@ const prog = new Progresso(progUI);
 prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
   n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
 function executarGesto(id){if(!jogando())return;const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade para usar gestos.');return;}$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
-$('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
-$('#gGestosPanel').innerHTML=Object.entries(GESTOS).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));
+$('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)renderGestos();panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
+function renderGestos(){ $('#gGestosPanel').innerHTML=Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
   gesto:executarGesto,
   toast: m => toast(m),
@@ -1083,10 +1085,23 @@ function fecharDlg() {
   if (q?.entregar) setTimeout(() => entregarQuest(q.entregar, m), 150);
 }
 let interacting=false;async function interagir(id=null) { if(!jogando()||sheetOpen()||interacting||$('#tut')||$('#mg')||!$('#chatBox').hidden)return;interacting=true;try{await jogo.agir(typeof id==='string'?id:null);}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
+function openMuralApoiadores(){
+ const list=mural();
+ openSheet(`<h2>💛 Mural dos apoiadores</h2><p>Obrigado a quem ajuda a manter Guarapari Pixel online. O jogo continua gratuito para todos.</p><p class="hint">Somente apoiadores que autorizaram a publicação do @ aparecem aqui.</p>${list.length?list.map(p=>`<div class="activity"><span>✦</span><div><b>@${esc(p.u)}</b><small>${esc(TIERS[p.tier].name)}</small></div></div>`).join(''):'<p class="empty">O mural está pronto para receber os primeiros apoiadores!</p>'}<button class="btn wide" id="muralCloset">🎨 Meu guarda-roupa</button>`,'apoiadores');
+ $('#muralCloset').onclick=openGuardaRoupa;
+}
+function openGuardaRoupa(){
+ if(!jogando())return;const u=jogo.morador?.u,b=benefits(u),l=jogo.p.look||{},gift=temPresenteKiss(u);
+ const opt=(key,id,name,on)=>`<button class="btn wide ${on?'primary':''}" data-equip="${key}" data-value="${esc(id)}">${on?'✓ ':''}${esc(name)}</button>`;
+ openSheet(`<h2>✨ Guarda-roupa especial</h2><p class="hint">${b?'Apoiador '+esc(TIERS[b.tier].name):'Aqui ficam suas cortesias e itens especiais.'} · Sem custo em moedas.</p><h3>Skins</h3>${opt('supportSkin','', 'Visual normal',!l.supportSkin&&l.skinPresente!=='kiss'&&!l.fundador)}${gift?opt('skinPresente','kiss','KISS — Rockstar',l.skinPresente==='kiss'&&!l.supportSkin):''}${(b?.skins||[]).map(id=>`<div class="activity"><canvas width="68" height="76" data-skin-preview="${id}" style="width:46px;height:52px;flex:none;image-rendering:pixelated"></canvas><div>${opt('supportSkin',id,SKINS[id].name,l.supportSkin===id)}</div></div>`).join('')}<h3>Títulos</h3>${opt('supportTitle','','Título normal da profissão/história',!l.supportTitle)}${(b?.titles||[]).map(id=>opt('supportTitle',id,id,l.supportTitle===id)).join('')}<h3>Efeitos especiais</h3>${b?.aura?opt('supportAura',l.supportAura?'':b.aura,l.supportAura?'Desativar aura':'Equipar aura',!!l.supportAura):''}${b?.accessory?opt('supportAccessory',l.supportAccessory?'':b.accessory,l.supportAccessory?'Remover acessório':'Equipar estrela',!!l.supportAccessory):''}${b?.trail?opt('supportTrail',l.supportTrail?'':'on',l.supportTrail?'Desativar rastro':'Equipar rastro',!!l.supportTrail):''}${b?.gesture?'<p class="hint">✨ Explosão estelar e giro da vitória estão disponíveis no menu de gestos.</p>':''}${!b&&!gift?'<p class="hint">Nenhuma cortesia cadastrada para este @.</p>':''}<button class="btn wide" id="closetMural">💛 Mural dos apoiadores</button><button class="btn wide" id="closetNormal">🎨 Editor de roupas normais</button>`,'apoiadores');
+ body.querySelectorAll('[data-skin-preview]').forEach(c=>{const g=c.getContext('2d');g.scale(7,7);drawSupportSkin(g,4.85,9.5,c.dataset.skinPreview,0);});
+ body.querySelectorAll('[data-equip]').forEach(el=>el.onclick=()=>{const k=el.dataset.equip,v=el.dataset.value,next={...jogo.p.look};if(v)next[k]=v;else delete next[k];if(k==='supportSkin'){if(gift)next.skinPresente='normal';delete next.fundador;}if(k==='skinPresente')delete next.supportSkin;jogo.setLook(next);multiplayer.scheduleSave();openGuardaRoupa();});
+ $('#closetMural').onclick=openMuralApoiadores;$('#closetNormal').onclick=openVisual;
+}
 async function openVisual() {
   await tutorial('visual');
   const m = jogo.morador;
-  openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>${temPresenteKiss(m?.u)?`<p class="hint">🎸 Presente especial: visual KISS grátis. Não precisa de código ou PIN.</p><button class="btn wide" id="kissToggle">${jogo.p.look.skinPresente==='kiss'?'Usar roupas normais':'Equipar visual KISS'}</button>`:''}<div id="avEd"></div>
+  openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>${temPresenteKiss(m?.u)?`<p class="hint">🎸 Presente especial: visual KISS grátis. Não precisa de código ou PIN.</p><button class="btn wide" id="kissToggle">${jogo.p.look.skinPresente==='kiss'?'Usar roupas normais':'Equipar visual KISS'}</button>`:''}<button class="btn primary wide" id="specialCloset">✨ Guarda-roupa especial</button><div id="avEd"></div>
     <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
       <p>Para o seu boneco aparecer assim no mapa pra <b>todo mundo</b> (e nas fichas, cards e vídeos), comente este código em qualquer post da <b>@${SITE.instagram}</b>:</p>
       <div class="cod"><code id="avCod"></code><button class="tag" id="avCopiar">📋 Copiar</button></div>
@@ -1094,6 +1109,7 @@ async function openVisual() {
       <p class="hint small">É pelo comentário que a cidade sabe que é você mesmo. Em uns 2 minutos o boneco muda no mapa.</p>`
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
+  $('#specialCloset').onclick=openGuardaRoupa;
   $('#kissToggle')?.addEventListener('click',()=>{jogo.setLook({...jogo.p.look,skinPresente:jogo.p.look.skinPresente==='kiss'?'normal':'kiss'});openVisual();});
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
   const loja = { saldo: () => prog.moedas, nivel: () => prog.nivel, nivelMin: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.nivelMin(k, v)), preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
@@ -1393,7 +1409,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;$('#achShare').onclick=openShareAchievement;$('#achTreasure').onclick=openTreasureHall;
 }
 function openGameMenu(){
-  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['🎡','Roleta da sorte',girarRoleta],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['🎡','Roleta da sorte',girarRoleta],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }

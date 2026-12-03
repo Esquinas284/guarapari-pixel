@@ -1,5 +1,6 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { visualPresente } from './kiss.js';
+import { cleanSupport,canGesture } from './apoiadores.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
@@ -198,7 +199,7 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}), chave = m ? '@' + m.u : 'visitante';
     if (salvos[chave]) look = normalizarLook(salvos[chave]);
     else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
-    look=visualPresente(m?.u,normalizarLook(look));if(this.fundador)look=lookNaruto(look);
+    look=cleanSupport(m?.u,visualPresente(m?.u,normalizarLook(look)));if(this.fundador)look=lookNaruto(look);
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
@@ -207,7 +208,7 @@ export class Jogo {
   }
   stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
-    if(!this.p)return;const clean=visualPresente(this.morador?.u,l);delete clean.fundador;this.p.look=clean;l=clean;
+    if(!this.p)return;const clean=cleanSupport(this.morador?.u,visualPresente(this.morador?.u,l));delete clean.fundador;this.p.look=clean;l=clean;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
@@ -246,7 +247,7 @@ export class Jogo {
   }
 
   // ---------- passo ----------
-  gesto(id,ocupados=[]){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
+  gesto(id,ocupados=[]){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id)||!canGesture(this.morador?.u,id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
   update(dt, t) {
     if (!this.on) return;
     if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
@@ -1040,7 +1041,7 @@ export class Jogo {
     const compact=typeof window!=='undefined'&&window.innerWidth<760;ctx.font = '600 '+(compact?11:13)+'px "Pixelify Sans", sans-serif';
     const txt = '▼ ' + this.p.nome;
     ctx.lineWidth = compact?2.5:3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
-    const tit=this.fundador?TITULO_FUNDADOR:(this.p.look?.fantasia==='policial'&&this.policia.tag())||this.quests.titulo||this.policia.tag()||this.carreira.cargo();
+    const tit=this.fundador?TITULO_FUNDADOR:this.p.look?.supportTitle||(this.p.look?.fantasia==='policial'&&this.policia.tag())||this.quests.titulo||this.policia.tag()||this.carreira.cargo();
     if (tit) { ctx.font = '600 '+(compact?9:10)+'px "Pixelify Sans", sans-serif'; ctx.lineWidth = compact?2:3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle=this.fundador?'#FFD166':'#B8E0D2';ctx.fillText('« '+tit+' »',sx,sy-19); }
     if (this.pet && this.p.modo !== 'carro' && this.p.modo!=='jet') {
       const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };

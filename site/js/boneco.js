@@ -1,5 +1,6 @@
 import { desenharNaruto } from './fundador.js';
 import { temPresenteKiss,visualPresente,desenharKiss } from './kiss.js';
+import { drawSupportFX,drawSupportSkin,drawSupportAccessory } from './apoio-visual.js';
 // O boneco de Guarapari Pixel (7 x 13 px): o mesmo desenho no mapa, nas fichas, nos cards e no jogo.
 // Visual = pele, cabelo (cor e estilo), barba, camisa e estampa, short, tênis, chapéu, óculos, acessório e fantasia/uniforme.
 // O visual vira um código curto ("VISUAL GPK7Q2M9A") que o morador comenta no Instagram para todo mundo ver.
@@ -394,7 +395,8 @@ function quadroHD(o, step, bob) {
   return c;
 }
 // (x, y) = pés no mundo (px do mapa)
-export function desenharBonecoHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0}={}){if(o?.fundador==='naruto')return desenharNaruto(ctx,x,y,t,{walk,corte,ang});if(o?.skinPresente==='kiss')return desenharKiss(ctx,x,y,t,{walk,corte});
+export function desenharBonecoHD(ctx,x,y,o,t=0,op={}){drawSupportFX(ctx,x,y,o,t,op);if(o?.fundador==='naruto')desenharNaruto(ctx,x,y,t,op);else if(o?.supportSkin&&drawSupportSkin(ctx,x,y,o.supportSkin,t,op)){}else if(o?.skinPresente==='kiss')desenharKiss(ctx,x,y,t,op);else desenharBaseHD(ctx,x,y,o,t,op);drawSupportAccessory(ctx,x,y,o,t,op);}
+function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0}={}){
   const ph = o.ph || 0, step = walk ? (Math.sin(t * 12 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 24 + ph) > 0 ? 1 : 0;
   const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX;
   if(corte==null){ctx.fillStyle='rgba(19,39,48,.16)';ctx.fillRect(x-3,y-.5,6,1.5);ctx.fillStyle='rgba(19,39,48,.24)';ctx.fillRect(x-2,y,4,.5);}
@@ -408,6 +410,7 @@ export const ALTURA = BH * PIX; // altura do boneco em px do mapa (pra posiciona
 export function retrato(ctx, x, y, s, o, fundo = true) {
   // caixa 11 x 16 (unidades s); o boneco ocupa ~80% da altura
   if (fundo) { ctx.fillStyle = '#8ECAE6'; ctx.fillRect(x, y, 11 * s, 16 * s); ctx.fillStyle = '#F4E3B5'; ctx.fillRect(x, y + 14 * s, 11 * s, 2 * s); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x + 3 * s, y + 14 * s, 5 * s, s / 2); }
+  if(o?.supportSkin){ctx.save();ctx.translate(x+5.5*s,y+14.5*s);ctx.scale(1.45*s,1.45*s);const ok=drawSupportSkin(ctx,0,0,o.supportSkin,0);ctx.restore();if(ok)return;}
   if(o?.skinPresente==='kiss'){ctx.save();ctx.translate(x+5.5*s,y+14.5*s);ctx.scale(1.45*s,1.45*s);desenharKiss(ctx,0,0,0);ctx.restore();return;}
   const c = quadroHD(o, 0, 0), sm = ctx.imageSmoothingEnabled, k = (14.6 * s) / (BH + 3.5); // escala do pixel fino
   ctx.imageSmoothingEnabled = false; ctx.save(); ctx.beginPath(); ctx.rect(x, y, 11 * s, 16 * s); ctx.clip();
