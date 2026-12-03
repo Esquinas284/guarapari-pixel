@@ -3,12 +3,12 @@
 import { LANDMARKS, AREAS_INFO } from '../js/config.js';
 import { paintStatic } from '../js/paint.js';
 import { Gente } from '../js/gente.js';
-import { retrato, lookPadrao } from '../js/boneco.js';
+import { retrato, lookPadrao, desenharBonecoHD, visualDoMorador } from '../js/boneco.js';
 
 const L = Object.fromEntries([...AREAS_INFO, ...LANDMARKS].map(l => [l.id, l]));
 // ranking de XP do servidor às 13h (só o apelido que a pessoa escolheu)
-const TOP = [['@jdue_01ofc', 17], ['@godzilla_evolved_ofc', 16], ['@paulottauil', 12], ['Joao', 11], ['Yago', 10], ['@o.yagoporto', 10], ['@guilhermedavisoares', 10], ['Lanes_delanes', 9], ['Miguel.professor', 8], ['@gabi_gol107', 7]];
-const SEGUIDORES = 660, META = 1000;
+const TOP = [['@jdue_01ofc', 18], ['@godzilla_evolved_ofc', 16], ['@paulottauil', 12], ['Joao', 11], ['Yago', 10], ['@o.yagoporto', 10], ['@guilhermedavisoares', 10], ['Lanes_delanes', 9], ['Miguel.professor', 8], ['@gabi_gol107', 7]];
+let SEGUIDORES = 660; const META = 1000;
 
 export async function start(GP) {
   const params = new URLSearchParams(location.search);
@@ -23,9 +23,16 @@ export async function start(GP) {
   const V = ['#FF8C42', '#2EC4B6', '#8E6CCF', '#E63946', '#27AE60'];
   const lookDe = (nome, i) => mor(nome)?.look || { ...lookPadrao(), shirt: V[i % V.length], hs: ['cacheado', 'curto', 'longo', 'moicano'][i % 4] };
   const policiais = city.moradores.filter(m => /polic/i.test(`${m.p} ${m.pt || ''}`));
+  if (city.populacao) SEGUIDORES = city.populacao; // número ao vivo
+  const API = params.has('api'); // versão pra publicar pela API: sem espaço de figurinha (a API não põe figurinha)
   const cands = (city.eleicao?.candidatos || []);
   const pctDe = u => { const el = city.eleicao, c = el?.candidatos?.find(x => x.u === u); return el?.total && c ? Math.round(c.votos / el.total * 100) : 0; }; // parcial ao vivo do cidade.json
 
+  const OPC_QUIZ = ['A areia monazítica', 'A água do mar é termal', 'Tem o maior hospital do ES', 'O ar puro das montanhas'];
+  function opcoes(y, certa) { OPC_QUIZ.forEach((o, i) => { const yy = y + i * 128; const ok = certa && i === 0;
+    box(140, yy, 800, 104, ok ? '#27AE60' : '#13315C'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = F(40, 900); ctx.fillStyle = ok ? '#FFFFFF' : '#FFD166'; ctx.fillText('ABCD'[i], 176, yy + 54);
+    ctx.font = F(38, 800); ctx.fillStyle = '#FFFFFF'; ctx.fillText(o + (ok ? '  ✅' : ''), 240, yy + 54); ctx.globalAlpha = 1; });
+    if (!certa) linhas('Resposta no story das 16h 👀', W / 2, y + 4 * 128 + 30, F(36, 800), '#FFD166', 900, 48); }
   // ---------- desenho 2D ----------
   const F = (size, w = 800) => `${w} ${size}px Montserrat`;
   const T = size => F(Math.round(size * 1.45), 900);
@@ -43,7 +50,7 @@ export async function start(GP) {
     out.forEach((s, i) => outlined(s, cx, y + i * lh, font, fill, stroke, 10)); return y + out.length * lh;
   }
   // área do adesivo do Instagram: tracejado discreto pra você saber onde colar (some atrás do adesivo)
-  function adesivo(y, h = 300, txt = 'adesivo aqui') { ctx.save(); ctx.setLineDash([18, 14]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.strokeRect(150, y, W - 300, h); ctx.restore(); ctx.font = F(26, 700); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, W / 2, y + h / 2); }
+  function adesivo(y, h = 300, txt = 'adesivo aqui', alt = null) { if (API) { if (alt) alt(y, h); return; } ctx.save(); ctx.setLineDash([18, 14]); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.strokeRect(150, y, W - 300, h); ctx.restore(); ctx.font = F(26, 700); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, W / 2, y + h / 2); }
   function marca(y = 1610) { outlined('GUARAPARI PIXEL · link na bio', W / 2, y, T(22), '#FFD166', '#0B1730', 8); }
   function escurecer(a = 0.35, cor = '5,12,30') { ctx.fillStyle = `rgba(${cor},${a})`; ctx.fillRect(0, 0, W, H); }
   function vinheta() { const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(5,15,35,.55)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -71,34 +78,40 @@ export async function start(GP) {
       outlined('BOA TARDE,', W / 2, 270, T(54), '#FFFFFF'); outlined('GUARAPARI ☀️', W / 2, 360, T(54), '#FFD166');
       pill('META DE HOJE: 1000 MORADORES', W / 2, 500, '#E63946', '#FFFFFF', 40); barraMeta(590);
       linhas('Cada seguidor vira morador da cidade. Bora bater 1000 hoje?', W / 2, 760, F(40, 800), '#FFFFFF', 900, 54);
-      adesivo(1050, 260, 'adesivo SLIDER 🔥 aqui'); marca(); } },
+      adesivo(1050, 260, 'adesivo SLIDER 🔥 aqui', (y, h) => { pill('MANDA PRA 3 AMIGOS 👇', W / 2, y + h / 2, '#FFD166', '#0B1730', 46); }); marca(); } },
     { id: 'story04-02-quiz', f() {
       const ap = L['areia-preta']; cena({ x: ap.x + ap.w / 2, y: ap.y + ap.h / 2, z: 10, hora: 14 }); escurecer(0.45); vinheta();
       outlined('QUIZ DE', W / 2, 270, T(54), '#FFFFFF'); outlined('GUARAPARI 🧠', W / 2, 360, T(54), '#FFD166');
       linhas('Guarapari é chamada de CIDADE SAÚDE. Por quê?', W / 2, 500, F(46, 800), '#FFFFFF', 920, 60);
-      adesivo(720, 520, 'adesivo QUIZ aqui'); linhas('Duvido você acertar 😏 Os enigmas de Gothampari são assim. Hoje 19h 🦇', W / 2, 1380, F(36, 800), '#B8E0D2', 920, 48); marca(); } },
+      adesivo(720, 520, 'adesivo QUIZ aqui', (y) => opcoes(y, false)); linhas('Duvido você acertar 😏 Os enigmas de Gothampari são assim. Hoje 19h 🦇', W / 2, 1380, F(36, 800), '#B8E0D2', 920, 48); marca(); } },
+    { id: 'story04-02b-resposta', f() {
+      const ap = L['areia-preta']; cena({ x: ap.x + ap.w / 2, y: ap.y + ap.h / 2, z: 11, hora: 15.5 }); escurecer(0.5); vinheta();
+      outlined('RESPOSTA', W / 2, 270, T(58), '#FFD166'); linhas('Por que CIDADE SAÚDE?', W / 2, 380, F(46, 800), '#FFFFFF', 920, 60);
+      opcoes(470, true);
+      linhas('As areias monazíticas de Guarapari, levemente radioativas, ficaram famosas pelos banhos de areia que diziam fazer bem à saúde. Daí o apelido.', W / 2, 1060, F(36, 800), '#FFFFFF', 900, 50);
+      linhas('Acertou? Os enigmas de Gothampari são assim. Hoje 19h 🦇', W / 2, 1400, F(36, 800), '#B8E0D2', 920, 48); marca(); } },
     { id: 'story04-03-vilao', f() {
       noiteGotham(L.radium, 10, 0.5); emblema(W / 2, 760, 170);
       outlined('HOJE À NOITE,', W / 2, 270, T(52), '#FFFFFF'); outlined('GUARAPARI', W / 2, 360, T(52), '#FFFFFF'); outlined('VIRA GOTHAMPARI', W / 2, 450, T(52), '#64E9D3');
-      linhas('Um vilão roubou a luz do farol da Escalvada. Trailer às 16h45 👀', W / 2, 1040, F(40, 800), '#FFFFFF', 900, 54);
-      adesivo(1200, 260, 'adesivo CONTAGEM (Trailer 16h45)'); marca(); } },
+      linhas('Um vilão roubou a luz do farol da Escalvada. Trailer às 15h30 👀', W / 2, 1000, F(40, 800), '#FFFFFF', 900, 54); pill('💸 1º QUE ZERAR = R$10 NO PIX', W / 2, 1125, '#FFD166', '#0B1730', 44);
+      adesivo(1200, 260, 'adesivo CONTAGEM (Trailer 15h30)', (y, h) => { pill('TRAILER HOJE · 15H30', W / 2, y + h / 2 - 50, '#64E9D3', '#05070F', 50); linhas('Ativa o sininho do perfil 🔔', W / 2, y + h / 2 + 70, F(36, 800), '#FFFFFF', 900, 48); }); marca(); } },
     { id: 'story04-04-adicione', f() {
       cena({ x: orla.x, y: orla.y, z: 12, hora: 15.5 }); escurecer(0.35); vinheta();
       outlined('MOSTRA SEU', W / 2, 260, T(56), '#FFFFFF'); outlined('BONECO 👇', W / 2, 355, T(56), '#FFD166');
       box(240, 470, 600, 600, '#13315C'); retrato(ctx, 300, 500, 34, { ...lookPadrao(), shirt: '#2EC4B6', hs: 'cacheado', hatT: 'bone', hatColor: '#FFD166' }, false);
       ctx.save(); ctx.setLineDash([22, 16]); ctx.lineWidth = 6; ctx.strokeStyle = '#FFD166'; ctx.strokeRect(240, 470, 600, 600); ctx.restore();
       pill('MEU BONECO EM GUARAPARI PIXEL', W / 2, 1130, '#FFD166', '#0B1730', 34);
-      adesivo(1230, 230, 'adesivo ADICIONE O SEU aqui'); linhas('Print do seu boneco no jogo · marca @guaraparipixel', W / 2, 1520, F(32, 800), '#FFFFFF', 920, 44); marca(1640); } },
+      adesivo(1230, 230, 'adesivo ADICIONE O SEU aqui', (y, h) => { pill('EU REPOSTO OS MELHORES 🔁', W / 2, y + h / 2, '#E63946', '#FFFFFF', 44); }); linhas('Print do seu boneco no jogo · marca @guaraparipixel', W / 2, 1520, F(32, 800), '#FFFFFF', 920, 44); marca(1640); } },
     { id: 'story04-05-contagem', f() {
       noiteGotham(L.radium, 11, 0.55); emblema(W / 2, 700, 150);
       outlined('GOTHAMPARI', W / 2, 280, T(62), '#64E9D3'); outlined('ABRE 19H', W / 2, 390, T(62), '#FFFFFF');
       linhas('5 fases · 1 vilão · o 1º que zerar aparece no próximo episódio + R$10 no Pix', W / 2, 950, F(38, 800), '#FFFFFF', 920, 52);
-      adesivo(1130, 260, 'adesivo CONTAGEM (19h)'); linhas('Toca em LEMBRAR que eu te aviso na largada', W / 2, 1460, F(32, 800), '#B8E0D2', 920, 44); marca(); } },
+      adesivo(1130, 260, 'adesivo CONTAGEM (19h)', (y, h) => { box(W / 2 - 260, y + 20, 520, 200, '#0B1730'); outlined('19:00', W / 2, y + 122, T(96), '#FFD166'); }); linhas(API ? 'Ativa o sininho do perfil pra não perder a largada 🔔' : 'Toca em LEMBRAR que eu te aviso na largada', W / 2, 1460, F(32, 800), '#B8E0D2', 920, 44); marca(); } },
     { id: 'story04-06-abriu', f() {
-      noiteGotham(L.radium, 12, 0.4); emblema(W / 2, 640, 190);
-      outlined('ABRIU 🦇', W / 2, 270, T(80), '#FFD166'); outlined('CORRE!', W / 2, 390, T(80), '#FFFFFF');
+      noiteGotham(L.radium, 12, 0.4); emblema(W / 2, 640, 165);
+      outlined('ABRIU 🦇', W / 2, 270, T(80), '#FFD166'); outlined('CORRE!', W / 2, 390, T(80), '#FFFFFF'); pill('💸 1º QUE ZERAR LEVA R$10 NO PIX', W / 2, 865, '#FFD166', '#0B1730', 42);
       linhas('Entra no jogo → vai até o Radium → desce no porão', W / 2, 950, F(40, 800), '#FFFFFF', 900, 54);
-      adesivo(1110, 220, 'adesivo LINK aqui'); linhas('Zerou? Salva a foto e posta marcando @guaraparipixel', W / 2, 1430, F(34, 800), '#64E9D3', 920, 46); marca(); } },
+      adesivo(1110, 220, 'adesivo LINK aqui', (y, h) => { pill('LINK NA BIO 👆', W / 2, y + 60, '#FFD166', '#0B1730', 52); linhas('guaraparipixel.vercel.app', W / 2, y + 170, F(40, 900), '#FFFFFF', 900, 50); }); linhas('Zerou? Salva a foto e posta marcando @guaraparipixel', W / 2, 1430, F(34, 800), '#64E9D3', 920, 46); marca(); } },
     { id: 'story04-07-qg', f() {
       const q = L['qg-policia']; cena({ x: q.x + q.w / 2, y: q.y + q.h + 0.4, z: 12, hora: 18 }); vinheta();
       ctx.fillStyle = 'rgba(230,57,70,.16)'; ctx.fillRect(0, 0, W / 2, H); ctx.fillStyle = 'rgba(46,134,193,.18)'; ctx.fillRect(W / 2, 0, W / 2, H);
@@ -113,13 +126,31 @@ export async function start(GP) {
       p.forEach(([n, u, v, c], i) => { const y = 470 + i * 150; box(110, y, 860, 120); ctx.fillStyle = c; ctx.fillRect(110, y, 860 * v / 100, 120);
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = F(42, 900); ctx.fillStyle = '#FFFFFF'; ctx.fillText(n, 140, y + 44); ctx.font = F(26, 700); ctx.fillText(u, 140, y + 88);
         ctx.textAlign = 'right'; ctx.font = F(52, 900); ctx.fillText(v + '%', 940, y + 62); });
-      adesivo(1100, 280, 'adesivo ENQUETE "Quem leva?"'); linhas('Só morador vota · comenta VOTO + número no post da eleição', W / 2, 1460, F(32, 800), '#FFFFFF', 920, 44); marca(); } },
+      adesivo(1100, 280, 'adesivo ENQUETE "Quem leva?"', (y, h) => { pill('QUEM LEVA? 👇', W / 2, y + h / 2, '#FFD166', '#0B1730', 56); }); linhas('Só morador vota · comenta VOTO + número no post da eleição', W / 2, 1460, F(32, 800), '#FFFFFF', 920, 44); marca(); } },
     { id: 'story04-09-faltam', f() {
       cena({ x: orla.x, y: orla.y, z: 9, hora: 22.8 }); escurecer(0.35); vinheta();
-      outlined('FALTAM', W / 2, 330, T(70), '#FFFFFF'); box(290, 430, 500, 230, '#FFD166'); ctx.font = F(26, 700); ctx.fillStyle = '#0B1730'; ctx.textAlign = 'center'; ctx.fillText('(escreve o número aqui)', W / 2, 545);
+      outlined('FALTAM', W / 2, 330, T(70), '#FFFFFF'); box(290, 430, 500, 230, '#FFD166'); if (API) outlined(String(Math.max(0, META - SEGUIDORES)), W / 2, 548, T(120), '#0B1730', '#FFFFFF', 10); else { ctx.font = F(26, 700); ctx.fillStyle = '#0B1730'; ctx.textAlign = 'center'; ctx.fillText('(escreve o número aqui)', W / 2, 545); }
       outlined('PRA 1000!', W / 2, 760, T(70), '#FFD166');
       linhas('Marca 1 amigo que ainda não segue. Se bater 1000 hoje, todo mundo que jogou ganha o título FUNDADOR 1K 🏅', W / 2, 920, F(38, 800), '#FFFFFF', 920, 52);
       adesivo(1250, 220, 'adesivo MENÇÃO / LINK'); marca(); } },
+    { id: 'story04-10-premio', f() {
+      noiteGotham(L.radium, 11, 0.5);
+      outlined('QUEM VAI SER', W / 2, 270, T(58), '#FFFFFF'); outlined('O 1º?', W / 2, 380, T(96), '#FFD166');
+      box(140, 500, 800, 330, '#0B1730'); outlined('R$10', W / 2, 640, T(150), '#64E9D3', '#05070F', 12); outlined('NO PIX', W / 2, 770, T(60), '#FFFFFF');
+      linhas('Pro 1º que zerar as 5 fases do Gothampari. Quem chegar logo depois aparece no próximo episódio 🎬', W / 2, 950, F(38, 800), '#FFFFFF', 900, 52);
+      linhas('O servidor marca a hora exata de quem zera. Sem empate, sem jeitinho.', W / 2, 1150, F(32, 700), '#FFD166', 900, 44);
+      pill('Entra com teu @ pra valer ✅', W / 2, 1330, '#E63946', '#FFFFFF', 42);
+      linhas('Prêmio vai pra um adulto responsável por você', W / 2, 1450, F(26, 700), '#FFFFFF', 900, 36); marca(); } },
+    { id: 'story04-11-campeao', f() {
+      const u = (params.get('u') || 'fulano').replace(/^@/, ''), tempo = params.get('tempo') || '', m = city.moradores.find(x => x.u === u);
+      noiteGotham(L.radium, 12, 0.45); emblema(W / 2, 880, 250);
+      pill('🏆 TEMOS CAMPEÃO', W / 2, 250, '#FFD166', '#0B1730', 52);
+      outlined('1º A ZERAR', W / 2, 390, T(64), '#FFFFFF'); outlined('GOTHAMPARI', W / 2, 480, T(64), '#64E9D3');
+      if (m) { ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(W / 2, 1185); ctx.scale(46, 46); desenharBonecoHD(ctx, 0, 0, visualDoMorador(m), 0, {}); ctx.restore(); }
+      outlined('@' + u, W / 2, 1250, T(u.length > 16 ? 44 : 56), '#FFD166');
+      if (tempo) linhas('zerou em ' + tempo, W / 2, 1335, F(36, 800), '#FFFFFF', 900, 48);
+      pill('💸 R$10 NO PIX GARANTIDO', W / 2, 1450, '#27AE60', '#FFFFFF', 44);
+      linhas('Quem vem depois ainda aparece no próximo episódio. Bora!', W / 2, 1550, F(30, 700), '#FFFFFF', 900, 40); } },
     // ===================== CARROSSEL (faixa central 1080x1350: y 285 a 1635) =====================
     { id: 'car04-1-capa', f() {
       cena({ x: orla.x, y: orla.y, z: 8, hora: 21.5 }); escurecer(0.45); vinheta();
@@ -180,8 +211,9 @@ export async function start(GP) {
 
   window.STORIES = { ids: ARTES.map(a => a.id), draw: i => ARTES[i].f() };
   if (params.has('render')) {
-    for (const a of ARTES) { a.f(); const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await fetch(`/__save/${a.id}.png`, { method: 'POST', body: blob }); document.title = 'arte ' + a.id; }
+    for (const a of ARTES) { a.f(); const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await fetch(`/__save/${a.id}${API ? '-api' : ''}.png`, { method: 'POST', body: blob }); document.title = 'arte ' + a.id; }
     document.title = 'stories ok'; return;
   }
-  ARTES[Number(params.get('i') || 0)].f();
+  const a = ARTES[Number(params.get('i') || 0)]; a.f();
+  if (params.has('salvar')) { const blob = await new Promise(r => canvas.toBlob(r, 'image/png')); await fetch(`/__save/${a.id}${API ? '-api' : ''}.png`, { method: 'POST', body: blob }); document.title = 'stories ok'; }
 }

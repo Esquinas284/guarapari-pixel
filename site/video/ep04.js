@@ -16,7 +16,7 @@ const easeIO = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
 const easeO = k => 1 - (1 - k) ** 3;
 const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
 // números do ranking na hora da montagem (conferir antes de renderizar a versão final)
-const RANK = { um: { u: 'jdue_01ofc', nivel: 17, xp: 8189 }, dois: { u: 'godzilla_evolved_ofc', nivel: 16, xp: 7754 } };
+const RANK = { um: { u: 'jdue_01ofc', nivel: 18, xp: 9232 }, dois: { u: 'godzilla_evolved_ofc', nivel: 16, xp: 7754 } };
 const PEDIDO = { u: 'arthur7_09_', n: 'Heitor', c1: 'Heitor general do exército', c2: 'Dia 2 pedindo pra ser general so exercito de guarapari pixel' };
 
 export async function start(GP) {
@@ -278,7 +278,7 @@ export async function start(GP) {
     const a = seg[5][0], troca = easeIO(prog(t, B.virou + 0.1, B.virou + 0.45));
     if (t < B.numero1) {
       grade('#0B1730', '#05070F'); raios(W / 2, 900, t, '90,150,255', .05); brilhos(t);
-      const xp1 = RANK.um.xp - 520 * (1 - prog(t, a, B.virou + 0.2)), y1 = 1010 - troca * 270, y2 = 740 + troca * 270, x1 = 70 - Math.sin(troca * Math.PI) * 40;
+      const xp1 = t < B.virou ? RANK.dois.xp - 380 + 360 * prog(t, a, B.virou) : RANK.dois.xp - 20 + (RANK.um.xp - RANK.dois.xp + 20) * easeO(prog(t, B.virou, B.virou + 0.4)), y1 = 1010 - troca * 270, y2 = 740 + troca * 270, x1 = 70 - Math.sin(troca * Math.PI) * 40;
       cartao(70, y2, 940, 200, mor(RANK.dois.u), troca > .5 ? 2 : 1, RANK.dois.nivel, RANK.dois.xp, troca <= .5);
       cartao(x1, y1, 940, 200, mor(RANK.um.u), troca > .5 ? 1 : 2, troca > .5 ? RANK.um.nivel : RANK.um.nivel - 1, xp1, troca > .5);
       titulo('O RANKING', 350, a + 0.02, t, '#FFFFFF', 110); titulo('VIROU!', 480, B.virou + 0.2, t, '#E63946', 140);
