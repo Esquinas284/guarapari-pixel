@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
 initConquistas(db);
+// registro histórico do chat da cidade (fica salvo; mensagens apagadas por denúncia saem também)
+db.exec('CREATE TABLE IF NOT EXISTS chat(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, de TEXT NOT NULL, nome TEXT NOT NULL, texto TEXT NOT NULL, at INTEGER NOT NULL, apagada INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS chat_at ON chat(at);');
 // ---- entrar com o @ do Instagram (só moradores da cidade). Quem quiser protege o @ com um PIN de 4 a 6 números.
 const CIDADE_ARQ = process.env.CIDADE_FILE || '/srv/apps/guaraparipixel/site/data/cidade.json';
 const CIDADE_URL = process.env.CIDADE_URL || 'https://esquinas284.github.io/guarapari-pixel/data/cidade.json';
@@ -127,7 +129,7 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){reply(req,res,e.status||400,{erro:e.status?e.message:'Requisição inválida: '+e.message});}
 });
 // ---- chat da cidade: só texto curto, sem link/telefone/contato, filtro de palavrão, limite por pessoa, denúncia
-const historico=[], denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
+const historico=db.prepare('SELECT id,de,nome,texto,at FROM chat WHERE apagada=0 ORDER BY seq DESC LIMIT 40').all().reverse().map(m=>({type:'chat',...m})), denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
 const PALAVROES=/\b(porra|caralh\w*|merda|puta\w*|fdp|buceta|viad\w*|corno|arrombad\w*|cu|pau no|vsf|vtnc|pqp|desgraç\w*|otari\w*|idiota|retardad\w*|macaco)\b/gi;
 const CONTATO=/(https?:|www\.|\.com|\.br|wa\.me|whats|zap|zapzap|telegram|discord|insta(gram)?|tiktok|face(book)?|me chama|meu numero|meu número|\d[\d\s().-]{7,}\d)/i;
 function limparChat(t){t=String(t||'').normalize('NFC').replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,120);if(!t)return null;if(CONTATO.test(t))return {bloqueado:'Por segurança, não dá pra mandar link, telefone ou rede social no chat.'};return {texto:t.replace(PALAVROES,m=>'*'.repeat(m.length))};}
@@ -140,12 +142,12 @@ function falar(id,peer,b){
   const r=limparChat(b.texto);if(!r)return aviso('Escreva uma mensagem.');if(r.bloqueado)return aviso(r.bloqueado);
   ultimaFala.set(id,t);const h=handleOf(id),st=peer?.state;
   const m={type:'chat',id:randomBytes(6).toString('hex'),cid,de:id,nome:h?'@'+h.u:(st?.nome||'Visitante'),texto:r.texto,at:t};
-  historico.push(m);if(historico.length>40)historico.shift();for(const q of peers.values())send(q.ws,m);return m;
+  historico.push(m);if(historico.length>40)historico.shift();try{run('INSERT OR IGNORE INTO chat(id,de,nome,texto,at) VALUES(?,?,?,?,?)',m.id,m.de,m.nome,m.texto,m.at);}catch{}for(const q of peers.values())send(q.ws,m);return m;
 }
 function denunciar(id,b){
   const alvo=String(b.de||'');if(!alvo||alvo===id||!peers.has(alvo)&&!historico.some(m=>m.de===alvo))return;
   const set=denuncias.get(alvo)||new Set();set.add(id);denuncias.set(alvo,set);
-  if(set.size>=3){caladoAte.set(alvo,now()+24*3600e3);denuncias.delete(alvo);for(let i=historico.length-1;i>=0;i--)if(historico[i].de===alvo)historico.splice(i,1);for(const q of peers.values())send(q.ws,{type:'chat_apagar',de:alvo});}
+  if(set.size>=3){try{run('UPDATE chat SET apagada=1 WHERE de=?',alvo);}catch{}caladoAte.set(alvo,now()+24*3600e3);denuncias.delete(alvo);for(let i=historico.length-1;i>=0;i--)if(historico[i].de===alvo)historico.splice(i,1);for(const q of peers.values())send(q.ws,{type:'chat_apagar',de:alvo});}
 }
 const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
 server.on('upgrade',(req,socket,head)=>{if(new URL(req.url,'http://x').pathname!=='/api/live'||!origins.has(req.headers.origin)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));});
