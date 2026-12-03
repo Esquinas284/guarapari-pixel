@@ -1,4 +1,5 @@
 import { fundadorConfirmado,arrobaFundador,lookNaruto,TITULO_FUNDADOR } from './fundador.js';
+import { visualPresente } from './kiss.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import { desenharJet } from './jet-ski.js';
 import { desenharCarroHD } from './veiculos.js';
@@ -48,7 +49,7 @@ function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
-    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const especial=p.nome==='@o.yagoporto'&&p.fundador!==false;const look={...p.look};if(!especial)delete look.fundador;peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const especial=p.nome==='@o.yagoporto'&&p.fundador!==false;const look=visualPresente(p.nome,p.look);if(!especial)delete look.fundador;peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
   }catch{}};
   sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}

@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
+import { temPresenteKiss } from './kiss.js';
 import { GESTOS } from './social.js';
 import { paradaMaisProxima,podeEmbarcar,nomeParada,ordenarParadas,acaoOnibus,distribuirRotulos } from './onibus.js';
 import { aventura } from './aventura.js';
@@ -1084,7 +1085,7 @@ let interacting=false;async function interagir(id=null) { if(!jogando()||sheetOp
 async function openVisual() {
   await tutorial('visual');
   const m = jogo.morador;
-  openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2><div id="avEd"></div>
+  openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>${temPresenteKiss(m?.u)?`<p class="hint">🎸 Presente especial: visual KISS grátis. Não precisa de código ou PIN.</p><button class="btn wide" id="kissToggle">${jogo.p.look.skinPresente==='kiss'?'Usar roupas normais':'Equipar visual KISS'}</button>`:''}<div id="avEd"></div>
     <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
       <p>Para o seu boneco aparecer assim no mapa pra <b>todo mundo</b> (e nas fichas, cards e vídeos), comente este código em qualquer post da <b>@${SITE.instagram}</b>:</p>
       <div class="cod"><code id="avCod"></code><button class="tag" id="avCopiar">📋 Copiar</button></div>
@@ -1092,6 +1093,7 @@ async function openVisual() {
       <p class="hint small">É pelo comentário que a cidade sabe que é você mesmo. Em uns 2 minutos o boneco muda no mapa.</p>`
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
+  $('#kissToggle')?.addEventListener('click',()=>{jogo.setLook({...jogo.p.look,skinPresente:jogo.p.look.skinPresente==='kiss'?'normal':'kiss'});openVisual();});
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
   const loja = { saldo: () => prog.moedas, nivel: () => prog.nivel, nivelMin: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.nivelMin(k, v)), preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
     comprar: (k, v) => { const p = prog.preco(k, v); if (prog.comprar(k, v)) { jogo.som('missao'); toast(`🛍️ Comprado por ${p} 🪙!`); const mo = document.querySelector('#sheetBody .moedas'); if (mo) mo.textContent = '🪙 ' + prog.moedas.toLocaleString('pt-BR'); return true; } toast(`Faltam ${p - prog.moedas} 🪙. Cumpra missões, pesque e ache conchas!`); return false; } };

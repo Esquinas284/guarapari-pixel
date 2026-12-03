@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
+import { visualPresente } from './kiss.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
@@ -197,7 +198,7 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}), chave = m ? '@' + m.u : 'visitante';
     if (salvos[chave]) look = normalizarLook(salvos[chave]);
     else if (!m) { const antigo = normalizarLook(ls.get('gp_look', null)); if (antigo) look = antigo; }
-    look=normalizarLook(look);if(this.fundador)look=lookNaruto(look);
+    look=visualPresente(m?.u,normalizarLook(look));if(this.fundador)look=lookNaruto(look);
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
@@ -206,7 +207,7 @@ export class Jogo {
   }
   stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
-    if(!this.p)return;const clean={...l};delete clean.fundador;this.p.look=clean;l=clean;
+    if(!this.p)return;const clean=visualPresente(this.morador?.u,l);delete clean.fundador;this.p.look=clean;l=clean;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
