@@ -59,11 +59,11 @@ function heroi(P, x, y, { soco = 0, lado = 1, pulo = false, dano = false, t = 0 
   if (soco) { const sx = lado > 0 ? x + 4 : x - 4 - 8 * soco; P(sx, y - 11, 8 * soco, 3, roupa); P(lado > 0 ? sx + 8 * soco - 2 : sx, y - 12, 3, 4, '#3A4170'); }
   else { P(x - 6, y - 11, 2, 5, roupa); P(x + 4, y - 11, 2, 5, roupa); }
 }
-function capanga(P, x, y, { lado = 1, brutao = false, prepara = 0, cai = 0, t = 0 } = {}) {
-  const s = brutao ? 1.25 : 1, camisa = brutao ? '#7A1F2B' : '#3E5C76';
+function capanga(P, x, y, { lado = 1, brutao = false, prepara = 0, cai = 0, t = 0, preso = false } = {}) {
+  const s = brutao ? 1.25 : 1, camisa = preso ? '#E8772E' : brutao ? '#7A1F2B' : '#3E5C76';
   const yy = y - cai * 6, xx = x + cai * 30 * -lado;
   P(xx - 5 * s, yy - 4, 4, 4, '#1B1B1B'); P(xx + 1 * s, yy - 4, 4, 4, '#1B1B1B');
-  P(xx - 5 * s, yy - 13 * s, 10 * s, 9 * s, camisa); for (let i = 0; i < 3; i++) P(xx - 5 * s, yy - 12 * s + i * 3, 10 * s, 1, '#C9D1D9');
+  P(xx - 5 * s, yy - 13 * s, 10 * s, 9 * s, camisa); if (preso) { P(xx - 5 * s, yy - 4, 10 * s, 1, '#B85A1E'); P(xx - 1, yy - 12 * s, 2, 3, '#FFFFFF'); } else for (let i = 0; i < 3; i++) P(xx - 5 * s, yy - 12 * s + i * 3, 10 * s, 1, '#C9D1D9');
   P(xx - 3 * s, yy - 19 * s, 7 * s, 6 * s, '#C48A63'); P(xx - 4 * s, yy - 20 * s, 9 * s, 2, '#111');
   P(xx + (lado < 0 ? 1 : -2) * s, yy - 17 * s, 1, 1, '#111');
   const braço = prepara ? -lado * 4 : lado * 2;
@@ -84,7 +84,7 @@ function painel(ui, linhas, y0 = 40, cor = '#FFFFFF', tam = 6, max = 270) {
   return y;
 }
 
-export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba = null, online = null } = {}) {
+export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba = null, online = null, fugitivos = [] } = {}) {
   return new Promise(resolve => {
     const ui = overlay('🦇 GOTHAMPARI', 'TOCA AQUI');
     const btn = ui.el.querySelector('.mgbtn'); ui.el.classList.add('gotham');
@@ -150,7 +150,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     function beco() {
       emJogo = true; setBtn(null);
       ui.msg('Toque do <b>lado</b> de quem vem (ou ← →). Quando aparecer <b>!</b> bata antes que ele bata!');
-      const META = 14, CHAO = 160; let vidas = 3, derrub = 0, inim = [], prox = 0.8, soco = 0, lado = 1, esfria = 0, dano = 0, tt = 0;
+      const META = 14, CHAO = 160; let vidas = 3, derrub = 0, inim = [], prox = 0.8, soco = 0, lado = 1, esfria = 0, dano = 0, tt = 0, fug = 0;
       cena = {
         get estado() { return { inim, vidas, derrub }; },
         lado(d) {
@@ -158,7 +158,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           const alvo = inim.filter(e => e.lado === d && e.fase !== 'cai' && Math.abs(e.x - 150) < 50).sort((a, b) => Math.abs(a.x - 150) - Math.abs(b.x - 150))[0];
           if (!alvo) { esfria = 0.35; return; }
           alvo.hp--; estoura(alvo.x, CHAO - 14, '#FFD166', 8); vib(25);
-          if (alvo.hp <= 0) { alvo.fase = 'cai'; alvo.t = 0; derrub++; som('concha'); if (derrub >= META) setTimeout(venceuFase, 700); }
+          if (alvo.hp <= 0) { alvo.fase = 'cai'; alvo.t = 0; derrub++; som('concha'); if (alvo.nome) ui.msg(`🚔 <b>${alvo.nome}</b> foi pego! Depois ele volta pra cidade como morador.`); if (derrub >= META) setTimeout(venceuFase, 700); }
           else { alvo.x += d * 20; alvo.fase = 'anda'; alvo.t = 0; }
         },
         toque(p) { if (p) return this.lado(p.x < 150 ? -1 : 1); const e = inim.filter(e => e.fase !== 'cai').sort((a, b) => Math.abs(a.x - 150) - Math.abs(b.x - 150))[0]; this.lado(e ? e.lado : lado); },
@@ -171,7 +171,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           P(0, CHAO, 300, 30, '#0D1220'); P(0, CHAO, 300, 1, '#2A3350');
           if (derrub < META && (prox -= dt) <= 0) {
             const vivos = inim.filter(e => e.fase !== 'cai').length;
-            if (vivos < 3) { const br = derrub >= 5 && Math.random() < 0.28, l = Math.random() < 0.5 ? -1 : 1; inim.push({ lado: l, x: 150 + l * 180, hp: br ? 2 : 1, br, fase: 'anda', t: 0, v: rnd(34, 46) + derrub * 1.6 }); }
+            if (vivos < 3) { const temFug = fug < fugitivos.length && derrub >= 2 && Math.random() < 0.45, br = temFug || (derrub >= 5 && Math.random() < 0.28), l = Math.random() < 0.5 ? -1 : 1, nm = temFug ? fugitivos[fug++] : null; inim.push({ lado: l, x: 150 + l * 180, hp: br ? 2 : 1, br, nome: nm, fase: 'anda', t: 0, v: rnd(34, 46) + derrub * 1.6 }); }
             prox = Math.max(0.55, 1.5 - derrub * 0.07);
           }
           for (const e of inim) {
@@ -183,7 +183,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
             }
           }
           inim = inim.filter(e => !(e.fase === 'cai' && e.t > 0.8));
-          for (const e of inim) { capanga(amplia(P, e.x, CHAO, 2), e.x, CHAO, { lado: e.lado, brutao: e.br, prepara: e.fase === 'prepara', cai: e.fase === 'cai' ? Math.min(1, e.t * 2) : 0, t }); if (e.fase === 'prepara') txt('!', e.x, CHAO - 52, '#E63946', 12); }
+          for (const e of inim) { capanga(amplia(P, e.x, CHAO, 2), e.x, CHAO, { lado: e.lado, brutao: e.br, preso: !!e.nome, prepara: e.fase === 'prepara', cai: e.fase === 'cai' ? Math.min(1, e.t * 2) : 0, t }); if (e.nome && e.fase !== 'cai') txt(e.nome.toUpperCase(), e.x, CHAO - 76, '#FFB066', 5); if (e.fase === 'prepara') txt('!', e.x, CHAO - 52, '#E63946', 12); }
           heroi(amplia(P, 150, CHAO, 2), 150, CHAO, { soco: soco > 0 ? 1 : 0, lado, dano: dano > 0, t });
           txt(`${tituloFase()} · ${derrub}/${META}`, 8, 14, '#2EC4B6', 6, 'left'); coracoes(ui, vidas);
           if (esfria > 0.2) txt('ERROU O SOCO', 150, 110, '#8D99AE', 5);
@@ -373,7 +373,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       if (f === 0) return cartao('GOTHAMPARI', ['Você desceu pelo porão do Radium… e saiu numa Guarapari que ninguém conhece.', 'O Dr. Maré roubou a luz do farol: à meia-noite a maré vai engolir a cidade.', 'Só o Morcego das Ondas pode impedir. Hoje, o Morcego é VOCÊ.'], 'COMEÇAR', () => { st.fase = 1; salvar(st); proxima(); });
       const intros = [null,
         ['Na porta do Radium, o Dr. Maré deixou 5 enigmas.', 'Cada erro custa 1 coração. São 3 corações.'],
-        ['Os capangas do Dr. Maré fecharam o beco.', 'Derrube 14. Os de camisa vermelha aguentam 2 socos.'],
+        fugitivos.length ? ['O Dr. Maré soltou os presos da Ilha Rasa! Eles e os capangas fecharam o beco.', `Derrube 14. Os de laranja (${fugitivos.slice(0, 5).join(', ')}) e os de vermelho aguentam 2 socos.`] : ['Os capangas do Dr. Maré fecharam o beco.', 'Derrube 14. Os de camisa vermelha aguentam 2 socos.'],
         ['O Dr. Maré fugiu pelos telhados do Centro.', 'Pule os vãos e as antenas até o farol.'],
         ['A luz do farol tá trancada num cofre.', 'Decore as senhas de bicho e repita: 4 senhas.'],
         ['Ele tá no farol. É agora ou nunca.', 'Ataque no verde, pule as ondas. 8 golpes e Guarapari tá salva.'],

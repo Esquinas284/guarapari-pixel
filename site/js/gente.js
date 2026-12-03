@@ -57,6 +57,7 @@ const FRASES = {
   preso: ['Eu sou inocente!', 'Juro que era brincadeira', 'Quero meu advogado!'],
 };
 
+const FUGA_ILHA = Date.parse('2026-12-03T19:00:00-03:00');
 export class Gente {
   constructor(world, city, info, opts = {}) {
     this.w = world; this.city = city; this.info = info;
@@ -219,7 +220,8 @@ export class Gente {
       const pose=idle?(p.task==='praca'?'wave':p.task==='role'?'dance':p.seed%3===0?'wave':p.seed%3===1?'clap':null):null;
       p.dir=dir;this.cur.set(p.m,{...p.pos,moving,dir,pose,car:false,k:p.task,act:moving?'indo':active.act||p.task,nome:moving?'Indo pela cidade':active.nome,emoji:moving?'🚶':active.emoji,hidden:false,water:false,rod:!moving&&!!active.rod,sign:!moving&&!!active.sign,num:active.num});
     }
-    this.presos.forEach((m,j)=>{const {x,y,w}=this.jail,k=pingpong(t*3+j*9,w-12);this.cur.set(m,{x:x+3+k,y:y+9+(j%2)*3,moving:true,act:'preso',nome:'Na cadeia da Ilha Rasa',emoji:'🚔'});});
+    const fugiram=Date.now()>=FUGA_ILHA; // 03/12 19h: o Dr. Maré soltou os presos (Gothampari)
+    this.presos.forEach((m,j)=>{if(fugiram){this.cur.delete(m);return;}const {x,y,w}=this.jail,k=pingpong(t*3+j*9,w-12);this.cur.set(m,{x:x+3+k,y:y+9+(j%2)*3,moving:true,act:'preso',nome:'Na cadeia da Ilha Rasa',emoji:'🚔'});});
   }
 
   // ---------- desenho (espaço do mundo) ----------

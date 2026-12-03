@@ -788,3 +788,4 @@ function cenaCrime(c, t, lugar, pistas, achadas) {
   });
   luzes(c, 320, 90, t, 120, .12);
 }
+export { carroLado, luzes, ceuRua, asfalto }; // usados nos vídeos (site/video)

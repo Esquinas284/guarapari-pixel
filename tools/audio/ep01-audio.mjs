@@ -17,9 +17,10 @@ fs.mkdirSync(outDir, { recursive: true });
 const { SR, midi, place, marimba, bass, kick, rim, shaker, pad, bell } = S;
 
 // ================= TRILHA: "Areia Preta" (original) — marimba tropical, 112 BPM, Lá menor =================
-const BPM = 112, beat = 60 / BPM, st = beat / 4;
+const ESCURA = B.trilha === 'gotham'; // trailer noturno: Ré menor, mais lento, marimba abafada e kick pesado
+const BPM = ESCURA ? 96 : 112, beat = 60 / BPM, st = beat / 4;
 const music = S.track(B.end + 1.5);
-const CH = [ // [baixo, notas do acorde]
+const CH = ESCURA ? [[38, [50, 53, 57, 62, 65]], [34, [46, 50, 53, 58, 62]], [43, [55, 58, 62, 67, 70]], [45, [57, 61, 64, 69, 73]]] : [ // [baixo, notas do acorde]
   [45, [57, 60, 64, 67, 71]],   // Am9
   [41, [53, 57, 60, 64, 69]],   // Fmaj7
   [48, [60, 64, 67, 74, 72]],   // Cadd9
@@ -42,12 +43,12 @@ for (let b = 0; bar0 + b * beat * 4 < end + 0.5; b++) {
     const k = ARP.indexOf(s);
     if (k >= 0 && (section !== 'calm' || s % 8 === 0)) {
       const n = ch[NOTE[k] % ch.length] + (b % 8 >= 4 && k === 5 ? 12 : 0);
-      const m = marimba(midi(n), 0.55, section === 'intro' ? 0.4 : 1);
-      if (section === 'intro') S.lowpass(m, 1400);
+      const m = marimba(midi(n - (ESCURA ? 12 : 0)), 0.55, section === 'intro' || ESCURA ? 0.4 : 1);
+      if (section === 'intro' || ESCURA) S.lowpass(m, ESCURA ? 1100 : 1400);
       place(music, m, t + swing, section === 'main' ? 0.32 : 0.22, (k % 3 - 1) * 0.35);
     }
     if (section === 'main') {
-      if (s % 4 === 0) place(music, kick(), t, 0.55);
+      if (s % 4 === 0) place(music, kick(), t, ESCURA ? 0.75 : 0.55);
       if (s === 4 || s === 12) place(music, rim(b * 16 + s), t, 0.18, 0.15);
       if (s === 0 || s === 7 || s === 10) place(music, bass(midi(bn + (s === 10 ? 12 : 0)), st * (s === 7 ? 2.5 : 2.2)), t + swing, 0.42);
     }

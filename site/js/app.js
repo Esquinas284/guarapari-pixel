@@ -416,7 +416,7 @@ function openPerfil(m) {
   history.replaceState(null, '', location.pathname + location.search + '#m/' + encodeURIComponent(m.u));
   const p = profOf(m), b = BAIRRO[m.b];
   let casa;
-  if (m.s === 'ilha_rasa') casa = `🚔 Na <b>cadeia da Ilha Rasa</b>. Pediu profissão de bandido e foi direto pra cá.`;
+  if (m.s === 'ilha_rasa') casa = Date.now() >= Date.parse('2026-12-03T19:00:00-03:00') ? `🦇 <b>Fugiu da Ilha Rasa</b> com o Dr. Maré! Tá no beco do Gothampari. Depois volta pra cidade como morador.` : `🚔 Na <b>cadeia da Ilha Rasa</b>. Pediu profissão de bandido e foi direto pra cá.`;
   else if (!m.home) casa = `🏠 Mora em ${esc(b?.nome)}`;
   else casa = m.andar > 1 ? `🏢 ${m.andar}º andar · ${esc(b?.nome)}` : `🏠 Casa em ${esc(b?.nome)}`;
   openSheet(`<div class="perfil">
@@ -735,7 +735,7 @@ function openLandmark(l) {
   }
   if (l.id === 'ilha-rasa') {
     const v = city.moradores.filter(m => m.s === 'ilha_rasa');
-    extra = v.length ? `<h3>Na cadeia agora</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
+    extra = v.length ? `<h3>${Date.now() >= Date.parse('2026-12-03T19:00:00-03:00') ? '🦇 Fugiram com o Dr. Maré (estão no Gothampari)' : 'Na cadeia agora'}</h3>${v.map(m => linhaMorador(m)).join('')}` : '';
   }
   if (l.id === 'fundadores') {
     const f = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador);
@@ -947,7 +947,7 @@ const jogoUI = {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}
     const { gothampari } = await import('./gotham.js');
     const a = multiplayer.meuArroba();
-    const r = await gothampari({ som: t => jogo.som(t), look: jogo.p?.look, nome: jogo.p?.nome || 'Você', arroba: a?.u || null, online: multiplayer });
+    const r = await gothampari({ som: t => jogo.som(t), look: jogo.p?.look, nome: jogo.p?.nome || 'Você', arroba: a?.u || null, online: multiplayer, fugitivos: (city?.moradores || []).filter(m => m.s === 'ilha_rasa').map(m => m.n) });
     if (r?.zerou && !localStorage.getItem('gp_gotham_premio')) { try { localStorage.setItem('gp_gotham_premio', '1'); } catch {} prog.ganhar(300, 500, '🦇 Zerou Gothampari'); jogo.quests?.ganharTitulo?.('Morcego das Ondas'); }
   },
   async minigame(tipo, op = {}) {
