@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
+import { chaveAcao } from './interacoes.js';
 import { temPresenteKiss,skinLegada } from './kiss.js';
 import { benefits,mural,TIERS,SKINS,canGesture } from './apoiadores.js';
 import { drawSupportSkin } from './apoio-visual.js';
@@ -859,7 +860,7 @@ const jogoUI = {
   marcoInicial:key=>markStarter(key),
   registrarTesouro:()=>multiplayer.scheduleSave(),
   onibus:()=>openViajar(),
-  chegou(d){if(d.bus){toast('🚌 Você chegou ao ponto! Escolha seu destino.');setTimeout(()=>{if(jogando()&&!sheetOpen()&&!jogo.dentro&&!jogo.ilha&&!jogo.corrida&&$('#chatBox').hidden&&!$('#mg')&&!$('#tut')&&!$('#accountDialog')?.open&&podeEmbarcar(paradaMaisProxima(world.paradas||[],jogo.p),jogo.p))openViajar();},150);}if(d.campo)toast('📍 Chegou à parada! Abra Roteiros profissionais para registrar a visita a pé.');if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt(jogo.perto());}},
+  chegou(d){if(d.bus){toast('🚌 Você chegou ao ponto! Escolha seu destino.');setTimeout(()=>{if(jogando()&&!jogo.policia.ativa&&!sheetOpen()&&!jogo.dentro&&!jogo.ilha&&!jogo.corrida&&$('#chatBox').hidden&&!$('#mg')&&!$('#tut')&&!$('#accountDialog')?.open&&podeEmbarcar(paradaMaisProxima(world.paradas||[],jogo.p),jogo.p))openViajar();},150);}if(d.campo)toast('📍 Chegou à parada! Abra Roteiros profissionais para registrar a visita a pé.');if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt();}},
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
   lugar(l) { toast(`📍 ${l.nome}`); },
   hud() {
@@ -872,13 +873,14 @@ const jogoUI = {
     const fx = prog.faixa(); $('#gNivN').textContent = fx.n; $('#gMoedasN').textContent = prog.moedas.toLocaleString('pt-BR');
     $('#gXpBar').style.width = Math.round(fx.de / fx.ate * 100) + '%';
   },
+  limparChegada(){jogoUI._arrival=null;jogoUI._poi=null;},
   prompt(p) {
-    const id=jogoUI._arrival;const action=id&&jogo.acaoPonto(id);if(action)p=action;else jogoUI._arrival=null;jogoUI._poi=action?id:null;
-    const key = p ? p.label+'|'+(jogoUI._poi||'') : '';
+    const id=jogoUI._arrival;if(id&&!jogo.acaoPonto(id))jogoUI.limparChegada();const acoes=jogo.acoesPerto(jogoUI._arrival);p=acoes[0]||null;jogoUI._poi=null;
+    const extra=acoes.length-1, key=p?acoes.map(a=>chaveAcao(a)+'|'+a.label).join(';'):'';
     if (key === jogoUI._k) return; jogoUI._k = key;
     const b = $('#gFalar');
     if (!p) { b.hidden = true; return; }
-    b.hidden = false; b.textContent = p.label;b.title=p.label;b.setAttribute('aria-label',p.label);b.dataset.kind=p.tipo;
+    b.hidden = false; b.textContent = p.label+(extra>0&&!['pol:cena','levantar','descer'].includes(p.tipo)?' · +'+extra+' ações':'');b.title=p.label;b.setAttribute('aria-label',b.textContent);b.dataset.kind=p.tipo;
   },
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
@@ -1084,7 +1086,14 @@ function fecharDlg() {
   if (q?.oferta) setTimeout(() => ofertaQuest(q.oferta, m), 150);
   if (q?.entregar) setTimeout(() => entregarQuest(q.entregar, m), 150);
 }
-let interacting=false;async function interagir(id=null) { if(!jogando()||sheetOpen()||interacting||$('#tut')||$('#mg')||!$('#chatBox').hidden)return;interacting=true;try{await jogo.agir(typeof id==='string'?id:null);}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
+function openAcoesPerto(){
+ const acoes=jogo.acoesPerto(jogoUI._arrival);if(!acoes.length)return toast('Nenhuma ação disponível por aqui.');
+ openSheet(`<h2>O que deseja fazer?</h2><p class="hint">Ações disponíveis neste local.</p>${acoes.map((a,i)=>`<button class="btn wide ${i===0?'primary':''}" data-near="${i}">${esc(a.label)}</button>`).join('')}`,'nearby');
+ body.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{const a=acoes[+b.dataset.near];closeSheet();interagir(null,chaveAcao(a));});
+}
+let interacting=false;async function interagir(id=null,acaoId=null) { if(!jogando()||sheetOpen()||interacting||$('#tut')||$('#mg')||!$('#chatBox').hidden||$('#accountDialog')?.open)return;
+ if(!id&&!acaoId){const list=jogo.acoesPerto(jogoUI._arrival);if(!list.length)return;if(list.length>1&&!['pol:cena','levantar','descer'].includes(list[0].tipo))return openAcoesPerto();acaoId=chaveAcao(list[0]);}
+ interacting=true;try{await jogo.agir(typeof id==='string'?id:null,acaoId,jogoUI._arrival);}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
 function openMuralApoiadores(){
  const list=mural();
  openSheet(`<h2>💛 Mural dos apoiadores</h2><p>Obrigado a quem ajuda a manter Guarapari Pixel online. O jogo continua gratuito para todos.</p><p class="hint">Somente apoiadores que autorizaram a publicação do @ aparecem aqui.</p>${list.length?list.map(p=>`<div class="activity"><span>✦</span><div><b>@${esc(p.u)}</b><small>${esc(TIERS[p.tier].name)}</small></div></div>`).join(''):'<p class="empty">O mural está pronto para receber os primeiros apoiadores!</p>'}<button class="btn wide" id="muralCloset">🎨 Meu guarda-roupa</button>`,'apoiadores');
@@ -1191,7 +1200,7 @@ async function openRanking(cat = 'xp') {
 let exploreTick = -Infinity;
 function destinationNow() {
   if (!jogo || jogo.dentro || jogo.ilha) return null;
-  return jogo.alvoFixo || jogo.alvoMissao() || null;
+  return jogo.policia.alvo() || jogo.alvoFixo || jogo.alvoMissao() || null;
 }
 // ---------- EVENTO DA HORA (2x pra todo mundo ao mesmo tempo) ----------
 let evSlot = null;
@@ -1222,9 +1231,9 @@ function updateExploreHud(t) {
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
   const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
   $('#gPlace').textContent=place?.nome||'Guarapari';$('#gMini').title='Mapa · clima do jogo: '+weatherNow();
-  const g=progressContext(),intro=starterState().ativo?starterStep():'livre',hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro],label=target&&jogo.alvoFixo?(jogo.alvoFixo.label||'Destino marcado'):q?(step?.txt||'Entregue a história'):daily?.txt||hint||g.title;
+  const g=progressContext(),intro=starterState().ativo?starterStep():'livre',hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro],label=target?.pol?'🚓 Ocorrência policial em andamento':target&&jogo.alvoFixo?(jogo.alvoFixo.label||'Destino marcado'):q?(step?.txt||'Entregue a história'):daily?.txt||hint||g.title;
   $('#gTargetText').textContent=label;
-  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos · toque para ajuda':hint?'Toque para continuar o guia':g.short;
+  $('#gTargetDistance').textContent=target?Math.ceil(Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y)/TS)+' blocos · '+(target.pol?'siga a seta vermelha':'toque para ajuda'):hint?'Toque para continuar o guia':g.short;
   eventoHud();
   const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
@@ -1409,7 +1418,7 @@ function openAchievements(){
   $('#achMap').onclick=openWorldMap;$('#achShare').onclick=openShareAchievement;$('#achTreasure').onclick=openTreasureHall;
 }
 function openGameMenu(){
-  const actions=[['⭐','Minha evolução',()=>openProgressGuide()],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['🎡','Roleta da sorte',girarRoleta],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
+  const actions=[['👆','Ações próximas',openAcoesPerto],['⭐','Minha evolução',()=>openProgressGuide()],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['🎡','Roleta da sorte',girarRoleta],['🧭','Explorar',openAdventure],['📍','Locais da cidade',openPointList],['🎮','Primeiros passos',openStarter],['🗺️','Mapa',openWorldMap],['🏆','Ranking',()=>openRanking()],['👥','Cidade online',openOnline],['💼','Minha profissão',openAgencia],['🏅','Conquistas',openAchievements],['📅','Eventos e desafios',openCityEvents],['🏠','Minha casa',openMyHome],['🚗','Patrimônio e garagem',openPatrimonio],['🪙','Economia e metas',openEconomyGuide],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['📒','Álbum de moradores',openAlbum],['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['📰','Jornal da cidade',openJornal],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]];
   openSheet(`<h2>🎮 Menu do jogador</h2><div class="gameMenu">${actions.map(([ic,n],i)=>`<button data-menu="${i}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div>`,'gamemenu');
   body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());
 }
@@ -1669,9 +1678,9 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
-    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir(jogoUI._poi||null);
+    $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();

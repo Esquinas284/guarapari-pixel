@@ -347,7 +347,8 @@ export class Policia {
     this._q = { slot, lista }; return lista;
   }
   aceitar(o) {
-    this.ativa = { ...o, fase: 'ir', t0: this.j.t || 0 }; this.j.alvoFixo = null; this.j.som('missao'); this.recusas = 0;
+    const j=this.j;let pos={x:o.x,y:o.y};if(['investigacao','blitz'].includes(o.tipo)&&!j.livre(pos.x,pos.y,'pe')){outer:for(let r=2;r<=24;r+=2)for(let i=0;i<16;i++){const a=i*Math.PI/8,x=o.x+Math.cos(a)*r,y=o.y+Math.sin(a)*r;if(j.livre(x,y,'pe')){pos={x,y};break outer;}}}
+    this.ativa = { ...o,...pos, fase: 'ir', t0: this.j.t || 0 }; this.j.alvoFixo = null;this.j.alvo=null;this.j.rota=[];this.j.ui.limparChegada?.(); this.j.som('missao'); this.recusas = 0;
     this.j.ui.banner(`${EMOJI_OC[o.tipo]} ${NOME_OC[o.tipo]}`, o.tipo === 'perseguicao' ? 'Siga a seta vermelha. De viatura!' : 'Siga a seta vermelha até o local');
     if (o.tipo === 'perseguicao' && this.j.p?.modo !== 'carro') setTimeout(() => this.j.ui.toast('🚓 Pegue a viatura no pátio do QG: ela é bem mais rápida que carro comum.'), 2200);
     this.hud();
@@ -355,7 +356,7 @@ export class Policia {
   alvo() { const A = this.ativa; if (!A || this.j.dentro) return null; if (A.fase === 'perseguicao' && this.sus) return { x: this.sus.x, y: this.sus.y, missao: true, pol: true }; if (A.fase === 'ir') return { x: A.x, y: A.y, missao: true, pol: true }; return null; }
   viaturaLivre() { const p = this.j.p; return !(p?.modo === 'carro' && p.veic?.proprio === 'viatura'); }
 
-  pertoCena(p) { const A = this.ativa; if (A?.fase === 'ir' && (A.tipo === 'investigacao' || A.tipo === 'blitz') && dist(A, p) < 18) return { tipo: 'pol:cena', label: A.tipo === 'blitz' ? '🚧 Montar a blitz aqui' : '🔎 Entrar na cena do crime' }; return null; }
+  pertoCena(p) { const A = this.ativa; if (!this.j.dentro&&!this.j.ilha&&!this.j.corrida&&p.modo!=='jet'&&A?.fase === 'ir' && (A.tipo === 'investigacao' || A.tipo === 'blitz') && dist(A, p) <= 18) return { tipo: 'pol:cena', ocorrenciaId:A.id, label: A.tipo === 'blitz' ? '🚧 Montar a blitz aqui' : '🔎 Entrar na cena do crime' }; return null; }
   perto(p) {
     if (!QG_PORTA || this.j.ilha) return null;
     const A = this.ativa;
@@ -363,17 +364,18 @@ export class Policia {
     if (p.modo === 'pe' && dist(QG_PORTA, p) < 12) return { tipo: 'pol:entrar', label: this.promo() ? '🎖️ Entrar no QG · sua promoção te espera!' : '🚓 Entrar no QG da Polícia' };
     return null;
   }
-  pertoDentro(D) {
+  pertoDentro(D){return [...this.acoesDentro(D)][0]||null;}
+  *acoesDentro(D) {
     const q = D.p, pt = D.room.pontos, j = this.j;
-    for (const n of D.npcs) if (dist({ x: n.x ?? n.base.x, y: n.y ?? n.base.y }, q) < 10) return { tipo: 'npc', m: n.m, label: `💬 Falar com @${n.m.u}` };
-    if (dist(pt.recepcao, q) < 12) return this.sou ? { tipo: 'pol:ficha', label: '🪪 Recepção: minha ficha funcional' } : { tipo: 'pol:alistar', label: '📝 Alistar-se na Polícia' };
-    if (dist(pt.quadro, q) < 10) return { tipo: 'pol:quadro', label: this.sou ? `📋 Quadro de ocorrências (${this.abertas().length} abertas)` : '📋 Quadro de ocorrências' };
-    if (dist(pt.turno, q) < 10) { if (this.sou) return { tipo: 'turno', label: `👮 Turno de patrulha · ${Math.min(j.carreira.turnosHoje() + 1, 4)}/4` }; if (j.quests.turnosPedidos().has('policial')) return { tipo: 'turno', como: 'policial', label: '👮 Fazer o turno de Policial (quest)' }; return { tipo: 'pol:alistar', label: '👮 Central 190 (só policiais)' }; }
-    if (dist(pt.gabinete, q) < 12) return { tipo: 'pol:gabinete', label: this.promo() ? '🎖️ Gabinete: sua PROMOÇÃO está pronta!' : '🎖️ Falar com o Comandante' };
-    if (dist(pt.vestiario, q) < 11) return { tipo: 'pol:farda', label: j.p.look?.fantasia === 'policial' ? '👕 Vestiário: tirar a farda' : '👕 Vestiário: vestir a farda' };
-    if (dist(pt.mural, q) < 11) return { tipo: 'pol:mural', label: '🏅 Mural de Honra' };
-    if (dist(pt.cela, q) < 12) return { tipo: 'pol:cela', label: `🔒 Carceragem (${this.d.celas.length} presos seus)` };
-    return { tipo: 'sairCasa', label: '🚪 Sair do QG' };
+    if (dist(pt.recepcao, q) < 12) yield this.sou ? { tipo: 'pol:ficha', label: '🪪 Recepção: minha ficha funcional' } : { tipo: 'pol:alistar', label: '📝 Alistar-se na Polícia' };
+    if (dist(pt.quadro, q) < 10) yield { tipo: 'pol:quadro', label: this.sou ? `📋 Quadro de ocorrências (${this.abertas().length} abertas)` : '📋 Quadro de ocorrências' };
+    if (dist(pt.turno, q) < 10) { if (this.sou) yield { tipo: 'turno', label: `👮 Turno de patrulha · ${Math.min(j.carreira.turnosHoje() + 1, 4)}/4` }; else if (j.quests.turnosPedidos().has('policial')) yield { tipo: 'turno', como: 'policial', label: '👮 Fazer o turno de Policial (quest)' }; else yield { tipo: 'pol:alistar', label: '👮 Central 190 (só policiais)' }; }
+    if (dist(pt.gabinete, q) < 12) yield { tipo: 'pol:gabinete', label: this.promo() ? '🎖️ Gabinete: sua PROMOÇÃO está pronta!' : '🎖️ Falar com o Comandante' };
+    if (dist(pt.vestiario, q) < 11) yield { tipo: 'pol:farda', label: j.p.look?.fantasia === 'policial' ? '👕 Vestiário: tirar a farda' : '👕 Vestiário: vestir a farda' };
+    if (dist(pt.mural, q) < 11) yield { tipo: 'pol:mural', label: '🏅 Mural de Honra' };
+    if (dist(pt.cela, q) < 12) yield { tipo: 'pol:cela', label: `🔒 Carceragem (${this.d.celas.length} presos seus)` };
+    for (const n of D.npcs) if (dist({x:n.x??n.base.x,y:n.y??n.base.y},q)<10) yield {tipo:'npc',m:n.m,label:'💬 Falar com @'+n.m.u};
+    yield { tipo: 'sairCasa', label: '🚪 Sair do QG' };
   }
   async agir(a) {
     const j = this.j, k = a.tipo.slice(4);
@@ -381,7 +383,7 @@ export class Policia {
     if (k === 'viatura') { if (!this.sou) { j.ui.toast('🚓 Só policiais dirigem a viatura. Aliste-se na recepção do QG!'); return; }
       Object.assign(j.p, { modo: 'carro', veic: { cor: '#F4F6F8', proprio: 'viatura' }, ang: 0, vx: 0, vy: 0, x: QG_VIATURA.x, y: QG_VIATURA.y }); j.som('motor'); j.ui.zoom(-1); this.sirene(true); setTimeout(() => { if (this.ativa?.fase !== 'perseguicao') this.sirene(false); }, 1400);
       j.ui.toast(this.ativa ? '🚓 Viatura na rua! Siga a seta vermelha.' : '🚓 Viatura na rua! A Central vai te chamar pelo rádio.'); j.evento('viatura'); return; }
-    if (k === 'cena') return this.ativa?.tipo === 'blitz' ? this.blitz() : this.investigacao();
+    if (k === 'cena') {if(!this.pertoCena(j.p)||a.ocorrenciaId!==this.ativa?.id)return j.ui.toast('📻 Aproxime-se da ocorrência indicada pela seta vermelha.');return this.ativa.tipo === 'blitz' ? this.blitz() : this.investigacao();}
     if (k === 'alistar') return this.alistamento();
     if (k === 'ficha') return this.ficha();
     if (k === 'quadro') return this.painelQuadro();
