@@ -1,3 +1,4 @@
+import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
 import { scheduleSave } from './online.js';
@@ -215,6 +216,7 @@ export class Jogo {
     if(!Number.isFinite(x)||!Number.isFinite(y))return false;
     const pr = this.pier; if (pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) return modo === 'pe' || modo === 'bike';
     if(modo==='jet')return marJet(this.w,x,y);
+    if(bloqueioSocial(this.w.social,x,y))return false;
     const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return false;
     if (!terreno(modo, this.w.get(tx, ty))) return false;
@@ -242,6 +244,7 @@ export class Jogo {
   }
 
   // ---------- passo ----------
+  gesto(id,ocupados=[]){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
   update(dt, t) {
     if (!this.on) return;
     if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
@@ -249,6 +252,7 @@ export class Jogo {
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
+    if(len||p.modo!=='pe'||p.nadando||!gestoAtual(p))p.gesto=null;
     const correndo = p.modo === 'pe' && (this.run || this.keys.has('Shift'));
     const via=this.w.vias?.[Math.floor(p.y/TS)*MAP_W+Math.floor(p.x/TS)];
     const fac = (p.modo==='carro'&&via===2?1:p.modo==='bike'&&via===4?1.12:terreno(p.modo,this.tile(p.x,p.y))) || 0.3;
@@ -343,6 +347,8 @@ export class Jogo {
     const p = this.p, t = this.t || 0;
     if (this.ilha) return this.pertoIlha();
     if(p.modo==='jet')return {tipo:'descer',label:'⬇ Desembarcar na areia'};
+    if(p.gesto==='sit')return {tipo:'levantar',label:'⬆ Levantar'};
+    if(p.modo==='pe'&&!this.dentro&&bancoPerto(this.w.social,p))return {tipo:'sentar',label:'🪑 Sentar no banco'};
     if (!this.dentro && !this.ilha) { const pc = this.policia.pertoCena(p); if (pc) return pc; }
     if(!this.dentro&&!this.corrida){const bus=paradaMaisProxima(this.w.paradas||[],p);if(podeEmbarcar(bus,p)&&bus.dist<8)return {tipo:'onibus',label:'🚌 Pegar ônibus'};}
     if (!this.dentro && this.npcs) { const n = this.npcs.find(n => dist(n, p) < 12); if (n) return { tipo: 'pisteiro', n, label: `💬 Falar com ${n.n}` }; }
@@ -446,6 +452,8 @@ export class Jogo {
   pontosGuia(){
     const lg=this.eco.lg,sj=this.spotsJogo||{},home=this.morador?.home,tr=TRABALHOS[this.carreira.atual];
     return [
+      ['praca-encontro','⛲','Praça do Encontro','Chafariz e bancos',this.w.social?.praca.entrada,12,'pracaSocial'],
+      ['vila-natal','🎄','Vila Natalina','Em obras · inauguração dia 10/12',this.w.social?.vila.entrada,12,'vilaNatal'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
       ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
       ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
@@ -477,6 +485,8 @@ export class Jogo {
     if(a.tipo==='minhaCasa')return this.entrarCasa(a.lot,this.morador);
     if(a.tipo==='onibus')return this.ui.onibus();
     const p = this.p;
+    if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
+    if(a.tipo==='pracaSocial')return this.ui.toast('⛲ Praça do Encontro · use os bancos e o menu de gestos.');if(a.tipo==='vilaNatal')return this.ui.toast('🎄 Vila Natalina em obras! Inauguração dia 10/12/2026.');
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
@@ -866,7 +876,7 @@ export class Jogo {
     if (!P.ctx) P.ctx = ctx; // cachorros e detalhes HD desenham direto no canvas
     this.t = t; P.ctx = ctx; P.escala = 0;
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
-    this.eco.draw(P, ctx, t, view);
+    this.eco.draw(P, ctx, t, view);if(this.w.social&&Math.abs(this.w.social.praca.cy-view.y)<view.h+70)animarFonte(P,this.w.social,t);
     { const pr = this.pier; if (pr && pr.x1 > view.x - 20 && pr.x0 < view.x + view.w + 20 && pr.y0 > view.y - 30 && pr.y0 < view.y + view.h + 30) {
       P(pr.x0, pr.y0 + 7, pr.x1 - pr.x0, 1, 'rgba(0,0,0,.25)'); P(pr.x0, pr.y0, pr.x1 - pr.x0, 6, '#A0703F');
       for (let x = pr.x0; x < pr.x1; x += 2) P(x, pr.y0, 0.5, 6, '#7A5230');
@@ -928,7 +938,7 @@ export class Jogo {
     if (p.nadando) {
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
-    } else desenharBoneco(P, x, y + 1, p.look, t, { walk: p.moving });
+    } else desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving}),x,y+1,p.look,t,gestoAtual(p));
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {

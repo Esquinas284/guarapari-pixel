@@ -1,9 +1,10 @@
+import { bloqueioSocial } from './social.js';
 // Deterministic pedestrian navigation. No mutation of the city or player physics.
 export class NPCNav{
  constructor(w,W,H,S,T,landmarks){
  this.w=w;this.W=W;this.H=H;this.S=S;this.T=T;const N=W*H;this.ok=new Uint8Array(N);this.public=new Uint8Array(N);this.cost=new Float32Array(N);this.cache=new Map();this.used=new Map();this.maxCost=0;
  const solid=new Set(['radium','igreja','camara','fundadores','caixa','panela','posto-saude','qg-policia']);
- for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,v=w.get(x,y),px=(x+.5)*S,py=(y+.5)*S;if([T.DEEP,T.WATER,T.SHALLOW,T.LAGOON,T.RIVER,T.ROCK].includes(v)||w.lotMap[i]>=0||landmarks.some(l=>solid.has(l.id)&&px>=l.x*S&&px<(l.x+l.w)*S&&py>=l.y*S&&py<(l.y+(l.bh??l.h))*S-3))continue;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,v=w.get(x,y),px=(x+.5)*S,py=(y+.5)*S;if(bloqueioSocial(w.social,px,py)||[T.DEEP,T.WATER,T.SHALLOW,T.LAGOON,T.RIVER,T.ROCK].includes(v)||w.lotMap[i]>=0||landmarks.some(l=>solid.has(l.id)&&px>=l.x*S&&px<(l.x+l.w)*S&&py>=l.y*S&&py<(l.y+(l.bh??l.h))*S-3))continue;
  this.ok[i]=1;const pub=[T.STREET,T.ROAD,T.ORLA,T.PLAZA].includes(v);this.public[i]=pub?1:0;this.cost[i]=pub?1:v===T.SAND||v===T.BLACK?1.25:v===T.GRASS?1.65:2.5;}
  // Keep the largest connected component, avoiding offshore islets and dead ends.
  const seen=new Uint8Array(N),q=new Int32Array(N);let largest=[];

@@ -1,3 +1,4 @@
+import { GESTOS } from './social.js';
 import { paradaMaisProxima,podeEmbarcar,nomeParada,ordenarParadas,acaoOnibus,distribuirRotulos } from './onibus.js';
 import { aventura } from './aventura.js';
 import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
@@ -341,7 +342,7 @@ function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
 function openSheet(html, cls = '') {
-  hideHint();
+  $('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');hideHint();
   if (!$('#chatBox').hidden) $('#chatX').click();
   if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; jogo.rota = []; if (jogo.p) { jogo.p.vx = 0; jogo.p.vy = 0; } $('#joy i').style.transform = ''; }
   body.innerHTML = html; sheet.className = 'sheet ui ' + cls; body.scrollTop = 0;
@@ -843,7 +844,11 @@ const progUI = {
 const prog = new Progresso(progUI);
 prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
   n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
+function executarGesto(id){if(!jogando())return;const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade para usar gestos.');return;}$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
+$('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
+$('#gGestosPanel').innerHTML=Object.entries(GESTOS).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));
 const jogoUI = {
+  gesto:executarGesto,
   toast: m => toast(m),
   marcoInicial:key=>markStarter(key),
   registrarTesouro:()=>multiplayer.scheduleSave(),
@@ -961,7 +966,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  jogo.start(eu); $('#gCorrer').classList.remove('on');jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
+  $('#gGestosPanel').hidden=true;jogo.start(eu); $('#gCorrer').classList.remove('on');jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? 5 : 6);
