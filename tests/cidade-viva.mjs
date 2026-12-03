@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {buildWorld,T} from '../site/js/world.js';
+import {MAP_H,MAP_W,TS} from '../site/js/config.js';
+import {makeTraffic,advanceTraffic,laneX,signalPhase,carPaint,showroomPoint} from '../site/js/cidade-viva.js';
+import {natalStatus,natalPontos,natalClaim,natalInaugurada,OPEN,END} from '../site/js/natal.js';
+import {ordenarAcoes} from '../site/js/interacoes.js';
+const w=buildWorld(),state=makeTraffic(w);assert.ok(w.social&&w.paradas.length);assert.ok(state.signs.length>0);
+let min=Infinity;for(let i=0;i<10000;i++){advanceTraffic(state,.05,i*.05);for(const c of state.cars){assert.equal(w.get(Math.floor(laneX(c.y,c.lane)/TS),Math.floor(c.y/TS)),T.ROAD);for(const q of state.cars)if(q.id!==c.id&&q.lane===c.lane){const d=Math.abs(c.y-q.y);min=Math.min(min,d,MAP_H*TS-d);}}}assert.ok(min>=25);
+assert.equal(signalPhase(0),'green');assert.equal(signalPhase(14),'amber');assert.equal(signalPhase(18),'red');
+const s=showroomPoint(w);assert.ok(s);for(let y=s.ty;y<s.ty+2;y++)for(let x=s.tx;x<s.tx+2;x++){assert.equal(w.get(x,y),T.GRASS);assert.equal(w.lotMap[y*MAP_W+x],-1);}assert.ok([T.ROAD,T.STREET].includes(w.get(Math.floor(s.entrada.x/TS),Math.floor(s.entrada.y/TS))));
+const gift=natalPontos(w.social.vila)[0];assert.equal(natalStatus(OPEN-1),'obras');assert.equal(natalStatus(OPEN),'aberta');assert.equal(natalStatus(END),'encerrada');assert.equal(natalInaugurada(END),true);assert.equal(natalClaim(w.social.vila,gift,[],gift.id,OPEN-1),null);assert.equal(natalClaim(w.social.vila,gift,[gift.id],gift.id,OPEN),null);assert.deepEqual(natalClaim(w.social.vila,gift,[],gift.id,OPEN),[gift.id]);
+assert.equal(carPaint('esportivo','bad'),'#E63946');assert.equal(ordenarAcoes([{tipo:'onibus'},{tipo:'pol:cena'}],{tipo:'onibus'})[0].tipo,'pol:cena');
+console.log('City smoke tests passed:',state.cars.length,'vehicles,',state.signs.length,'signals, gap',min);

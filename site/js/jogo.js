@@ -1,5 +1,7 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { chaveAcao,ordenarAcoes } from './interacoes.js';
+import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
+import { natalStatus,natalAberto,natalPerto,natalClaim,drawNatal } from './natal.js';
 import { visualPresente,restaurarPresente,skinLegada } from './kiss.js';
 import { cleanSupport,canGesture } from './apoiadores.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
@@ -140,7 +142,7 @@ export class Jogo {
     this.cps = [113, 118, 123, 128, 133, 138].map(y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 }));
     this.recordes = ls.get('gp_recordes', { peixe: {} });
     this.conchas = this.gerarConchas(); this.eco?.setWorld(world);
-    if (!this.pt) this.pt = gerarPontos(world);
+    if (!this.pt||this._pointsWorld!==world){this.pt=gerarPontos(world);this._pointsWorld=world;this.showroom=showroomPoint(world);}
   }
 
   // ---------- missões do dia ----------
@@ -373,6 +375,9 @@ return;}
     if(p.gesto==='sit'){yield {tipo:'levantar',label:'⬆ Levantar'};return;}
     if(p.modo!=='pe'){const pc=!this.corrida&&this.policia.pertoCena(p);if(pc)yield pc;yield {tipo:'descer',label:`⬇ Descer ${p.modo==='carro'?'do carro':p.modo==='bike'?'da bike':'do cavalo'}`};if(p.modo==='bike'&&!this.corrida&&this.spotsJogo&&dist(this.spotsJogo.corrida,p)<14)yield {tipo:'corrida',label:'🏁 Corrida de bike da orla'};return;}
     if(this.corrida)return;
+    if(this.showroom&&dist(this.showroom.entrada,p)<=13)yield {tipo:'showroom',label:'🚘 Visitar concessionária'};
+    if(this.w.social?.vila&&dist(this.w.social.vila.entrada,p)<=12)yield {tipo:'vilaNatal',label:'🎄 Vila Natalina'};
+    if(natalAberto())for(const q of natalPerto(this.w.social?.vila,p,this.natalItens()))yield {tipo:'natalPresente',s:q,label:'🎁 Colecionar presente de Natal'};
     if(p.modo==='pe'&&!this.dentro&&bancoPerto(this.w.social,p))yield {tipo:'sentar',label:'🪑 Sentar no banco'};
     if (!this.dentro && !this.ilha) { const pc = this.policia.pertoCena(p); if (pc) yield pc; }
     if(!this.dentro&&!this.corrida){const bus=paradaMaisProxima(this.w.paradas||[],p);if(podeEmbarcar(bus,p)&&bus.dist<=15)yield {tipo:'onibus',label:'🚌 Pegar ônibus'};}
@@ -458,11 +463,13 @@ return;}
   }
 
   // executa a ação do botão / tecla E
+  natalItens(){const raw=ls.get('gp_natal26',[]);return Array.isArray(raw)?[...new Set(raw.filter(x=>typeof x==='string'&&/^natal26-[0-5]$/.test(x)))]:[];}
   pontosGuia(){
     const lg=this.eco.lg,sj=this.spotsJogo||{},home=this.morador?.home,tr=TRABALHOS[this.carreira.atual];
     return [
       ['praca-encontro','⛲','Praça do Encontro','Chafariz e bancos',this.w.social?.praca.entrada,12,'pracaSocial'],
-      ['vila-natal','🎄','Vila Natalina','Em obras · inauguração dia 10/12',this.w.social?.vila.entrada,12,'vilaNatal'],
+      ['vila-natal','🎄','Vila Natalina',natalStatus()==='obras'?'Em obras · inauguração dia 10/12':natalAberto()?'Aberta · caça aos presentes':'Temporada encerrada',this.w.social?.vila.entrada,12,'vilaNatal'],
+      ['showroom','🚘','Concessionária','Conheça e personalize os carros',this.showroom?.entrada,13,'showroom'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
       ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
       ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
@@ -495,7 +502,9 @@ return;}
     if(a.tipo==='onibus')return this.ui.onibus();
     const p = this.p;
     if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
-    if(a.tipo==='pracaSocial')return this.ui.toast('⛲ Praça do Encontro · use os bancos e o menu de gestos.');if(a.tipo==='vilaNatal')return this.ui.toast('🎄 Vila Natalina em obras! Inauguração dia 10/12/2026.');
+    if(a.tipo==='pracaSocial')return this.ui.toast('⛲ Praça do Encontro · use os bancos e o menu de gestos.');if(a.tipo==='vilaNatal')return this.ui.natal?.();
+    if(a.tipo==='showroom')return this.ui.showroom?.();
+    if(a.tipo==='natalPresente'){const next=natalClaim(this.w.social?.vila,p,this.natalItens(),a.s.id);if(!next)return;ls.set('gp_natal26',next);this.som('missao');this.ui.toast('🎁 Presente colecionado! '+next.length+'/6');return;}
     if (this.ilha) return this.agirIlha(a);
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
@@ -590,13 +599,15 @@ return;}
     if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));
     this.ui.hud();return null;
   }
+  corVeiculo(id){return carPaint(id,ls.get('gp_car_paint',{})?.[id]);}
+  pintarVeiculo(id,cor){if(!['popular','esportivo'].includes(id)||!this.patrimonio().veiculos.includes(id)||!Object.hasOwn(PAINTS,cor))return false;const colors={...ls.get('gp_car_paint',{})};colors[id]=cor;ls.set('gp_car_paint',colors);if(this.p?.veic?.proprio===id)this.p.veic.cor=PAINTS[cor];return true;}
   usarVeiculo(id) {
     if(!this.on||this.dentro||this.ilha||this.p.modo!=='pe')return 'Saia para a cidade e fique a pé primeiro.';
     if(!this.patrimonio().veiculos.includes(id))return 'Você ainda não possui este veículo.';
     const mode=id==='bike'?'bike':'carro',p=this.p;
     let spot=null;for(let r=0;r<=22&&!spot;r+=2)for(let k=0;k<12;k++){const ang=k*Math.PI/6,x=p.x+Math.cos(ang)*r,y=p.y+Math.sin(ang)*r;if(this.livre(x,y,mode)&&this.livre(x,y,'pe')){spot={x,y};break;}}
     if(!spot)return 'Aproxime-se de uma rua ou área livre.';
-    this.alvo=null;this.rota=[];Object.assign(p,{...spot,modo:mode,veic:{proprio:id,cor:id==='esportivo'?'#E63946':'#2E86C1'},vx:0,vy:0});
+    this.alvo=null;this.rota=[];Object.assign(p,{...spot,modo:mode,veic:{proprio:id,cor:this.corVeiculo(id)},vx:0,vy:0});
     if(mode==='carro')this.ui.zoom(-1);this.som(mode==='carro'?'motor':'oi');return null;
   }
   homeTheme() { return ls.get('gp_casa_tema','original'); }
@@ -885,7 +896,7 @@ return;}
     if (!P.ctx) P.ctx = ctx; // cachorros e detalhes HD desenham direto no canvas
     this.t = t; P.ctx = ctx; P.escala = 0;
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
-    this.eco.draw(P, ctx, t, view);if(this.w.social&&Math.abs(this.w.social.praca.cy-view.y)<view.h+70)animarFonte(P,this.w.social,t);
+    this.eco.draw(P, ctx, t, view);if(this.showroom&&Math.abs(this.showroom.y-view.y)<view.h+30&&Math.abs(this.showroom.x-view.x)<view.w+30)drawShowroom(ctx,P,this.showroom,t);if(this.w.social?.vila&&Math.abs(this.w.social.vila.cy-view.y)<view.h+130)drawNatal(P,this.w.social.vila,t,this.on?this.natalItens():[]);if(this.w.social&&Math.abs(this.w.social.praca.cy-view.y)<view.h+70)animarFonte(P,this.w.social,t);
     { const pr = this.pier; if (pr && pr.x1 > view.x - 20 && pr.x0 < view.x + view.w + 20 && pr.y0 > view.y - 30 && pr.y0 < view.y + view.h + 30) {
       P(pr.x0, pr.y0 + 7, pr.x1 - pr.x0, 1, 'rgba(0,0,0,.25)'); P(pr.x0, pr.y0, pr.x1 - pr.x0, 6, '#A0703F');
       for (let x = pr.x0; x < pr.x1; x += 2) P(x, pr.y0, 0.5, 6, '#7A5230');

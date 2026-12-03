@@ -1,3 +1,4 @@
+import {natalInaugurada} from './natal.js';
 // Public gathering area and bounded cosmetic actions. No economic changes.
 export const GESTOS={wave:{nome:'Acenar',emoji:'👋',ms:3200},dance:{nome:'Dançar',emoji:'🎵',ms:6500},clap:{nome:'Aplaudir',emoji:'👏',ms:3200},cheer:{nome:'Comemorar',emoji:'🎉',ms:3800},heart:{nome:'Coração',emoji:'❤️',ms:3000},sit:{nome:'Sentar',emoji:'🪑',ms:0},starburst:{nome:'Explosão estelar',emoji:'✨',ms:4000},victoryspin:{nome:'Giro da vitória',emoji:'🌟',ms:4500}};
 export function gestoValido(id){return typeof id==='string'&&Object.hasOwn(GESTOS,id);}
@@ -9,7 +10,7 @@ export function criarEspacos(world,T,W,H,S){
  praca.fonte={x:praca.cx,y:praca.cy-4,r:13};praca.bancos=[];for(const dx of [-30,30])for(const dy of [-31,27])for(const k of [-5,5])praca.bancos.push({x:praca.cx+dx+k,y:praca.cy+dy,id:'banco-'+praca.bancos.length});
  return {praca,vila};
 }
-export function bloqueioSocial(s,x,y){if(!s)return false;const f=s.praca.fonte,v=s.vila;return Math.hypot(x-f.x,y-f.y)<f.r||x>=v.x*8+3&&x<(v.x+v.w)*8-3&&y>=v.y*8+3&&y<(v.y+v.h)*8-3;}
+export function bloqueioSocial(s,x,y){if(!s)return false;const f=s.praca.fonte,v=s.vila;return Math.hypot(x-f.x,y-f.y)<f.r||(!natalInaugurada()&&x>=v.x*8+3&&x<(v.x+v.w)*8-3&&y>=v.y*8+3&&y<(v.y+v.h)*8-3)||(natalInaugurada()&&(Math.hypot(x-v.cx,y-v.cy)<13||[-32,32].some(dx=>Math.abs(x-v.cx-dx)<10&&y>v.cy-19&&y<v.cy-3)));}
 export function bancoPerto(s,p,ocupados=[]){if(!s||!p)return null;return s.praca.bancos.filter(q=>Math.hypot(q.x-p.x,q.y-p.y)<=12&&!ocupados.some(o=>Math.hypot(o.x-q.x,o.y-q.y)<7)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]||null;}
 export function desenharEspacos(ctx,s,P,txt){if(!s)return;const {praca:a,vila:v}=s,x=a.x*8,y=a.y*8,w=a.w*8,h=a.h*8;
  P(x,y,w,h,'#D8C9AE');for(let yy=y+1;yy<y+h;yy+=8)for(let xx=x+1;xx<x+w;xx+=8)P(xx,yy,7,7,(xx+yy)%16===0?'#D8D0BD':'#E9E1CD');

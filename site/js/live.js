@@ -1,3 +1,4 @@
+import { CityTraffic } from './cidade-viva.js';
 import { palmeira,carroAmbiente,barcoVivo,ondas } from './visual.js';
 import { guardaSol } from './praia-art.js';
 // Camada viva. TUDO é função do tempo t (segundos): mesma t => mesmo quadro.
@@ -31,7 +32,7 @@ const pingpong = (v, m) => { const k = wrap(v, 2 * m); return k < m ? k : 2 * m 
 
 export class Live {
   constructor(world, city, info, opts = {}) {
-    this.w = world; this.city = city; this.info = info;
+    this.w = world; this.city = city; this.info = info;this.traffic=opts.video||opts.crowd?null:new CityTraffic(world,!!opts.small);
     const r = rng(42);
     this.beach = [];
     for (let y = 0; y < MAP_H; y++) if (world.sandW[y] > 0 && !isRocky(y)) this.beach.push(y);
@@ -77,7 +78,8 @@ export class Live {
       c.fillStyle = g; c.fillRect(x - rr, y - rr, rr * 2, rr * 2); };
     for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) furo((w.coast[y] - 1) * TS + 4, y * TS, 22, 0.95); // postes da orla
     let n = 0; for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && y > view.y - 20 && y < view.y + view.h + 20 && n++ < 160) furo(x + 1, y + 3, 9, 0.7); // janelas
-    for (const cr of this.cars) { const yy = wrap(cr.y0 + (cr.lane ? -1 : 1) * cr.v * t, MAP_H), py = yy * TS; if (py < view.y - 30 || py > view.y + view.h + 30) continue; furo((rodoviaX(Math.floor(yy)) + cr.lane) * TS + 4, py + (cr.lane ? -8 : 14), 14, 0.8); }
+    if(this.traffic)for(const q of this.traffic.lights(view))furo(q.x,q.y,q.r,q.f);
+    for (const cr of this.traffic?[]:this.cars) { const yy = wrap(cr.y0 + (cr.lane ? -1 : 1) * cr.v * t, MAP_H), py = yy * TS; if (py < view.y - 30 || py > view.y + view.h + 30) continue; furo((rodoviaX(Math.floor(yy)) + cr.lane) * TS + 4, py + (cr.lane ? -8 : 14), 14, 0.8); }
     for (const f of this.focos || []) furo(f.x, f.y, f.r || 26, f.f ?? 0.9); // jogador, fogueira, etc.
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(this._lc, 0, 0, W2, H2); ctx.restore();
   }
@@ -133,7 +135,8 @@ export class Live {
       P(px, py - 3, 2, 2, p.skin); P(px, py - 1, 2, 2, p.cloth); P(px + step, py + 1, 1, 1, p.skin);
     }
     // Rodovia do Sol
-    for (const c of this.cars) {
+    if(this.traffic)this.traffic.draw(ctx,t,view,light);
+    for (const c of this.traffic?[]:this.cars) {
       const y = wrap(c.y0 + (c.lane ? -1 : 1) * c.v * t, MAP_H), py = y * TS;
       if (!vis(py)) continue;
       const px = (rodoviaX(Math.floor(y)) + c.lane) * TS + 2;
@@ -142,7 +145,7 @@ export class Live {
       carroAmbiente(P,px,py,c.c,!!c.lane);
     }
     // carro de som
-    { const y = wrap(60 + 0.6 * t, MAP_H), py = y * TS, px = rodoviaX(Math.floor(y)) * TS + 2;
+    if(!this.traffic){ const y = wrap(60 + 0.6 * t, MAP_H), py = y * TS, px = rodoviaX(Math.floor(y)) * TS + 2;
       carroAmbiente(P,px,py,'#E5E7E1');P(px+1,py-2,2,2,'#FFD166');
       this.somPos = [px + 2, py]; }
     // bandeira da Câmara
@@ -253,7 +256,7 @@ export class Live {
       }
       const rw = this.info.radiumWindows?.[11];
       if (rw && Math.sin(t * 13) + Math.sin(t * 7.3) > -0.6) { P(rw[0] - 3, rw[1] - 3, 9, 9, 'rgba(156,246,200,.25)'); P(rw[0], rw[1], 3, 3, '#B8FFD9'); }
-      for (const c of this.cars) {
+      for (const c of this.traffic?[]:this.cars) {
         const y = wrap(c.y0 + (c.lane ? -1 : 1) * c.v * t, MAP_H), py = y * TS;
         if (vis(py)) P((rodoviaX(Math.floor(y)) + c.lane) * TS + 2, py + (c.lane ? -2 : 8), 4, 2, 'rgba(255,243,196,.8)');
       }
