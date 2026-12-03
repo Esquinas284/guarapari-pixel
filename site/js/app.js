@@ -671,7 +671,7 @@ function ligarChat() {
   const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   function controls(){const ok=multiplayer.conectadoChat();state.textContent=ok?'● Conectado':'○ Reconectando';state.dataset.connected=String(ok);send.disabled=!!pending||!ok;box.querySelectorAll('[data-say]').forEach(b=>b.disabled=!!pending||!ok);notice.textContent=pending?'Enviando… aguardando confirmação da cidade':feedback||(!ok?'Sem conexão. Seu texto será mantido.':'');}
   function desenha(){
-    log.innerHTML=multiplayer.chat().slice(-30).map(m=>{const own=multiplayer.souEu(m.de);return `<div class="chm ${own?'eu':''}"><div class="chmeta"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${own?'Você':esc(m.nome)}</button><small>${hora(m.at)}${own?' · ✓':''}</small></div><span>${esc(m.texto)}</span></div>`;}).join('')||'<p class="empty">Ainda não há mensagens por aqui. 👋</p>';
+    log.innerHTML=multiplayer.chat().slice(-30).map(m=>{const own=multiplayer.souEu(m.de);return `<div class="chm ${own?'eu':''}${m.admin?' adm':''}"><div class="chmeta"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${own?'Você':esc(m.nome)}</button><small>${hora(m.at)}${own?' · ✓':''}</small></div><span>${esc(m.texto)}</span></div>`;}).join('')||'<p class="empty">Ainda não há mensagens por aqui. 👋</p>';
     log.scrollTop=log.scrollHeight;
     log.querySelectorAll('.chn').forEach(b=>b.onclick=()=>{if(multiplayer.souEu(b.dataset.de))return;const op=prompt(b.dataset.nome+'\\n1 — Silenciar\\n2 — Denunciar (ofensa, assédio ou pedido de contato)');if(op==='1'){multiplayer.silenciar(b.dataset.de);feedback='Jogador silenciado.';}else if(op==='2'){multiplayer.denunciar(b.dataset.de);feedback='Denúncia enviada.';}controls();});
     controls();
@@ -682,7 +682,7 @@ function ligarChat() {
     const sent={text:t,at:Date.now(),cid:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)};pending=sent;feedback='';controls();timer=setTimeout(()=>{if(pending===sent)finish(false,multiplayer.chatHttp()?'Sem confirmação. Confira a conversa antes de tentar novamente.':'Servidor antigo não confirmou o chat. A atualização do servidor é necessária.');},16000);if(!await multiplayer.enviarChat(t,sent.cid)&&pending===sent)finish(false,'Não foi possível enviar. Seu texto foi mantido.');
   }
   const feed=$('#chatFeed');
-  function noFeed(m){if(!feed||!box.hidden||!jogo?.on)return;const el=document.createElement('div');el.className='cf'+(multiplayer.souEu(m.de)?' eu':'');
+  function noFeed(m){if(!feed||!box.hidden||!jogo?.on)return;const el=document.createElement('div');el.className='cf'+(multiplayer.souEu(m.de)?' eu':'')+(m.admin?' adm':'');
     el.innerHTML=`<b>${multiplayer.souEu(m.de)?'Você':esc(m.nome)}</b> ${esc(m.texto)}`;feed.appendChild(el);while(feed.children.length>4)feed.firstChild.remove();
     const dur=multiplayer.tempoBalao(m.texto)+3000;setTimeout(()=>el.classList.add('sai'),dur);setTimeout(()=>el.remove(),dur+700);}
   if(feed)feed.onclick=()=>toggle(true);

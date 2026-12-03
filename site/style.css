@@ -687,3 +687,6 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 #mg .digZone { background: linear-gradient(180deg, #6BE0A0, #3FAE72); }
 #mg .digNeedle { border-radius: 2px; }
 #mg .avBody canvas { border-radius: 12px; image-rendering: auto; }
+
+/* aviso oficial da equipe no chat */
+#chatLog .chm.adm{background:linear-gradient(135deg,#5a3d00,#2a2200);border:2px solid #FFD166;margin:6px 0;box-shadow:0 0 10px #ffd16655;}#chatLog .chm.adm .chn{color:#FFD166;font-weight:900;}#chatLog .chm.adm span{color:#fff;font-weight:700;}#chatFeed .cf.adm{background:#3d2a00;border:2px solid #FFD166;}#chatFeed .cf.adm b{color:#FFD166;}

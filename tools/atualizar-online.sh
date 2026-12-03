@@ -13,6 +13,14 @@ for f in $ARQS; do node --check "$REPO/api/$f"; done
 /usr/local/sbin/guaraparipixel-backup
 mkdir -p "$BK"; cp -a "$ROOT"/*.mjs "$BK"/ 2>/dev/null || true
 for f in $ARQS; do install -o root -g gp-online -m 640 "$REPO/api/$f" "$ROOT/$f"; done
+# chave do aviso oficial no chat (📢 Guarapari Pixel): uma cópia pro servidor (gp-online) e outra pro operador (tools/aviso-chat.mjs)
+TOK_SRV="$ROOT/data/admin-chat.token"; TOK_OP="$REPO/bot/data/.admin-chat.token"
+if [ ! -s "$TOK_SRV" ] || [ ! -s "$TOK_OP" ]; then
+  T=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  printf '%s' "$T" | install -o gp-online -g gp-online -m 600 /dev/stdin "$TOK_SRV"
+  mkdir -p "$REPO/bot/data"; printf '%s' "$T" | install -o operador -g operador -m 600 /dev/stdin "$TOK_OP"; unset T
+  echo 'chave do aviso no chat criada'
+fi
 systemctl restart guaraparipixel-online
 ok=0; for i in $(seq 1 20); do sleep 1; if curl -fsS http://127.0.0.1:5191/api/saude >/dev/null 2>&1; then ok=1; break; fi; done
 if [ "$ok" != 1 ]; then

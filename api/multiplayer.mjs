@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
 import { initConquistas, observarTesouro, resumoTesouro, observarGotham, resumoGotham } from './conquistas.mjs';
@@ -61,6 +61,14 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='OPTIONS')return reply(req,res,204,{});
     if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
     const ip=req.socket.remoteAddress;
+    // aviso oficial no chat (📢 Guarapari Pixel): só de dentro da própria VPS, sem passar pelo proxy, e com a chave de data/admin-chat.token
+    if(p==='/api/admin/aviso'&&req.method==='POST'){
+      if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(ip)||req.headers['x-forwarded-for']||req.headers['x-real-ip'])return reply(req,res,404,{erro:'Não encontrado'});
+      let chave='';try{chave=readFileSync(dir+'/admin-chat.token','utf8').trim();}catch{}
+      const dada=String(req.headers['x-admin-token']||''),h1=createHash('sha256').update(dada).digest(),h2=createHash('sha256').update(chave).digest();
+      if(chave.length<20||!timingSafeEqual(h1,h2))return reply(req,res,403,{erro:'Chave inválida'});
+      const b=await body(req);const r=avisoAdmin(b.texto);return reply(req,res,r?200:400,r||{erro:'Escreva o aviso (até 200 letras).'});
+    }
     if(p==='/api/session'&&req.method==='POST'){
       if(!limit('new:'+ip,200,60000))return reply(req,res,429,{erro:'Aguarde'});
       const b=await body(req);let a;let recovery;
@@ -132,7 +140,7 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){reply(req,res,e.status||400,{erro:e.status?e.message:'Requisição inválida: '+e.message});}
 });
 // ---- chat da cidade: só texto curto, sem link/telefone/contato, filtro de palavrão, limite por pessoa, denúncia
-const historico=db.prepare('SELECT id,de,nome,texto,at FROM chat WHERE apagada=0 ORDER BY seq DESC LIMIT 40').all().reverse().map(m=>({type:'chat',...m})), denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
+const historico=db.prepare('SELECT id,de,nome,texto,at FROM chat WHERE apagada=0 ORDER BY seq DESC LIMIT 40').all().reverse().map(m=>({type:'chat',...m,...(m.de==='admin'?{admin:true}:{})})), denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
 const PALAVROES=/\b(porra|caralh\w*|merda|puta\w*|fdp|buceta|viad\w*|corno|arrombad\w*|cu|pau no|vsf|vtnc|pqp|desgraç\w*|otari\w*|idiota|retardad\w*|macaco)\b/gi;
 const CONTATO=/(https?:|www\.|\.com|\.br|wa\.me|whats|zap|zapzap|telegram|discord|insta(gram)?|tiktok|face(book)?|me chama|meu numero|meu número|\d[\d\s().-]{7,}\d)/i;
 function limparChat(t){t=String(t||'').normalize('NFC').replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,120);if(!t)return null;if(CONTATO.test(t))return {bloqueado:'Por segurança, não dá pra mandar link, telefone ou rede social no chat.'};return {texto:t.replace(PALAVROES,m=>'*'.repeat(m.length))};}
@@ -147,8 +155,13 @@ function falar(id,peer,b){
   const m={type:'chat',id:randomBytes(6).toString('hex'),cid,de:id,nome:h?'@'+h.u:(st?.nome||'Visitante'),texto:r.texto,at:t};
   historico.push(m);if(historico.length>40)historico.shift();try{run('INSERT OR IGNORE INTO chat(id,de,nome,texto,at) VALUES(?,?,?,?,?)',m.id,m.de,m.nome,m.texto,m.at);}catch{}for(const q of peers.values())send(q.ws,m);return m;
 }
+function avisoAdmin(texto){
+  const t=String(texto||'').normalize('NFC').replace(/[ -<>]/g,'').replace(/s+/g,' ').trim().slice(0,200);if(!t)return null;
+  const m={type:'chat',id:randomBytes(6).toString('hex'),de:'admin',nome:'📢 Guarapari Pixel',admin:true,texto:t,at:now()};
+  historico.push(m);if(historico.length>40)historico.shift();try{run('INSERT OR IGNORE INTO chat(id,de,nome,texto,at) VALUES(?,?,?,?,?)',m.id,m.de,m.nome,m.texto,m.at);}catch{}for(const q of peers.values())send(q.ws,m);return m;
+}
 function denunciar(id,b){
-  const alvo=String(b.de||'');if(!alvo||alvo===id||!peers.has(alvo)&&!historico.some(m=>m.de===alvo))return;
+  const alvo=String(b.de||'');if(!alvo||alvo==='admin'||alvo===id||!peers.has(alvo)&&!historico.some(m=>m.de===alvo))return;
   const set=denuncias.get(alvo)||new Set();set.add(id);denuncias.set(alvo,set);
   if(set.size>=3){try{run('UPDATE chat SET apagada=1 WHERE de=?',alvo);}catch{}caladoAte.set(alvo,now()+24*3600e3);denuncias.delete(alvo);for(let i=historico.length-1;i>=0;i--)if(historico[i].de===alvo)historico.splice(i,1);for(const q of peers.values())send(q.ws,{type:'chat_apagar',de:alvo});}
 }
