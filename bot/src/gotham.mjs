@@ -65,7 +65,8 @@ export function criarPlantao({ db, log, E, botDir }) {
     if (meu && (k === 'zerei' || k === 'premio')) { // já mandou o código: não pede de novo
       if (meu.motivo) return `🔎 Teu código já tá comigo, @${u}! Ele tá na conferência da equipe; assim que fechar eu te aviso por aqui 🦇`;
       const pos = ranking().findIndex(r => r.u === u) + 1;
-      if (g.anunciado) return g.campeao?.u === u ? `🏆 Você é o campeão, @${u}! Já te mandei aqui como recebe o prêmio 💸` : `✅ Teu código já tá registrado, @${u} (zerou em ${mmss(meu.seg)}). O campeão já foi anunciado nos stories, mas os mais rápidos aparecem no próximo episódio 🎬`;
+      if (g.anunciado && g.campeao?.u === u && /@|\d{4,}|\bpix\b|\bcpf\b|\bchave\b/i.test(texto)) { log(`GOTHAM campeão @${u} mandou dado pra pagamento: conferir à mão (não fica no log)`); return `🏆 Recebi, @${u}! O Pix é feito à mão pela equipe, e só pra um adulto responsável por você. Pede pro teu pai, mãe ou responsável mandar uma mensagem aqui confirmando que tá de acordo, e não precisa mandar mais nenhum dado pessoal por aqui 💛`; }
+      if (g.anunciado) return g.campeao?.u === u ? `🏆 Você é o campeão, @${u}! Pra receber, pede pra um adulto responsável por você mandar mensagem aqui no direct: a equipe combina com ele 💸` : `✅ Teu código já tá registrado, @${u} (zerou em ${mmss(meu.seg)}). O campeão já foi anunciado nos stories, mas os mais rápidos aparecem no próximo episódio 🎬`;
       return `✅ Teu código já tá registrado, @${u}! Zerou em ${mmss(meu.seg)} e por enquanto você é o ${pos}º. Não precisa mandar de novo: o campeão sai nos stories assim que fechar a conferência 🦇`;
     }
     if (Date.now() < GOTHAM_ABRE_MS && k !== 'premio') return R.antes(faltam());

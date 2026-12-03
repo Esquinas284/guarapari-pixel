@@ -11,7 +11,11 @@ export function codigoVitoria(arroba, tempoMs, fimMs) {
 }
 // devolve { seg, fim } se o código bate com o @, null se não tem código, { invalido: true } se tem mas não bate
 export function lerVitoria(texto, u) {
-  const m = String(texto || '').toUpperCase().match(/\bGZ([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})\b/);
+  let m = String(texto || '').toUpperCase().match(/\bGZ([0-9A-Z]{3})([0-9A-Z]{3})([0-9A-Z]{4})\b/);
+  if (!m) { // quem joga rápido tem código começando com "GZ0" e às vezes esquece o 0: tenta com ele (a conferência ainda vale)
+    const c = String(texto || '').toUpperCase().match(/\bGZ([0-9A-Z]{9})\b/);
+    if (c) { const s = '0' + c[1]; m = ['GZ' + s, s.slice(0, 3), s.slice(3, 6), s.slice(6)]; }
+  }
   if (!m) return null;
   const seg = parseInt(m[1], 36), min = parseInt(m[2], 36);
   if (parseInt(m[3], 36) !== conf(u, seg, min)) return { invalido: true, codigo: m[0] };

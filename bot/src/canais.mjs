@@ -11,9 +11,11 @@ const lerJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'));
 const gravarJSON = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(o, null, 1)); fs.renameSync(t, f); };
 const JANELA = 23.5 * 3600e3; // a Meta só deixa responder DM até 24 h depois da última mensagem da pessoa
 // só o que é cadastro mesmo (NOME + PROFISSÃO, VOTO, código de visual) recebe resposta automática; o resto vai pra caixa
-const cadastroPadrao = (t, u) => /voto/i.test(t) || /G(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11}|R[0-9A-Z]{13})/.test(t.toUpperCase()) || ['cidadao', 'crime'].includes(parseComment(t, u).kind);
+const cadastroPadrao = (t, u) => /\bvoto\b/i.test(t) || /\bG(?:P[0-9A-Z]{9}|Q[0-9A-Z]{11}|R[0-9A-Z]{13})\b/.test(t.toUpperCase()) || ['cidadao', 'crime'].includes(parseComment(t, u).kind);
 const paraDM = t => t.replace(/\bComenta\b/g, 'Manda').replace(/\bcomenta\b/g, 'manda').replace(/\bcomentário\b/g, 'mensagem');
 
+// não deixa e-mail, telefone, CPF ou chave Pix no log do robô (LGPD)
+const esconder = t => String(t || '').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[e-mail]').replace(/\d[\d\s()./-]{6,}\d/g, '[número]');
 export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu, plantao = null }) {
   const dir = path.join(botDir, 'data');
   const pubDir = path.join(dir, 'publicacoes'), saidaDir = path.join(dir, 'dm-saida');
@@ -90,7 +92,7 @@ export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu, planta
           acao = k === 'ofensa' ? 'ofensa' : k === 'cidadao' || k === 'crime' ? 'caixa (parece cadastro)' : 'caixa';
         }
         dm.caixa.push({ conv: cv.id, de, u, texto: texto.slice(0, 1000), em, acao, resp, antiga: primeira || undefined, respondida: em <= nossa ? 'você respondeu pelo app' : undefined });
-        log(`DM @${u}: "${texto.slice(0, 80)}" -> ${acao}${resp ? ' | ' + resp : ''}`);
+        log(`DM @${u}: "${esconder(texto).slice(0, 80)}" -> ${acao}${resp ? ' | ' + resp : ''}`);
       }
     }
     dm.iniciado = true;
