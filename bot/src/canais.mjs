@@ -66,6 +66,9 @@ export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu }) {
     let n = 0;
     for (const cv of convs) {
       const msgs = (cv.messages?.data || []).slice().sort((a, b) => Date.parse(a.created_time) - Date.parse(b.created_time));
+      // você respondeu pelo celular? marca as mensagens anteriores à sua última resposta
+      const nossa = Math.max(0, ...msgs.filter(m => m.from?.username === eu()).map(m => Date.parse(m.created_time) || 0));
+      if (nossa) for (const c of dm.caixa) if (c.conv === cv.id && c.em <= nossa && !c.respondida) c.respondida = 'você respondeu pelo app';
       for (const m of msgs) {
         if (dm.vistas[m.id]) continue;
         dm.vistas[m.id] = Date.now();
@@ -85,7 +88,7 @@ export function criarCanais({ ig, db, decide, log, botDir, E, dryRun, eu }) {
           const k = parseComment(texto, u).kind; // só uma dica pra você na caixa (não cadastra nada)
           acao = k === 'ofensa' ? 'ofensa' : k === 'cidadao' || k === 'crime' ? 'caixa (parece cadastro)' : 'caixa';
         }
-        dm.caixa.push({ conv: cv.id, de, u, texto: texto.slice(0, 1000), em, acao, resp, antiga: primeira || undefined });
+        dm.caixa.push({ conv: cv.id, de, u, texto: texto.slice(0, 1000), em, acao, resp, antiga: primeira || undefined, respondida: em <= nossa ? 'você respondeu pelo app' : undefined });
         log(`DM @${u}: "${texto.slice(0, 80)}" -> ${acao}${resp ? ' | ' + resp : ''}`);
       }
     }

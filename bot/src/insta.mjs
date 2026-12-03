@@ -3,7 +3,7 @@
 //   node src/insta.mjs nova story|reel <arquivo> ["legenda"]   cria um rascunho (imagem vira vídeo curto)
 //   node src/insta.mjs aprovar <id> [21:30 | 2026-12-05T21:30]  aprova (e agenda, horário de Brasília)
 //   node src/insta.mjs cancelar <id>
-//   node src/insta.mjs dms [quantas]                  caixa de DMs (o robô guarda, não responde conversa)
+//   node src/insta.mjs dms [quantas] [pendentes]      caixa de DMs (o robô guarda, não responde conversa)
 //   node src/insta.mjs responder @usuario "texto"     manda uma resposta que você aprovou
 //   node src/insta.mjs permissoes                     confere o que o token da Meta deixa fazer
 import fs from 'node:fs';
@@ -63,9 +63,10 @@ if (cmd === 'nova') {
   const c = lerJSON(path.join(botDir, 'data/caixa-dm.json'), null);
   if (!c) { console.log('caixa vazia (ligue DMS=1 no .env e reinicie o robô)'); process.exit(0); }
   console.log(`caixa de DMs (${c.modo}) · atualizada ${brt(Date.parse(c.atualizado))}\n`);
-  for (const m of c.mensagens.slice(-(Number(a[0]) || 30))) {
+  const so = a.includes('pendentes'); // só as que ninguém respondeu e ainda dá tempo
+  for (const m of c.mensagens.filter(m => !so || (!m.respondida && !m.resp && Date.now() - m.em < 24 * 3600e3)).slice(-(Number(a[0]) || 30))) {
     const resta = 24 - (Date.now() - m.em) / 3600e3;
-    console.log(`${brt(m.em)} @${m.u}: ${m.texto || '(foto/áudio/figurinha)'}\n   → ${m.acao}${m.resp ? ': ' + m.resp : ''}${m.respondida && !m.resp ? ' · respondida: ' + m.respondida : ''}${resta > 0 ? ` · dá pra responder por mais ${resta.toFixed(0)} h` : ' · passou das 24 h'}`);
+    console.log(`${brt(m.em)} @${m.u}: ${m.texto || '(foto/áudio/figurinha)'}\n   → ${m.acao}${m.resp ? ': ' + m.resp : ''}${m.respondida ? ' · ✔ ' + m.respondida : ''}${resta > 0 ? ` · dá pra responder por mais ${resta.toFixed(0)} h` : ' · passou das 24 h'}`);
   }
 } else if (cmd === 'responder') {
   const [u, ...t] = a, texto = t.join(' ').trim();
