@@ -1,6 +1,8 @@
 // Jogos de trabalho de Guarapari Pixel: cada profissão tem o seu. Ficam mais difíceis com o nível da profissão (nv 1–10).
 // Todos devolvem { pontos, estrelas (0–3), max } ou null se a pessoa fechar. Toque no desenho (canvas) ou no botão.
-import { overlay, entrada, particulas, estoura, vib } from './minigames.js';
+import { overlay, entrada, particulas, estoura, vib, hd, caixa } from './minigames.js';
+import { desenharBonecoHD } from './boneco.js';
+let CTX = null; // canvas HD do jogo aberto (pros bonecos)
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const sorteia = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -13,6 +15,11 @@ function jogo(titulo, ajuda, som, criar) {
   return new Promise(resolve => {
     const ui = overlay(titulo, 'TOQUE NO DESENHO');
     const btn = ui.el.querySelector('.mgbtn'); btn.style.display = 'none';
+    // desenho em alta: mesmas coordenadas 300 x 190, letra mais limpa (Pixelify) e bonecos HD
+    const c = hd(ui); CTX = c;
+    const escura = cor => { const m = /^#([0-9a-f]{6})$/i.exec(cor); if (!m) return false; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) < 110; };
+    ui.txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { const e = escura(cor); c.save(); c.font = `bold ${Math.round(tam * 1.5)}px "Pixelify Sans",sans-serif`; c.textAlign = al; c.lineJoin = 'round';
+      c.lineWidth = e ? 1.6 : Math.max(2.4, tam * .45); c.strokeStyle = e ? 'rgba(255,255,255,.85)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); };
     const st = { fim: false };
     let raf, last = performance.now(), off, finalTimer, closed=false;
     const sair = r => { if(closed)return;closed=true;clearTimeout(finalTimer);off?.();cancelAnimationFrame(raf);ui.close();resolve(r); };
@@ -26,23 +33,27 @@ function jogo(titulo, ajuda, som, criar) {
     ui.msg(ajuda);
     const g = criar(ui, st, acabar);
     off = entrada(ui, { toque: p => { if (!st.fim) g.toque?.(p); } });
-    const loop = now => { if(closed)return;const dt = Math.min(0.05, (now - last) / 1000); last = now; g.draw(dt, now / 1000); particulas(ui.P, dt); raf = requestAnimationFrame(loop); };
+    const loop = now => { if(closed)return;const dt = Math.min(0.05, (now - last) / 1000); last = now; c.setTransform(3, 0, 0, 3, 0, 0); c.textAlign = 'center'; g.draw(dt, now / 1000); particulas(ui.P, dt); raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
   });
 }
-// botão desenhado no canvas
+// botão desenhado no canvas: arredondado, com degradê, brilho e sombra
+const clarear = (hex, f) => { const m = /^#([0-9a-f]{6})$/i.exec(hex); if (!m) return hex; const n = parseInt(m[1], 16), k = v => Math.round(v + (255 - v) * f); return `rgb(${k(n >> 16)},${k((n >> 8) & 255)},${k(n & 255)})`; };
 function botao(ui, r, txt, cor = '#FFD166', tam = 7, sel = false) {
-  const { P, txt: T } = ui; P(r.x, r.y, r.w, r.h, '#0B1730'); P(r.x + 2, r.y + 2, r.w - 4, r.h - 4, sel ? '#FFFFFF' : cor);
-  T(txt, r.x + r.w / 2, r.y + r.h / 2 + tam / 2, '#0B1730', tam);
+  const c = ui.c, base = sel ? '#FFFFFF' : cor;
+  caixa(c, r.x, r.y + 2, r.w, r.h, 6, 'rgba(11,23,48,.35)');
+  const g = c.createLinearGradient(0, r.y, 0, r.y + r.h); g.addColorStop(0, clarear(base, .4)); g.addColorStop(1, base);
+  c.fillStyle = g; c.beginPath(); if (c.roundRect) c.roundRect(r.x, r.y, r.w, r.h, 6); else c.rect(r.x, r.y, r.w, r.h); c.fill();
+  c.strokeStyle = sel ? '#27AE60' : 'rgba(11,23,48,.6)'; c.lineWidth = sel ? 2 : 1; c.stroke();
+  caixa(c, r.x + 3, r.y + 2, r.w - 6, r.h * .3, 4, 'rgba(255,255,255,.3)');
+  c.fillStyle = '#0B1730';
+  if (txt) ui.txt(txt, r.x + r.w / 2, r.y + r.h / 2 + tam * .6, '#0B1730', tam);
 }
-// bonequinho simples dos jogos (8x14)
+// bonequinho dos jogos: o mesmo boneco HD da cidade (x = centro, y = topo da cabeça, ~14 de altura)
 function pessoa(P, x, y, { pele = '#E8B48F', camisa = '#2E86C1', cabelo = '#3B2A1E', calca = '#2C3E50', chapeu = null, oculos = false } = {}, mexe = 0) {
-  P(x - 4, y + 13, 9, 1, 'rgba(0,0,0,.25)');
-  P(x - 2, y + 9, 2, 4 - mexe, calca); P(x + 1, y + 9, 2, 3 + mexe, calca);
-  P(x - 3, y + 4, 7, 5, camisa); P(x - 4, y + 5, 1, 3, pele); P(x + 4, y + 5, 1, 3, pele);
-  P(x - 2, y, 5, 4, pele); P(x - 2, y - 1, 5, 1, cabelo);
-  if (chapeu) { P(x - 3, y - 2, 7, 1, chapeu); P(x - 2, y - 3, 5, 1, chapeu); }
-  if (oculos) P(x - 2, y + 1, 5, 1, '#1B1B1B'); else { P(x - 1, y + 1, 1, 1, '#1B1B1B'); P(x + 1, y + 1, 1, 1, '#1B1B1B'); }
+  if (!CTX) return;
+  const o = { skin: pele, hair: cabelo, hs: 'curto', shirt: camisa, pants: calca, shoes: '#2C2C2C', hatT: chapeu ? 'bone' : 'nenhum', hatColor: chapeu || '#FFFFFF', oculos: oculos ? 'escuros' : 'nenhum', acc: 'nenhum', fantasia: 'nenhuma', estampa: 'lisa', barba: 'nenhuma' };
+  CTX.save(); CTX.translate(x + .5, y + 14); CTX.scale(1.9, 1.9); desenharBonecoHD(CTX, 0, 0, o, mexe ? .1 : .4, { walk: true }); CTX.restore();
 }
 
 // ================= MÉDICO: consultório do Posto de Saúde =================

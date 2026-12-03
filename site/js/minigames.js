@@ -42,6 +42,26 @@ const fx = []; // partículas
 export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) P(f.x, f.y, 2, 2, f.c); } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
 export const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
 
+// ---- canvas HD comum aos mini-games: desenho suave, coordenadas continuam 300 x 190 ----
+const KHD = 3;
+export function hd(ui) { ui.cv.width = 300 * KHD; ui.cv.height = 190 * KHD; ui.cv.style.imageRendering = 'auto'; const c = ui.c; c.setTransform(KHD, 0, 0, KHD, 0, 0); c.imageSmoothingEnabled = true; return c; }
+const hdReset = c => c.setTransform(KHD, 0, 0, KHD, 0, 0);
+export function rotulo(c, t, x, y, cor = '#FFFFFF', tam = 12, al = 'center', borda = '#0B1730') { c.save(); c.font = `bold ${tam}px "Pixelify Sans",sans-serif`; c.textAlign = al; c.lineJoin = 'round'; c.lineWidth = Math.max(2, tam / 4); c.strokeStyle = borda; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); }
+export function caixa(c, x, y, w, h, r, cor) { c.fillStyle = cor; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill(); }
+// placar padrão: número grande + linha de baixo (recorde, metros, erros…)
+function placar(c, n, sub, x = 6, y = 6) { caixa(c, x, y, 74, 32, 6, 'rgba(11,23,48,.72)'); c.save(); c.textAlign = 'left'; c.font = 'bold 17px "Pixelify Sans",sans-serif'; c.fillStyle = '#FFD166'; c.fillText(String(n), x + 7, y + 19); c.font = '8px "Pixelify Sans",sans-serif'; c.fillStyle = '#B8E0D2'; c.fillText(sub, x + 7, y + 28); c.restore(); }
+// textos que sobem e somem (+1, PERFEITO…)
+function pops(c, lista, now) { for (const p of lista) { const e = (now - p.t) / 750; if (e > 1) continue; c.save(); c.globalAlpha = Math.min(1, 1.8 - e * 1.8); rotulo(c, p.txt, p.x, p.y - e * 20, p.cor || '#FFD166', p.tam || 10); c.restore(); } while (lista.length && now - lista[0].t > 750) lista.shift(); }
+// céu de Guarapari: degradê, sol com brilho e nuvens andando
+function ceu(c, h, ts, sx = 258, sy = 14) {
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5AB8F0'); g.addColorStop(1, '#CDEEFB'); c.fillStyle = g; c.fillRect(0, 0, 300, h);
+  c.save(); c.globalCompositeOperation = 'lighter'; const sg = c.createRadialGradient(sx, sy, 2, sx, sy, 34); sg.addColorStop(0, 'rgba(255,240,180,.95)'); sg.addColorStop(.25, 'rgba(255,220,120,.4)'); sg.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = sg; c.fillRect(sx - 40, 0, 80, h); c.restore();
+  c.fillStyle = '#FFF6D5'; c.beginPath(); c.arc(sx, sy, 6, 0, 7); c.fill();
+  for (const [x0, y, s] of [[40, 13, 1], [180, 9, .7], [110, 24, .55]]) { const x = (x0 + ts * 4 * s) % 340 - 20; c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(x, y, 14 * s, 4 * s, 0, 0, 7); c.ellipse(x + 8 * s, y - 3 * s, 9 * s, 4.5 * s, 0, 0, 7); c.fill(); }
+}
+const LOOK_PADRAO = { skin: '#E8B48F', hair: '#3B2A1E', hs: 'curto', shirt: '#2EC4B6', pants: '#2C3E50', shoes: '#F2F2F2', hatT: 'bone', hatColor: '#FFD166', oculos: 'nenhum', acc: 'nenhum', fantasia: 'nenhuma', estampa: 'regata', barba: 'nenhuma' };
+const fimMsg = (pts, recorde) => pts > recorde && recorde > 0 ? ' 🏆 <b>NOVO RECORDE!</b>' : recorde ? ` Recorde: ${recorde}` : '';
+
 // ================= PESCARIA 3.0: mais justa e mais gostosa =================
 // espera: a boia belisca antes de afundar (tocar cedo só avisa); fisgou: 1,6 s pra puxar
 // briga: segure pra puxar; a tensão sobe devagar e cai rápido ao soltar; a arrancada é avisada antes; a linha só
@@ -64,7 +84,8 @@ export function pescar(som = () => {}, op = {}) {
     const acaba = ok => { if (fim) return; fim = true; puxando = false; registra(ok); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? { ...peixe, cm } : null); }, ok ? 2300 : 1800); };
     ui.el.querySelector('.mgx').onclick = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve(null); };
     ui.msg(sorte ? '🍀 <b>Sorte de pescador!</b> Esse vai ser mais manso. Espera a boia <b>afundar</b>…' : 'Espera a boia <b>afundar</b>… beliscada não conta!');
-    const fisgar = () => { fase = 'briga'; som('oi'); vib(40); ui.msg('Fisgou! <b>Segure</b> pra puxar · <b>solte</b> quando ficar vermelho'); };
+    let segurando = false;
+    const fisgar = () => { fase = 'briga'; puxando = segurando; som('oi'); vib(40); ui.msg('Fisgou! <b>Segure</b> pra puxar · <b>solte</b> quando ficar vermelho'); };
     const off = entrada(ui, {
       toque: () => {
         if (fase === 'espera') {
@@ -73,23 +94,32 @@ export function pescar(som = () => {}, op = {}) {
           else { ui.msg(`✋ Calma! Ainda é só beliscada. Espera <b>afundar</b>.${cedo === 2 ? ' <small>(mais uma e ele foge)</small>' : ''}`); som('erro'); t0 = performance.now(); espera = 700 + Math.random() * 1200; }
         } else if (fase === 'fisgou') fisgar();
       },
-      segura: v => { puxando = v && fase === 'briga'; },
+      segura: v => { segurando = v; puxando = v && fase === 'briga'; },
     });
+    const c = hd(ui), eu = op.look || LOOK_PADRAO, aneis = []; let ultAnel = 0, fxAntes = fx0, dir = 1;
+    const SUP = 94.5; // linha d'água onde a boia flutua
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const { P, txt, c } = ui, t = now / 1000;
-      P(0, 0, 300, 60, '#8ECAE6'); P(0, 60, 300, 130, '#1A8FA0'); P(0, 60, 300, 2, '#B8F2EA');
-      for (let i = 0; i < 14; i++) P((i * 31 + t * 14) % 300, 70 + (i * 17) % 110, 6, 1, 'rgba(255,255,255,.3)');
-      P(0, 165, 300, 25, '#F4E3B5'); P(14, 118, 3, 50, '#6B4423');
-      let by = 92 + Math.sin(t * 3) * 2;
+      const { P } = ui, t = now / 1000;
+      hdReset(c); ceu(c, 62, t, 70, 16);
+      // Ilha Escalvada com o farol, lá no fundo
+      c.fillStyle = '#4F7F66'; c.beginPath(); c.moveTo(196, 62); c.quadraticCurveTo(222, 44, 250, 62); c.fill();
+      c.fillStyle = '#F2F2F2'; c.fillRect(226.5, 45, 3, 8); c.fillStyle = '#E63946'; c.fillRect(226.5, 47, 3, 1.5); c.fillRect(226.5, 50, 3, 1.5);
+      if (Math.sin(t * 2) > .3) { c.fillStyle = 'rgba(255,240,160,.85)'; c.beginPath(); c.arc(228, 44.5, 1.7, 0, 7); c.fill(); }
+      // mar com ondulação e luz entrando na água
+      let g = c.createLinearGradient(0, 60, 0, 190); g.addColorStop(0, '#2A9CC0'); g.addColorStop(.3, '#1D7F9E'); g.addColorStop(1, '#0A4262'); c.fillStyle = g; c.fillRect(0, 60, 300, 130);
+      c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(0, 60, 300, .8);
+      c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = .7; for (let i = 0; i < 6; i++) { const yy = 67 + i * 9; c.beginPath(); for (let x = 0; x <= 300; x += 6) c.lineTo(x, yy + Math.sin(x / 16 + t * (1 + i * .25) + i)); c.stroke(); }
+      c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const x = 90 + i * 55 + Math.sin(t * .5 + i) * 8; g = c.createLinearGradient(0, 100, 0, 190); g.addColorStop(0, 'rgba(120,220,255,.08)'); g.addColorStop(1, 'rgba(120,220,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x, 100); c.lineTo(x + 10, 100); c.lineTo(x + 28, 190); c.lineTo(x + 4, 190); c.fill(); } c.restore();
+      let by = 92 + Math.sin(t * 3) * 2, belisca = false;
       if (fase === 'espera') {
         const k = (now - t0) / espera;
-        if (k > 0.45 && Math.sin(t * 22) > 0.6) by += 2; // beliscadas: a boia treme antes de afundar
+        if (k > 0.45 && Math.sin(t * 22) > 0.6) { by += 2; belisca = true; } // beliscadas: a boia treme antes de afundar
         if (k >= 1) { fase = 'fisgou'; t0 = now; ui.msg('<b style="font-size:20px">‼ AFUNDOU! PUXA!</b>'); som('oi'); vib([30, 30, 30]); }
       }
       if (fase === 'fisgou') {
         by += 8 + Math.sin(t * 30) * 2;
-        const k = (now - t0) / janela; P(90, 40, 120, 6, '#0B1730'); P(91, 41, 118 * Math.max(0, 1 - k), 4, '#FFD166'); txt('!', 190, 80, '#E63946', 18);
+        const k = (now - t0) / janela; caixa(c, 120, 38, 140, 9, 4.5, 'rgba(11,23,48,.8)'); caixa(c, 122, 40, 136 * Math.max(0, 1 - k), 5, 2.5, '#FFD166'); rotulo(c, 'PUXA!', 190, 33, '#FFFFFF', 9); rotulo(c, '!', 190, 82, '#FF5A5F', 18);
         if (k >= 1) { ui.msg('🐟 Ele soltou a isca… da próxima, toque quando a boia afundar.'); som('erro'); fase = 'fim'; acaba(false); }
       }
       if (fase === 'briga') {
@@ -104,26 +134,57 @@ export function pescar(som = () => {}, op = {}) {
         if (vermelho > (peixe.raro === 'LENDÁRIO' ? 0.42 : 0.5)) { ui.msg('💥 A linha arrebentou! Solte quando ficar vermelho.'); som('erro'); vib(200); fase = 'fim'; acaba(false); }
         else if (progresso <= 0) { ui.msg('🐟 Ele escapou… puxe mais enquanto está verde.'); som('erro'); fase = 'fim'; acaba(false); }
         else if (progresso >= 1) { fase = 'pegou'; som('missao'); vib([40, 40, 90]); estoura(150, 100, '#FFD166', 18); ui.msg(`🎉 <b>${peixe.nome}</b> de <b>${cm} cm</b>! <small>(${peixe.raro})</small>`); acaba(true); }
-        by = 92 + (arrancada > 0 ? 6 : 2) + Math.sin(t * 9) * 2;
-        // barra de tensão com as zonas verde / amarela / vermelha sempre visíveis
-        P(20, 14, 260, 12, '#0B1730'); P(22, 16, 256 * 0.6, 8, '#1E4D2B'); P(22 + 256 * 0.6, 16, 256 * 0.25, 8, '#5A4A1A'); P(22 + 256 * 0.85, 16, 256 * 0.15, 8, '#5A1A22');
-        const tc = tensao > 0.85 ? '#E63946' : tensao > 0.6 ? '#FFD166' : '#27AE60'; P(22, 16, 256 * tensao, 8, tc);
-        txt('TENSÃO', 150, 11, '#FFFFFF', 7);
-        P(20, 34, 260, 8, '#0B1730'); P(22, 36, 256 * progresso, 4, '#FFD166'); txt('PUXADA', 150, 52, '#0B2545', 7);
-        if (tensao > 0.85 && Math.sin(t * 24) > 0) txt('SOLTA!', 150, 80, '#E63946', 12);
-        else if (aviso > 0 && Math.sin(t * 20) > 0) txt('VAI DAR ARRANCADA!', 150, 80, '#FF8C42', 8);
-        else if (arrancada > 0) txt('ARRANCADA!', 150, 80, '#E63946', 9);
-        else if (!puxando && tensao < 0.3) txt('PUXA!', 150, 80, '#27AE60', 9);
       }
+      // peixe brigando: sombra embaixo d'água
       const fy = 130 + Math.sin(t * 2) * 6, fxX = fase === 'briga' ? fx0 : 190;
-      c.strokeStyle = fase === 'briga' && tensao > 0.85 ? 'rgba(255,120,120,.95)' : 'rgba(255,255,255,.85)'; c.lineWidth = 1; c.beginPath(); c.moveTo(16, 118); c.lineTo(fase === 'briga' ? fxX : 190, fase === 'briga' ? fy - 6 : by); c.stroke();
-      if (fase !== 'briga' && fase !== 'pegou') { P(186, by - 4, 8, 4, '#E63946'); P(186, by, 8, 3, '#FFFFFF'); if (fase === 'fisgou') for (let i = 0; i < 3; i++) P(180 + i * 8, by + 4 + ((t * 20 + i * 3) % 6), 2, 1, '#FFFFFF'); }
-      if (fase === 'briga') { const big = peixe.id === 'marlim' ? 1.8 : 1; c.fillStyle = 'rgba(11,23,48,.45)'; c.fillRect(fxX - 12 * big, fy - 4, 24 * big, 8); c.fillRect(fxX + 10 * big, fy - 6, 5 * big, 12); }
+      if (Math.abs(fx0 - fxAntes) > .05) dir = fx0 > fxAntes ? 1 : -1; fxAntes = fx0;
+      if (fase === 'briga') { const big = peixe.id === 'marlim' ? 1.8 : 1, ab = Math.sin(t * 14) * 1.6; c.save(); c.translate(fxX, fy); c.scale(dir * big, big); c.fillStyle = 'rgba(6,26,44,.5)'; c.beginPath(); c.ellipse(0, 0, 12, 4.5, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(-10, 0); c.lineTo(-17, -5 + ab); c.lineTo(-17, 5 + ab); c.fill(); c.beginPath(); c.moveTo(-2, -4); c.lineTo(3, -8); c.lineTo(5, -4); c.fill(); c.restore(); }
+      // anéis na água (beliscada, fisgada e briga)
+      if ((belisca || fase === 'fisgou' || fase === 'briga') && now - ultAnel > (fase === 'briga' ? 260 : 330)) { ultAnel = now; aneis.push({ x: fase === 'briga' ? fxX : 190, t: now }); }
+      for (const a of aneis) { const e = (now - a.t) / 900; if (e > 1) continue; c.strokeStyle = `rgba(255,255,255,${.7 * (1 - e)})`; c.lineWidth = .8; c.beginPath(); c.ellipse(a.x, SUP, 4 + e * 16, (4 + e * 16) * .28, 0, 0, 7); c.stroke(); }
+      while (aneis.length && now - aneis[0].t > 900) aneis.shift();
+      // pedra onde você pesca
+      g = c.createLinearGradient(0, 140, 0, 190); g.addColorStop(0, '#9A95A2'); g.addColorStop(1, '#46424E'); c.fillStyle = g;
+      c.beginPath(); c.moveTo(0, 190); c.lineTo(0, 150); c.quadraticCurveTo(10, 141, 30, 143); c.quadraticCurveTo(52, 144, 58, 160); c.lineTo(68, 190); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.2)'; c.beginPath(); c.moveTo(3, 149); c.quadraticCurveTo(14, 143, 32, 145); c.lineTo(32, 147); c.quadraticCurveTo(14, 146, 3, 151); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.2; for (let i = 0; i < 3; i++) { const yy = 166 + i * 8 + Math.sin(t * 2 + i) * 1.5; c.beginPath(); c.ellipse(60 + i * 3, yy, 6, 1.6, 0, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
+      // você + vara (enverga com a tensão)
+      c.save(); c.translate(28, 144); c.scale(2.6, 2.6); desenharBonecoHD(c, 0, 0, eu, t, {}); c.restore();
+      const H = { x: 33, y: 134 }, puxa = fase === 'briga' ? tensao : 0, tip = { x: 68 + (fase === 'briga' ? (fxX - 190) * .04 : 0) - puxa * 6, y: 98 + puxa * 14 };
+      c.strokeStyle = '#3B2A1E'; c.lineCap = 'round'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(H.x - 3, H.y + 3); c.quadraticCurveTo(48, 116 + puxa * 8, tip.x, tip.y); c.stroke();
+      c.strokeStyle = '#E63946'; c.lineWidth = .8; c.beginPath(); c.moveTo(H.x - 3, H.y + 3); c.lineTo(H.x + 1, H.y - 1); c.stroke();
+      c.fillStyle = '#B8C0C8'; c.beginPath(); c.arc(H.x - 1, H.y + 2, 1.6, 0, 7); c.fill();
+      // linha
+      c.lineWidth = .6; c.strokeStyle = fase === 'briga' && tensao > 0.85 ? 'rgba(255,120,120,.95)' : 'rgba(255,255,255,.85)'; c.beginPath(); c.moveTo(tip.x, tip.y);
+      if (fase === 'briga') c.lineTo(fxX, fy - 6); else c.quadraticCurveTo((tip.x + 190) / 2, Math.max(tip.y, by) + 6, 190, by - 3); c.stroke();
+      // boia: metade vermelha, metade branca, com antena; afunda de verdade
+      if (fase !== 'briga' && fase !== 'pegou') {
+        c.save(); c.translate(190, by); c.fillStyle = '#FFD166'; c.fillRect(-.4, -8, .8, 5); c.fillStyle = '#E63946'; c.beginPath(); c.arc(0, 0, 3.6, Math.PI, 0); c.fill(); c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, 0, 3.6, 0, Math.PI); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(-1.3, -1.6, 1, .7, -.5, 0, 7); c.fill(); c.restore();
+        c.fillStyle = 'rgba(29,127,158,.78)'; c.fillRect(184, SUP, 12, 12); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(184, SUP, 12, .6);
+      }
+      if (fase === 'briga') {
+        // barra de tensão com as zonas verde / amarela / vermelha sempre visíveis
+        caixa(c, 18, 8, 264, 14, 7, 'rgba(11,23,48,.8)');
+        c.save(); c.beginPath(); c.roundRect ? c.roundRect(21, 11, 258, 8, 4) : c.rect(21, 11, 258, 8); c.clip();
+        c.fillStyle = '#1E4D2B'; c.fillRect(21, 11, 258 * .6, 8); c.fillStyle = '#5A4A1A'; c.fillRect(21 + 258 * .6, 11, 258 * .25, 8); c.fillStyle = '#5A1A22'; c.fillRect(21 + 258 * .85, 11, 258 * .15, 8);
+        const tc = tensao > 0.85 ? '#E63946' : tensao > 0.6 ? '#FFD166' : '#27AE60'; g = c.createLinearGradient(0, 11, 0, 19); g.addColorStop(0, '#FFFFFF'); g.addColorStop(.25, tc); g.addColorStop(1, tc); c.fillStyle = g; c.fillRect(21, 11, 258 * tensao, 8); c.restore();
+        c.fillStyle = '#FFFFFF'; c.fillRect(20 + 258 * tensao, 9, 1.4, 12); rotulo(c, 'TENSÃO', 26, 18, '#FFFFFF', 7, 'left');
+        caixa(c, 18, 25, 264, 11, 5.5, 'rgba(11,23,48,.8)'); caixa(c, 21, 27.5, Math.max(6, 258 * progresso), 6, 3, '#FFD166'); rotulo(c, 'PUXADA', 26, 33.5, '#0B1730', 6, 'left', 'rgba(255,255,255,.6)');
+        rotulo(c, '🐟', 21 + 258 * progresso, 34, '#FFFFFF', 8);
+        if (tensao > 0.85 && Math.sin(t * 24) > 0) rotulo(c, 'SOLTA!', 150, 80, '#FF5A5F', 14);
+        else if (aviso > 0 && Math.sin(t * 20) > 0) rotulo(c, 'VAI DAR ARRANCADA!', 150, 80, '#FF8C42', 10);
+        else if (arrancada > 0) rotulo(c, 'ARRANCADA!', 150, 80, '#FF5A5F', 11);
+        else if (!puxando && tensao < 0.3) rotulo(c, 'SEGURA PRA PUXAR!', 150, 80, '#7CF29A', 10);
+      }
       if (fase === 'pegou' || (fase === 'fim' && progresso >= 1)) {
         const px = 150, py = 100 - Math.abs(Math.sin(t * 4)) * 20, big = peixe.id === 'marlim' ? 2 : 1;
-        peixePraia(P,px,py,peixe.cor,big,peixe.id);
+        c.save(); c.globalCompositeOperation = 'lighter'; const rg = c.createRadialGradient(px, py, 2, px, py, 48); rg.addColorStop(0, 'rgba(255,220,120,.55)'); rg.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = rg; c.fillRect(px - 50, py - 50, 100, 100); c.restore();
+        c.save(); c.translate(px, 100); c.rotate(t * .6); c.fillStyle = 'rgba(255,240,180,.16)'; for (let i = 0; i < 10; i++) { c.rotate(Math.PI / 5); c.beginPath(); c.moveTo(0, 0); c.lineTo(-5, -60); c.lineTo(5, -60); c.fill(); } c.restore();
+        peixePraia(P, px, py, peixe.cor, big, peixe.id);
         if (big > 1) { P(px - 30, py + 4, 16, 2, '#9AA3AD'); P(px - 4, py - 10, 12, 10, '#163F73'); }
-        txt(`${cm} cm`, 150, 150, '#FFD166', 12);
+        rotulo(c, `${peixe.nome} · ${cm} cm`, 150, 150, '#FFD166', 13);
+        if (peixe.raro !== 'comum') rotulo(c, peixe.raro.toUpperCase(), 150, 164, peixe.raro === 'LENDÁRIO' ? '#FF8CFF' : '#7FD8FF', 9);
       }
       particulas(P, dt);
       raf = requestAnimationFrame(draw);
@@ -239,43 +300,87 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
 }
 
 // ================= SURF na Guaibura: pule as pedras, pegue conchas =================
-export function surf(som = () => {}) {
+export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
   return new Promise(resolve => {
     const ui = overlay('🏄 Surf na Guaibura', 'PULA!');
-    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, raf, last = performance.now(), t0 = performance.now();
+    const c = hd(ui), eu = look || LOOK_PADRAO;
+    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, raf, last = performance.now(), t0 = performance.now(), quedaT = 0, tilt = 0;
+    const spray = [], pop = [];
     const pts = () => Math.round(dist / 10) + conchas * 5;
+    const onda = (x, t) => 120 + Math.sin(x * 0.04 + t * 3) * 6;
     ui.msg('Toque pra <b>pular</b> as pedras e as boias. Conchas no ar valem pontos. A onda acelera!');
     const sair = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve({ pontos: pts(), conchas }); };
-    const bater = () => { fim = true; som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).`); setTimeout(sair, 2200); };
+    const bater = () => { fim = true; quedaT = performance.now(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); setTimeout(sair, 2400); };
     ui.el.querySelector('.mgx').onclick = sair;
-    const off = entrada(ui, { toque: () => { if (fim) return; if (!noAr) { vy = 230; noAr = true; som('oi'); vib(10); } } });
+    const off = entrada(ui, { toque: () => { if (fim) return; if (!noAr) { vy = 230; noAr = true; som('oi'); vib(10); for (let i = 0; i < 8; i++) spray.push({ x: 66 + Math.random() * 14, y: 122, vx: -30 - Math.random() * 50, vy: -40 - Math.random() * 60, t: .5 }); } } });
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const { P, txt } = ui, t = (now - t0) / 1000;
-      P(0, 0, 300, 190, '#8ECAE6'); P(0, 0, 300, 40, '#BFE8F5'); P(230, 18, 18, 18, '#FFD166');
+      const { P } = ui, t = (now - t0) / 1000;
       if (!fim) { vel += dt * 6; dist += vel * dt; prox -= dt;
-        if (prox <= 0) { const tipo = Math.random() < 0.28 ? 'concha' : Math.random() < 0.5 ? 'pedra' : 'boia'; obs.push({ x: 320, tipo, y: tipo === 'concha' ? 40 + Math.random() * 30 : 0 }); prox = Math.max(0.55, 1.4 - t * 0.02) * (0.7 + Math.random() * 0.7); }
+        if (prox <= 0) { const tipo = Math.random() < 0.28 ? 'concha' : Math.random() < 0.5 ? 'pedra' : 'boia'; obs.push({ x: 320, tipo, y: tipo === 'concha' ? 40 + Math.random() * 30 : 0, s: .85 + Math.random() * .35 }); prox = Math.max(0.55, 1.4 - t * 0.02) * (0.7 + Math.random() * 0.7); }
         vy -= 620 * dt; y += vy * dt; if (y <= 0) { y = 0; vy = 0; noAr = false; }
       }
-      for (let x = 0; x < 300; x += 4) { const h = 120 + Math.sin(x * 0.04 + t * 3) * 6; P(x, h, 4, 190 - h, '#1A8FA0'); P(x, h, 4, 2, '#FFFFFF'); }
-      P(0, 150, 300, 40, '#0D5876');
+      hdReset(c); ceu(c, 80, t);
+      // costão da Guaibura ao fundo (anda devagar: paralaxe)
+      const px = -((dist * 0.05) % 300);
+      for (const o of [0, 300]) { const b = px + o; c.fillStyle = '#477A60'; c.beginPath(); c.moveTo(b - 10, 80); c.quadraticCurveTo(b + 30, 52, b + 80, 62); c.quadraticCurveTo(b + 120, 70, b + 150, 80); c.fill();
+        c.fillStyle = '#6F6878'; c.beginPath(); c.moveTo(b + 150, 80); c.lineTo(b + 162, 68); c.lineTo(b + 176, 72); c.lineTo(b + 186, 80); c.fill(); c.fillStyle = '#5A8C70'; c.beginPath(); c.moveTo(b + 210, 80); c.quadraticCurveTo(b + 240, 64, b + 280, 80); c.fill(); }
+      let g = c.createLinearGradient(0, 78, 0, 120); g.addColorStop(0, '#2A86BE'); g.addColorStop(1, '#3BB8C8'); c.fillStyle = g; c.fillRect(0, 78, 300, 48);
+      c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = .7; for (let i = 0; i < 4; i++) { const yy = 84 + i * 8; c.beginPath(); for (let x = 0; x <= 300; x += 6) c.lineTo(x, yy + Math.sin(x / 13 + t * (1.4 + i * .3) + i) * 1.1); c.stroke(); }
+      // a onda que você surfa
+      c.beginPath(); c.moveTo(0, 190); for (let x = 0; x <= 300; x += 3) c.lineTo(x, onda(x, t)); c.lineTo(300, 190); c.closePath();
+      g = c.createLinearGradient(0, 110, 0, 190); g.addColorStop(0, '#46D0D4'); g.addColorStop(.35, '#1B8EAA'); g.addColorStop(1, '#0A4466'); c.fillStyle = g; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 1.8; c.beginPath(); for (let x = 0; x <= 300; x += 3) c.lineTo(x, onda(x, t) + .4); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = .8; c.beginPath(); for (let x = 0; x <= 300; x += 3) c.lineTo(x, onda(x, t) + 6 + Math.sin(x / 7 + t * 4)); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.22)'; for (let i = 0; i < 22; i++) { const sx = ((i * 53 - dist * .7) % 300 + 300) % 300, syy = 134 + (i * 29) % 52; c.fillRect(sx, syy, 4 + (i % 3) * 2, .7); }
+      // o tubo quebrando atrás de você
+      const lip = 66 + Math.sin(t * 2) * 3;
+      c.beginPath(); c.moveTo(0, 190); c.lineTo(0, lip); c.bezierCurveTo(18, lip - 7, 40, lip + 2, 46, lip + 15); c.quadraticCurveTo(36, lip + 11, 31, lip + 21); c.quadraticCurveTo(36, 104, 52, onda(52, t)); c.lineTo(52, 190); c.closePath();
+      g = c.createLinearGradient(0, 0, 52, 0); g.addColorStop(0, '#0B5578'); g.addColorStop(1, '#2AAFC3'); c.fillStyle = g; c.fill();
+      c.strokeStyle = '#FFFFFF'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, lip + 1); c.bezierCurveTo(18, lip - 6, 40, lip + 3, 46, lip + 15); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 12; i++) { const k = ((t * 1.6 + i * .37) % 1), sx = 34 + (i * 7) % 16 + k * 6, syy = lip + 16 + k * 40; c.globalAlpha = 1 - k; c.beginPath(); c.arc(sx, syy, 1.2 + (i % 3) * .4, 0, 7); c.fill(); } c.globalAlpha = 1;
+      // obstáculos e conchas
       for (const o of obs) {
         if (!fim) o.x -= vel * dt;
-        const base = 122 + Math.sin(o.x * 0.04 + t * 3) * 6;
-        if (o.tipo === 'pedra') { P(o.x - 8, base - 8, 16, 10, '#6E6A74'); P(o.x - 6, base - 11, 10, 4, '#8F8A96'); }
-        if (o.tipo === 'boia') { P(o.x - 5, base - 10, 10, 10, '#E63946'); P(o.x - 5, base - 6, 10, 2, '#FFFFFF'); }
-        if (o.tipo === 'concha' && !o.pego) { P(o.x - 3, base - o.y - 3, 6, 4, '#F7B2AD'); P(o.x - 2, base - o.y - 5, 4, 2, '#FFE8D6'); }
+        const base = onda(o.x, t) + 2;
+        if (o.tipo === 'pedra') { c.save(); c.translate(o.x, base); c.scale(o.s, o.s); g = c.createLinearGradient(0, -12, 0, 4); g.addColorStop(0, '#A29DAA'); g.addColorStop(1, '#4A4652'); c.fillStyle = g;
+          c.beginPath(); c.moveTo(-11, 4); c.lineTo(-9, -5); c.lineTo(-4, -11); c.lineTo(3, -10); c.lineTo(9, -4); c.lineTo(11, 4); c.closePath(); c.fill();
+          c.fillStyle = 'rgba(255,255,255,.25)'; c.beginPath(); c.moveTo(-8, -5); c.lineTo(-4, -10); c.lineTo(0, -9); c.lineTo(-5, -4); c.fill();
+          c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(0, 3.5, 13, 2.6, 0, 0, Math.PI); c.stroke(); c.restore(); }
+        if (o.tipo === 'boia') { const cy = base - 6 + Math.sin(t * 4 + o.x * .1) * 1.4; c.save(); c.beginPath(); c.arc(o.x, cy, 6, 0, 7); c.clip();
+          g = c.createRadialGradient(o.x - 2, cy - 2, .5, o.x, cy, 6); g.addColorStop(0, '#FF9A9E'); g.addColorStop(.5, '#E63946'); g.addColorStop(1, '#8E1B26'); c.fillStyle = g; c.fillRect(o.x - 6, cy - 6, 12, 12);
+          c.fillStyle = '#FFFFFF'; c.fillRect(o.x - 6, cy - 1.2, 12, 2.4); c.restore(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(o.x - 2.2, cy - 2.6, 1.4, .9, -.5, 0, 7); c.fill();
+          c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = .9; c.beginPath(); c.ellipse(o.x, base + 1, 9, 1.8, 0, 0, Math.PI); c.stroke(); }
+        if (o.tipo === 'concha' && !o.pego) { const cy = base - o.y + Math.sin(t * 5 + o.x) * 1.5;
+          c.save(); c.globalCompositeOperation = 'lighter'; g = c.createRadialGradient(o.x, cy, 1, o.x, cy, 11); g.addColorStop(0, 'rgba(255,220,140,.6)'); g.addColorStop(1, 'rgba(255,220,140,0)'); c.fillStyle = g; c.fillRect(o.x - 11, cy - 11, 22, 22); c.restore();
+          g = c.createLinearGradient(0, cy - 5, 0, cy + 4); g.addColorStop(0, '#FFE8E0'); g.addColorStop(1, '#F08A8A'); c.fillStyle = g; c.beginPath(); c.moveTo(o.x, cy + 4); c.arc(o.x, cy + 4, 7, Math.PI * 1.15, Math.PI * 1.85); c.closePath(); c.fill();
+          c.strokeStyle = 'rgba(160,60,70,.55)'; c.lineWidth = .5; for (let i = 1; i < 5; i++) { const a = Math.PI * (1.15 + i * .14); c.beginPath(); c.moveTo(o.x, cy + 4); c.lineTo(o.x + Math.cos(a) * 6.5, cy + 4 + Math.sin(a) * 6.5); c.stroke(); } }
         const sy = 112 - y;
         if (!fim && Math.abs(o.x - 70) < 9) {
-          if (o.tipo === 'concha' && !o.pego && Math.abs((base - o.y) - sy) < 16) { o.pego = true; conchas++; som('concha'); vib(15); estoura(70, sy, '#F7B2AD', 8); }
+          if (o.tipo === 'concha' && !o.pego && Math.abs((base - o.y) - sy) < 16) { o.pego = true; conchas++; som('concha'); vib(15); estoura(70, sy, '#F7B2AD', 8); pop.push({ x: 74, y: sy - 18, txt: '+5 🐚', t: now, cor: '#FFD1DC' }); }
           if ((o.tipo === 'pedra' || o.tipo === 'boia') && y < 9) bater();
         }
       }
       obs = obs.filter(o => o.x > -20);
-      const sy = 112 - y + Math.sin(t * 3) * 2;
-      P(58, sy + 8, 26, 3, '#FFD166'); P(60, sy + 11, 22, 1, '#E63946');
-      P(66, sy - 8, 6, 9, '#2EC4B6'); P(67, sy - 13, 4, 5, '#C98E66'); P(67, sy - 14, 4, 2, '#1B1B1B'); P(62, sy - 6, 4, 2, '#C98E66'); P(72, sy - 7, 4, 2, '#C98E66'); P(66, sy + 1, 2, 7, '#1A5276'); P(70, sy + 1, 2, 7, '#1A5276');
-      txt(String(pts()), 12, 22, '#0B2545', 12, 'left'); txt(`CONCHAS ${conchas}`, 288, 22, '#0B2545', 7, 'right');
+      // spray da prancha
+      if (!fim && !noAr && Math.random() < dt * 30) spray.push({ x: 58, y: 121 + Math.sin(t * 3) * 2, vx: -40 - Math.random() * 40, vy: -20 - Math.random() * 40, t: .45 });
+      c.fillStyle = 'rgba(255,255,255,.9)'; for (const s of spray) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 200 * dt; s.t -= dt; if (s.t > 0) { c.globalAlpha = Math.min(1, s.t * 2.5); c.beginPath(); c.arc(s.x, s.y, 1.1, 0, 7); c.fill(); } } c.globalAlpha = 1;
+      for (let i = spray.length - 1; i >= 0; i--) if (spray[i].t <= 0) spray.splice(i, 1);
+      // você na prancha
+      const sy = 112 - y + (fim ? 0 : Math.sin(t * 3) * 2);
+      tilt += ((noAr ? Math.max(-.35, Math.min(.35, -vy * .0016)) : Math.sin(t * 3) * .07) - tilt) * Math.min(1, dt * 10);
+      const kq = fim ? Math.min(1, (now - quedaT) / 900) : 0;
+      c.save(); c.translate(71, sy + 9 + kq * kq * 30); c.rotate(tilt + kq * 2.4); c.globalAlpha = 1 - kq * .8;
+      g = c.createLinearGradient(0, -2, 0, 3); g.addColorStop(0, '#FFE6A0'); g.addColorStop(1, '#F0A830'); c.fillStyle = g; c.beginPath(); c.ellipse(0, .5, 15, 2.4, 0, 0, 7); c.fill();
+      c.strokeStyle = '#E63946'; c.lineWidth = .8; c.beginPath(); c.moveTo(-13, .5); c.lineTo(13, .5); c.stroke(); c.fillStyle = '#0B1730'; c.beginPath(); c.moveTo(-10, 2.5); c.lineTo(-7, 2.5); c.lineTo(-9.5, 5); c.fill();
+      if (!fim) { c.save(); c.scale(2.5, 2.5); desenharBonecoHD(c, 0, -.4, eu, t, {}); c.restore(); }
+      c.restore();
+      if (fim && kq < 1) { c.strokeStyle = `rgba(255,255,255,${1 - kq})`; c.lineWidth = 1.2; c.beginPath(); c.ellipse(71, 124, 8 + kq * 26, 2 + kq * 5, 0, 0, 7); c.stroke(); }
+      pops(c, pop, now);
+      // placar
+      placar(c, pts(), recorde ? `recorde ${recorde}` : `${Math.round(dist / 10)} m`);
+      caixa(c, 226, 6, 68, 32, 6, 'rgba(11,23,48,.72)'); rotulo(c, `🐚 ${conchas}`, 260, 21, '#FFD1DC', 12); c.save(); c.font = '8px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#B8E0D2'; c.fillText(`onda ${(vel / 110).toFixed(1)}x`, 260, 33); c.restore();
+      if (!fim && t < 3.2 && Math.sin(t * 6) > -.3) rotulo(c, 'TOQUE = PULAR', 170, 62, '#FFFFFF', 12);
       particulas(P, dt);
       raf = requestAnimationFrame(draw);
     };
@@ -284,34 +389,65 @@ export function surf(som = () => {}) {
 }
 
 // ================= CAÇA AOS CARANGUEJOS na Areia Preta (25 s) =================
-export function caranguejos(som = () => {}) {
+export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
   return new Promise(resolve => {
     const ui = overlay('🦀 Caça aos caranguejos', 'TOQUE NOS CARANGUEJOS');
-    const tocas = []; for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) tocas.push({ x: 45 + i * 70, y: 55 + j * 50, ate: 0, ouro: false, pego: 0 });
-    let pontos = 0, erros = 0, fim = false, raf, t0 = performance.now(), last = t0, prox = 0;
+    const c = hd(ui);
+    const tocas = []; for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) tocas.push({ x: 45 + i * 70, y: 66 + j * 44, ate: 0, de: 0, ouro: false, pego: 0 });
+    let pontos = 0, erros = 0, combo = 0, fim = false, raf, t0 = performance.now(), last = t0, prox = 0;
+    const pop = [], furos = [];
     const DUR = 25;
-    ui.msg('Toque nos caranguejos antes que eles se escondam. O <b style="color:#B8860B">dourado</b> vale 5!');
+    ui.msg('Toque nos caranguejos antes que eles se escondam. O <b style="color:#B8860B">dourado</b> vale 5! A cada 5 sem errar: <b>+3</b>.');
     const sair = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve({ pontos }); };
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: p => {
       if (fim || !p) return; const now = performance.now();
       const tc = tocas.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 26 && t.ate > now);
-      if (tc) { pontos += tc.ouro ? 5 : 1; tc.ate = 0; tc.pego = now; tc.foiOuro = tc.ouro; som(tc.ouro ? 'missao' : 'concha'); vib(tc.ouro ? 40 : 15); estoura(tc.x, tc.y, tc.ouro ? '#FFD166' : '#E63946', tc.ouro ? 14 : 7); }
-      else { erros++; som('erro'); }
+      if (tc) { const v = tc.ouro ? 5 : 1; pontos += v; combo++; tc.ate = 0; tc.pego = now; tc.foiOuro = tc.ouro; som(tc.ouro ? 'missao' : 'concha'); vib(tc.ouro ? 40 : 15); estoura(tc.x, tc.y, tc.ouro ? '#FFD166' : '#E63946', tc.ouro ? 14 : 7);
+        pop.push({ x: tc.x, y: tc.y - 14, txt: '+' + v, t: now, cor: tc.ouro ? '#FFD166' : '#FFFFFF', tam: tc.ouro ? 13 : 10 });
+        if (combo % 5 === 0) { pontos += 3; pop.push({ x: 150, y: 60, txt: `COMBO x${combo}  +3`, t: now, cor: '#7CF29A', tam: 13 }); } }
+      else { erros++; combo = 0; som('erro'); furos.push({ x: p.x, y: p.y, t: now }); }
     } });
+    const caranguejo = (ouro, now, fug) => {
+      const c1 = ouro ? '#FFE08A' : '#F0605F', c2 = ouro ? '#B8860B' : '#A3222E', pe = Math.sin(now / 55), ab = (Math.sin(now / 110) + 1) * .35;
+      if (ouro) { c.save(); c.globalCompositeOperation = 'lighter'; const gg = c.createRadialGradient(0, 0, 1, 0, 0, 18); gg.addColorStop(0, 'rgba(255,220,120,.55)'); gg.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = gg; c.fillRect(-18, -18, 36, 36); c.restore(); }
+      c.strokeStyle = c2; c.lineWidth = 1.2; c.lineCap = 'round';
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const yy = -1 + i * 2.4, w = (i % 2 ? pe : -pe) * 1.2; c.beginPath(); c.moveTo(s * 6, yy); c.quadraticCurveTo(s * 10, yy - 2 + w, s * 12.5, yy + 2.5 + w); c.stroke(); }
+      for (const s of [-1, 1]) { c.strokeStyle = c2; c.lineWidth = 1.6; c.beginPath(); c.moveTo(s * 5, -3); c.quadraticCurveTo(s * 9, -6, s * 10.5, -8.5); c.stroke();
+        c.save(); c.translate(s * 11, -10); c.rotate(s * (fug ? .6 : .2)); c.fillStyle = c1; c.beginPath(); c.ellipse(0, 0, 3.4, 2.6, 0, 0, 7); c.fill();
+        c.fillStyle = c2; c.beginPath(); c.moveTo(s * -.5, -1.5); c.lineTo(s * 3.6, -2.8 - ab * 2); c.lineTo(s * 3.4, -.2); c.fill(); c.restore(); }
+      const gb = c.createRadialGradient(-2, -3, 1, 0, 0, 10); gb.addColorStop(0, '#FFFFFF'); gb.addColorStop(.15, c1); gb.addColorStop(1, c2); c.fillStyle = gb; c.beginPath(); c.ellipse(0, 0, 8.5, 5.6, 0, 0, 7); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.15)'; c.beginPath(); c.ellipse(0, 3, 7, 2, 0, 0, Math.PI); c.fill();
+      for (const s of [-1, 1]) { c.strokeStyle = c2; c.lineWidth = .9; c.beginPath(); c.moveTo(s * 2.6, -4.5); c.lineTo(s * 3.2, -8.5); c.stroke(); c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(s * 3.2, -9, 1.7, 0, 7); c.fill(); c.fillStyle = '#10141A'; c.beginPath(); c.arc(s * 3.2 + (fug ? s * .5 : 0), -9.2, .85, 0, 7); c.fill(); }
+      c.strokeStyle = 'rgba(40,10,10,.5)'; c.lineWidth = .6; c.beginPath(); c.arc(0, -1.5, 2.6, .3, Math.PI - .3); c.stroke();
+    };
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const { P, txt } = ui, t = (now - t0) / 1000, resta = Math.max(0, DUR - t);
-      P(0, 0, 300, 190, '#3B3A40'); for (let i = 0; i < 60; i++) P((i * 47) % 300, (i * 29) % 190, 1, 1, (i % 3) ? '#4A4850' : '#9CF6C8');
-      if (!fim) { prox -= dt; if (prox <= 0) { const livres = tocas.filter(x => x.ate < now); const tc = livres[Math.floor(Math.random() * livres.length)]; if (tc) { tc.ate = now + (900 - Math.min(450, t * 18)) + Math.random() * 300; tc.ouro = Math.random() < 0.08; } prox = Math.max(0.25, 0.75 - t * 0.018); } }
+      const { P } = ui, t = (now - t0) / 1000, resta = Math.max(0, DUR - t);
+      if (!fim) { prox -= dt; if (prox <= 0) { const livres = tocas.filter(x => x.ate < now); const tc = livres[Math.floor(Math.random() * livres.length)]; if (tc) { tc.de = now; tc.ate = now + (900 - Math.min(450, t * 18)) + Math.random() * 300; tc.ouro = Math.random() < 0.08; } prox = Math.max(0.25, 0.75 - t * 0.018); } }
+      hdReset(c);
+      // areia preta (monazítica) com o mar lá em cima
+      let g = c.createLinearGradient(0, 0, 0, 30); g.addColorStop(0, '#1E7FB8'); g.addColorStop(1, '#3FC1C9'); c.fillStyle = g; c.fillRect(0, 0, 300, 30);
+      const esp = 26 + Math.sin(t * 1.3) * 2;
+      g = c.createLinearGradient(0, esp, 0, 190); g.addColorStop(0, '#24212A'); g.addColorStop(.1, '#35313A'); g.addColorStop(1, '#46414B'); c.fillStyle = g; c.fillRect(0, esp, 300, 190 - esp);
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.moveTo(0, esp - 2); for (let x = 0; x <= 300; x += 5) c.lineTo(x, esp + Math.sin(x / 9 + t * 2) * 1.3); c.lineTo(300, esp - 3); c.fill();
+      for (let i = 0; i < 90; i++) { const x = (i * 47) % 300, yy = 36 + (i * 29) % 152, a = Math.max(0, Math.sin(t * 2.2 + i * 1.3)); if (a < .2) continue; c.fillStyle = i % 3 ? `rgba(232,226,208,${a * .5})` : `rgba(156,246,200,${a * .8})`; c.beginPath(); c.arc(x, yy, .5 + a * .4, 0, 7); c.fill(); }
+      c.fillStyle = 'rgba(120,112,128,.45)'; for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse((i * 83) % 300, 40 + (i * 61) % 145, 1.6 + i % 3, 1 + (i % 2) * .6, 0, 0, 7); c.fill(); }
       for (const tc of tocas) {
-        P(tc.x - 14, tc.y + 4, 28, 8, '#1B1B1E'); P(tc.x - 12, tc.y + 5, 24, 5, '#0F0F12');
-        if (tc.ate > now) { const c1 = tc.ouro ? '#FFD166' : '#E63946', c2 = tc.ouro ? '#B8860B' : '#B02A35', lg = Math.sin(now / 60) > 0 ? 1 : 0;
-          P(tc.x - 8, tc.y - 4, 16, 8, c1); P(tc.x - 13, tc.y - 8 + lg, 5, 5, c1); P(tc.x + 8, tc.y - 8 - lg, 5, 5, c1); P(tc.x - 4, tc.y - 8, 2, 4, '#1B1B1B'); P(tc.x + 2, tc.y - 8, 2, 4, '#1B1B1B'); P(tc.x - 8, tc.y + 3, 16, 1, c2); }
-        if (tc.pego && now - tc.pego < 500) txt(tc.foiOuro ? '+5' : '+1', tc.x, tc.y - 16 - (now - tc.pego) / 25, '#FFD166', 8);
+        c.fillStyle = '#524C58'; c.beginPath(); c.ellipse(tc.x, tc.y + 7, 17, 6, 0, 0, 7); c.fill();
+        g = c.createRadialGradient(tc.x, tc.y + 6, 1, tc.x, tc.y + 6, 12); g.addColorStop(0, '#050407'); g.addColorStop(1, '#1A171E'); c.fillStyle = g; c.beginPath(); c.ellipse(tc.x, tc.y + 6, 12, 4.2, 0, 0, 7); c.fill();
+        if (tc.ate > now) { const h = Math.min(1, (now - tc.de) / 120, (tc.ate - now) / 140), fug = tc.ate - now < 220;
+          c.save(); c.beginPath(); c.rect(tc.x - 34, tc.y - 40, 68, 46); c.ellipse(tc.x, tc.y + 6, 12, 4.2, 0, 0, Math.PI); c.clip(); c.translate(tc.x, tc.y + 1 + (1 - h) * 16); caranguejo(tc.ouro, now, fug); c.restore(); }
+        c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = .7; c.beginPath(); c.ellipse(tc.x, tc.y + 6.4, 12, 4.2, 0, .1, Math.PI - .1); c.stroke();
       }
-      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).`); setTimeout(sair, 2200); }
-      txt(String(pontos), 12, 22, '#FFD166', 12, 'left'); txt(`${Math.ceil(resta)}s`, 288, 22, resta < 5 ? '#E63946' : '#FFFFFF', 10, 'right');
+      for (const f of furos) { const e = (now - f.t) / 350; if (e > 1) continue; c.strokeStyle = `rgba(200,190,170,${1 - e})`; c.lineWidth = 1; c.beginPath(); c.ellipse(f.x, f.y, 3 + e * 10, (3 + e * 10) * .5, 0, 0, 7); c.stroke(); }
+      while (furos.length && now - furos[0].t > 350) furos.shift();
+      pops(c, pop, now);
+      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).${fimMsg(pontos, recorde)}`); setTimeout(sair, 2400); }
+      placar(c, pontos, recorde ? `recorde ${recorde}` : `${erros} erros`);
+      caixa(c, 90, 12, 150, 9, 4.5, 'rgba(11,23,48,.8)'); caixa(c, 92, 14, Math.max(4, 146 * resta / DUR), 5, 2.5, resta < 5 ? '#E63946' : resta < 10 ? '#FFD166' : '#27AE60');
+      rotulo(c, `${Math.ceil(resta)}s`, 290, 21, resta < 5 ? '#FF5A5F' : '#FFFFFF', 12, 'right');
+      if (combo >= 2) rotulo(c, `🔥 ${combo}`, 165, 34, '#FFD166', 10);
       particulas(P, dt);
       raf = requestAnimationFrame(draw);
     };
@@ -329,25 +465,52 @@ const PESOS_ROLETA = [26, 20, 14, 12, 8, 14, 5, 1];
 export function roleta(som = () => {}) {
   return new Promise(resolve => {
     const ui = overlay('🎡 Roleta da sorte', 'GIRAR!');
+    const c = hd(ui);
     const tot = PESOS_ROLETA.reduce((a, b) => a + b, 0); let r = Math.random() * tot, alvo = 0; for (let i = 0; i < PESOS_ROLETA.length; i++) { if ((r -= PESOS_ROLETA[i]) < 0) { alvo = i; break; } }
-    const N = PREMIOS_ROLETA.length, fatia = Math.PI * 2 / N;
-    let girando = false, ang = 0, t0 = 0, fim = false, raf;
+    const N = PREMIOS_ROLETA.length, fatia = Math.PI * 2 / N, CX = 150, CY = 99, R = 72;
+    let girando = false, ang = 0, t0 = 0, fim = false, raf, tique = 0, fimT = 0, last = performance.now();
+    const confete = [];
     const final = Math.PI * 2 * 6 + (Math.PI * 1.5 - (alvo + 0.5) * fatia);
     ui.msg('Um giro grátis por dia. Boa sorte!');
     ui.el.querySelector('.mgx').onclick = () => { if (girando && !fim) return; off(); cancelAnimationFrame(raf); ui.close(); resolve(fim ? PREMIOS_ROLETA[alvo] : null); };
     const off = entrada(ui, { toque: () => { if (girando) return; girando = true; t0 = performance.now(); som('motor'); ui.el.querySelector('.mgbtn').style.visibility = 'hidden'; } });
+    const clarear = (hex, f) => { const n = parseInt(hex.slice(1), 16), m = v => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
     const draw = now => {
-      const { c, P } = ui;
-      P(0, 0, 300, 190, '#0B2545');
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; const ts = now / 1000;
       if (girando && !fim) { const k = Math.min(1, (now - t0) / 3800), e = 1 - Math.pow(1 - k, 3), antes = ang; ang = final * e;
-        if (Math.floor(antes / fatia) !== Math.floor(ang / fatia)) { som('oi'); vib(5); }
-        if (k >= 1) { fim = true; som('missao'); vib([50, 40, 120]); estoura(150, 95, '#FFD166', 24); ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(PREMIOS_ROLETA[alvo]); }, 2600); } }
-      c.save(); c.translate(150, 95); c.rotate(ang);
-      for (let i = 0; i < N; i++) { c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 80, i * fatia, (i + 1) * fatia); c.closePath(); c.fillStyle = PREMIOS_ROLETA[i].cor; c.fill(); c.strokeStyle = '#0B1730'; c.lineWidth = 3; c.stroke();
-        c.save(); c.rotate((i + 0.5) * fatia); c.font = '7px "Press Start 2P", monospace'; c.textAlign = 'right'; c.fillStyle = '#0B1730'; c.fillText(PREMIOS_ROLETA[i].lbl || PREMIOS_ROLETA[i].n.replace(' 🪙', '').replace('!', '').slice(0, 10), 74, 3); c.restore(); }
+        if (Math.floor(antes / fatia) !== Math.floor(ang / fatia)) { som('oi'); vib(5); tique = 1; }
+        if (k >= 1) { fim = true; fimT = now; som('missao'); vib([50, 40, 120]); estoura(CX, CY, '#FFD166', 24); for (let i = 0; i < 70; i++) confete.push({ x: CX, y: CY, vx: (Math.random() - .5) * 260, vy: -60 - Math.random() * 160, a: Math.random() * 6, va: (Math.random() - .5) * 14, cor: PREMIOS_ROLETA[i % N].cor, t: 2.4 });
+          ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(PREMIOS_ROLETA[alvo]); }, 2800); } }
+      tique = Math.max(0, tique - dt * 9);
+      hdReset(c);
+      let g = c.createRadialGradient(CX, CY, 10, CX, CY, 190); g.addColorStop(0, '#24508C'); g.addColorStop(1, '#0A1530'); c.fillStyle = g; c.fillRect(0, 0, 300, 190);
+      c.save(); c.translate(CX, CY); c.rotate(ts * .15); c.fillStyle = 'rgba(255,255,255,.04)'; for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(-14, -200); c.lineTo(14, -200); c.fill(); } c.restore();
+      c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(CX, CY + R + 9, R * .8, 5, 0, 0, 7); c.fill();
+      // aro dourado com lâmpadas
+      g = c.createLinearGradient(0, CY - R - 8, 0, CY + R + 8); g.addColorStop(0, '#FFE9A8'); g.addColorStop(.5, '#D9A33A'); g.addColorStop(1, '#8F6420'); c.fillStyle = g; c.beginPath(); c.arc(CX, CY, R + 8, 0, 7); c.fill();
+      c.fillStyle = '#5B3E12'; c.beginPath(); c.arc(CX, CY, R + 1.2, 0, 7); c.fill();
+      for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, on = fim ? Math.sin(ts * 12) > 0 : girando ? (i + Math.floor(ts * 14)) % 3 === 0 : (i + Math.floor(ts * 3)) % 2 === 0;
+        const bx = CX + Math.cos(a) * (R + 4.6), byy = CY + Math.sin(a) * (R + 4.6); if (on) { c.save(); c.globalCompositeOperation = 'lighter'; const lg = c.createRadialGradient(bx, byy, .3, bx, byy, 5); lg.addColorStop(0, 'rgba(255,240,190,.9)'); lg.addColorStop(1, 'rgba(255,240,190,0)'); c.fillStyle = lg; c.fillRect(bx - 5, byy - 5, 10, 10); c.restore(); }
+        c.fillStyle = on ? '#FFF6D0' : '#9C7A3A'; c.beginPath(); c.arc(bx, byy, 1.7, 0, 7); c.fill(); }
+      // fatias
+      c.save(); c.translate(CX, CY); c.rotate(ang);
+      for (let i = 0; i < N; i++) { const p = PREMIOS_ROLETA[i]; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, i * fatia, (i + 1) * fatia); c.closePath();
+        g = c.createRadialGradient(0, 0, 8, 0, 0, R); g.addColorStop(0, clarear(p.cor, .45)); g.addColorStop(1, p.cor); c.fillStyle = g; c.fill();
+        if (fim && i === alvo && Math.sin((now - fimT) / 90) > 0) { c.fillStyle = 'rgba(255,255,255,.4)'; c.fill(); }
+        c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(i * fatia) * R, Math.sin(i * fatia) * R); c.stroke();
+        c.save(); c.rotate((i + 0.5) * fatia); const vira = Math.cos(ang + (i + 0.5) * fatia) < -0.05; if (vira) c.rotate(Math.PI); rotulo(c, p.lbl || p.n.replace('!', ''), vira ? -(R - 6) : R - 6, 3.5, '#FFFFFF', 9, vira ? 'left' : 'right', 'rgba(11,23,48,.85)'); c.restore(); }
       c.restore();
-      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(150, 95, 12, 0, Math.PI * 2); c.fill(); c.fillStyle = '#E63946'; c.beginPath(); c.moveTo(142, 8); c.lineTo(158, 8); c.lineTo(150, 22); c.closePath(); c.fill();
-      particulas(P, 0.016);
+      // centro
+      g = c.createRadialGradient(CX - 3, CY - 3, 1, CX, CY, 14); g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#C9D1DC'); c.fillStyle = g; c.beginPath(); c.arc(CX, CY, 13, 0, 7); c.fill();
+      c.strokeStyle = '#D9A33A'; c.lineWidth = 2; c.stroke(); rotulo(c, 'GP', CX, CY + 4, '#FFD166', 11);
+      // ponteiro (bate em cada pino)
+      c.save(); c.translate(CX, 12); c.rotate(-tique * .45); c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.moveTo(-7, 1); c.lineTo(9, 1); c.lineTo(1, 19); c.fill();
+      g = c.createLinearGradient(-8, 0, 8, 0); g.addColorStop(0, '#FF7A80'); g.addColorStop(1, '#B3202C'); c.fillStyle = g; c.beginPath(); c.moveTo(-8, -1); c.lineTo(8, -1); c.lineTo(0, 17); c.closePath(); c.fill();
+      c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, 2, 2.2, 0, 7); c.fill(); c.restore();
+      // confete
+      for (const f of confete) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 220 * dt; f.vx *= .99; f.a += f.va * dt; f.t -= dt; if (f.t <= 0) continue; c.save(); c.translate(f.x, f.y); c.rotate(f.a); c.globalAlpha = Math.min(1, f.t); c.fillStyle = f.cor; c.fillRect(-2, -1, 4, 2); c.restore(); }
+      if (fim) { const e = Math.min(1, (now - fimT) / 300); c.save(); c.globalAlpha = e; c.translate(CX, CY + 30); c.scale(.7 + e * .3, .7 + e * .3); caixa(c, -64, -13, 128, 24, 8, 'rgba(11,23,48,.88)'); rotulo(c, PREMIOS_ROLETA[alvo].n, 0, 5, '#FFD166', 15); c.restore(); }
+      particulas(ui.P, dt);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);

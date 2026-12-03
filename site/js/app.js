@@ -946,13 +946,13 @@ const jogoUI = {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}$('#joy i').style.transform='';
     if(['pistaTesouro','escavaTesouro','jet'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
     if (tipo === 'pescar') {
-      const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), ...op });
+      const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), look: jogo.p?.look, ...op });
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
       return pe;
     }
     if (JOGOS_TRABALHO[tipo]) return JOGOS_TRABALHO[tipo](t => jogo.som(t), op.nv || 1);
-    if (tipo === 'surf') return surf(t => jogo.som(t));
-    if (tipo === 'carang') return caranguejos(t => jogo.som(t));
+    if (tipo === 'surf') return surf(t => jogo.som(t), { look: jogo.p?.look, recorde: jogo.recordes?.surf || 0 });
+    if (tipo === 'carang') return caranguejos(t => jogo.som(t), { recorde: jogo.recordes?.carang || 0 });
     return frescobol(t => jogo.som(t), { look: jogo.p?.look, recorde: jogo.frescoBest || 0 });
   },
 };
