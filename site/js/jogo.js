@@ -35,6 +35,8 @@ const SHIRTS = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1'
 const LUGARES = [...LANDMARKS, ...AREAS_INFO].filter(l => !['rodovia', 'tres-ilhas', 'ilha-rasa'].includes(l.id));
 const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela', 'posto-saude']);
 const L_POSTO = LANDMARKS.find(l => l.id === 'posto-saude');
+const L_RADIUM = LANDMARKS.find(l => l.id === 'radium');
+const GOTHAM_POS = L_RADIUM ? { x: (L_RADIUM.x + L_RADIUM.w - 0.5) * TS, y: (L_RADIUM.y + L_RADIUM.h) * TS + 4 } : null;
 
 export const MISSOES = [
   { id: 'falar3', txt: 'Converse com 3 moradores', meta: 3, ev: 'falar' },
@@ -349,6 +351,7 @@ export class Jogo {
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) return { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) return { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
     if (!this.dentro && p.modo === 'pe' && dist(this.mirante, p) < 12) return { tipo: 'mirante', label: '🔭 Olhar a vista do Mirante' };
+    if (!this.dentro && p.modo === 'pe' && GOTHAM_POS && dist(GOTHAM_POS, p) < 10) return { tipo: 'gotham', label: '🦇 Descer pelo porão do Radium · GOTHAMPARI' };
     if (!this.dentro && L_POSTO && dist({ x: (L_POSTO.x + 4.5) * TS, y: (L_POSTO.y + L_POSTO.h) * TS + 3 }, p) < 12) return { tipo: 'posto', label: '🏥 Entrar no Posto de Saúde' };
     if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) return { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
@@ -444,6 +447,7 @@ export class Jogo {
       ['surf','🏄','Surf','Surfar',sj.surf,13,'surf'],
       ['carang','🦀','Caranguejos','Jogar',sj.carang,13,'carang'],
       ['corrida','🏁','Corrida','Iniciar corrida',sj.corrida,13,'corrida'],
+      ['gotham','🦇','Gothampari','Descer pelo porão do Radium',GOTHAM_POS,10,'gotham'],
       ['mirante','🔭','Mirante','Ver paisagem',this.mirante,11,'mirante'],
       ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
       ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,'turno'],
@@ -477,6 +481,7 @@ export class Jogo {
     if (a.tipo === 'farmacia') return this.ui.farmacia();
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
+    if (a.tipo === 'gotham') { this.evento('gotham'); return this.ui.gotham(); }
     if(a.tipo==='jet'){if(!podeJet(this.prog?.nivel))return this.ui.toast('🔒 Jet ski liberado no nível '+JET_NIVEL+'.');const v=await this.ui.minigame('jet');if(Number.isInteger(v)){this.recordes.jet=Math.max(this.recordes.jet||0,v);ls.set('gp_recordes',this.recordes);this.ui.toast('🌊 Passeio concluído · '+v+'/10 boias. Recorde: '+this.recordes.jet);}return;}
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {

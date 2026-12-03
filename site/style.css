@@ -479,3 +479,7 @@ body.jogando #sheet.buspanel:not(.hidden){top:calc(var(--top) + 4px);bottom:calc
 body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 @media(max-height:460px) and (orientation:landscape){#sheet.buspanel #sheetBody{display:grid;grid-template-columns:minmax(165px,1fr) minmax(180px,1.6fr);grid-template-rows:1fr auto;gap:6px}.busHeader{grid-column:1;grid-row:1;align-content:start}.busMapWrap{grid-column:2;grid-row:1 / span 2;min-height:0}.busFooter{grid-column:1;grid-row:2}.busMapTools{right:3px;top:3px;grid-template-columns:repeat(2,32px)}.busMapTools button{width:32px;height:32px}#sheet.buspanel h2{font-size:16px}.busMapHint{display:none}}
 @media(max-width:360px){#gBusQuick{width:36px;height:36px;font-size:19px}#gTarget{max-width:48%}}
+/* Gothampari */
+#mg.gotham .mgbox{background:#0B1226;border-color:#2EC4B6;color:#E8ECF5}
+#mg.gotham .mghead b{color:#FFD166}
+#mg.gotham .mgbtn{background:#2EC4B6;color:#0B1730}

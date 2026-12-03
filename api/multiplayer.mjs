@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
-import { initConquistas, observarTesouro, resumoTesouro } from './conquistas.mjs';
+import { initConquistas, observarTesouro, resumoTesouro, observarGotham, resumoGotham } from './conquistas.mjs';
 const dir = process.env.DATA_DIR || './data';
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(dir + '/city.sqlite');
@@ -89,6 +89,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return reply(req,res,200,{...publicAccount(conta),token:issue(conta.id),u,temPin:!!(h&&h.pin),morador:{n:m.n,pt:m.pt,p:m.p,b:m.b}});
     }
+    if(p==='/api/conquistas/gothampari'&&req.method==='GET'){return reply(req,res,200,resumoGotham(db,a?.id));}
     if(p==='/api/conquistas/tesouro'&&req.method==='GET'){return reply(req,res,200,resumoTesouro(db,a?.id));}
     if(p==='/api/ranking'&&req.method==='GET'){
       const cat=Object.hasOwn(caps,u.searchParams.get('cat'))?u.searchParams.get('cat'):'xp';
@@ -113,7 +114,7 @@ const server=http.createServer(async(req,res)=>{
     if(p==='/api/state'&&req.method==='PUT'){
       const b=await body(req);if(b.version!==a.version)return reply(req,res,409,{erro:'Outra sessão salvou seu progresso. Recarregue para continuar.',...publicAccount(a)});
       const state=cleanState(b.state),saved=now();
-      db.exec('BEGIN IMMEDIATE');try{const r=run('UPDATE accounts SET state=?,version=version+1,saved=? WHERE id=? AND version=?',JSON.stringify(state),saved,a.id,a.version);if(!r.changes){db.exec('ROLLBACK');return reply(req,res,409,{erro:'Conflito de versão'});}observarTesouro(db,a.id,state,saved);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
+      db.exec('BEGIN IMMEDIATE');try{const r=run('UPDATE accounts SET state=?,version=version+1,saved=? WHERE id=? AND version=?',JSON.stringify(state),saved,a.id,a.version);if(!r.changes){db.exec('ROLLBACK');return reply(req,res,409,{erro:'Conflito de versão'});}observarTesouro(db,a.id,state,saved);observarGotham(db,a.id,state,saved);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       return reply(req,res,200,{ok:true,version:a.version+1,saved});
     }
     if(p==='/api/placar'&&req.method==='POST'){

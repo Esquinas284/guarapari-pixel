@@ -931,6 +931,13 @@ const jogoUI = {
     toast('🔭 Lá de cima do Morro da Pescaria dá pra ver Guarapari Pixel inteira!');
     setTimeout(() => { flyTo(jogo.p.x, jogo.p.y, z0, 1400); setTimeout(() => (jogo.cinema = false), 1500); }, 3600);
   },
+  async gotham() {
+    jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}
+    const { gothampari } = await import('./gotham.js');
+    const a = multiplayer.meuArroba();
+    const r = await gothampari({ som: t => jogo.som(t), look: jogo.p?.look, nome: jogo.p?.nome || 'Você', arroba: a?.u || null, online: multiplayer });
+    if (r?.zerou && !localStorage.getItem('gp_gotham_premio')) { try { localStorage.setItem('gp_gotham_premio', '1'); } catch {} prog.ganhar(300, 500, '🦇 Zerou Gothampari'); jogo.quests?.ganharTitulo?.('Morcego das Ondas'); }
+  },
   async minigame(tipo, op = {}) {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}$('#joy i').style.transform='';
     if(['pistaTesouro','escavaTesouro','jet'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
