@@ -575,7 +575,7 @@ export class Policia {
     const PASSOS = [['🗣️', '"Polícia! Desliga o carro e mostra as mãos!"'], ['✋', 'Mandar descer e pôr as mãos na cabeça'], ['🔍', 'Busca pessoal (revista)'], ['🔗', 'Algemar e informar os direitos']];
     pn.set(''); pn.body.appendChild(sc.cv);
     const box = document.createElement('div'); box.className = 'polsteps'; pn.body.appendChild(box);
-    let k = 0, erros = 0, fugiu = false, cena = 0, maos = 0;
+    const PRAZO = 6000; let k = 0, erros = 0, fugiu = false, cena = 0, maos = 0, prazo = Infinity;
     loop(pn.el, t => { const c = sc.c; ceuRua(c, t, 170); asfalto(c, 128, 170); luzes(c, 70, 100, t, 110, .22);
       carroLado(c, 80, 150, '#F4F6F8', { viatura: true, t, dir: 1 }); carroLado(c, 228, 150, this.carro?.cor || '#AEB6BF', { placa: this.carro?.placa || '', t, dir: 1, motorista: k < 2 ? sus.look : null, cinto: false });
       if (k >= 2) { c.save(); retrato(c, 168, 82 - (maos ? 3 : 0), 3.6, sus.look, false); if (k >= 2) { c.fillStyle = '#F5D0B5'; } c.restore(); }
@@ -583,16 +583,21 @@ export class Policia {
       if (k >= 4) { c.fillStyle = '#C9CED6'; c.beginPath(); c.arc(188, 128, 3, 0, 7); c.arc(196, 128, 3, 0, 7); c.lineWidth = 1.4; c.strokeStyle = '#C9CED6'; c.stroke(); }
       if (fugiu) { c.fillStyle = 'rgba(230,57,70,.18)'; c.fillRect(0, 0, 320, 170); }
       c.fillStyle = 'rgba(11,23,48,.75)'; c.fillRect(0, 0, 320, 16); c.fillStyle = '#FFD166'; c.font = 'bold 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.fillText(`Suspeito: ${sus.nome}`, 6, 11); c.textAlign = 'right'; c.fillText(`Procedimento ${Math.min(k + 1, 4)}/4`, 314, 11);
+      if (!fugiu && k < 4 && prazo < Infinity) { const r = Math.max(0, (prazo - performance.now()) / PRAZO); c.fillStyle = 'rgba(11,23,48,.55)'; rr(c, 6, 19, 308, 4, 2); c.fill(); c.fillStyle = r < .35 ? '#FF5A5F' : '#FFD166'; rr(c, 6, 19, Math.max(4, 308 * r), 4, 2); c.fill();
+        if (r <= 0) { prazo = Infinity; fuga('⏱️ Demorou demais! Ele tentou correr!'); } }
     });
-    const ordem = embaralha(PASSOS.map((p, i) => i));
-    const desenhar = msg => { box.innerHTML = `<p class="polmsg">${msg}</p>${ordem.map(i => `<button class="polstep ${i < k ? 'feito' : ''}" data-i="${i}" ${i < k ? 'disabled' : ''}><span>${PASSOS[i][0]}</span>${PASSOS[i][1]}</button>`).join('')}`;
+    let ordem = embaralha(PASSOS.map((p, i) => i));
+    const desenhar = msg => { ordem = embaralha(PASSOS.map((p, i) => i)); prazo = performance.now() + PRAZO; box.innerHTML = `<p class="polmsg">${msg}</p>${ordem.map(i => `<button class="polstep ${i < k ? 'feito' : ''}" data-i="${i}" ${i < k ? 'disabled' : ''}><span>${PASSOS[i][0]}</span>${PASSOS[i][1]}</button>`).join('')}`;
       box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => escolher(+b.dataset.i)); };
     const t0 = performance.now();
     const escolher = async i => {
       if (fugiu) return;
-      if (i === k) { k++; j.som('oi'); if (k === 2) maos = 1; if (k >= 4) return fim(); desenhar(['', '✅ Ele desligou o carro. E agora?', '✅ Mãos na cabeça. Próximo passo?', '✅ Revistado: nada de arma. Falta…'][k]); return; }
-      erros++; j.som('erro'); fugiu = true; vib(120);
-      box.innerHTML = `<p class="polmsg alerta">⚠️ Procedimento errado! Ele tentou correr!<br><b>TOQUE RÁPIDO pra segurar!</b></p><button class="polbtn grande" id="pSeg">✊ SEGURA!</button><div class="xpt"><i id="pSegB" style="width:0%"></i></div>`;
+      if (i === k) { k++; j.som('oi'); if (k === 2) maos = 1; if (k >= 4) { prazo = Infinity; return fim(); } desenhar(['', '✅ Ele desligou o carro. E agora?', '✅ Mãos na cabeça. Próximo passo?', '✅ Revistado: nada de arma. Falta…'][k]); return; }
+      fuga('⚠️ Procedimento errado! Ele tentou correr!');
+    };
+    const fuga = async aviso => {
+      if (fugiu) return; erros++; j.som('erro'); fugiu = true; vib(120); prazo = Infinity;
+      box.innerHTML = `<p class="polmsg alerta">${aviso}<br><b>TOQUE RÁPIDO pra segurar!</b></p><button class="polbtn grande" id="pSeg">✊ SEGURA!</button><div class="xpt"><i id="pSegB" style="width:0%"></i></div>`;
       let n = 0; const ate = performance.now() + 2600;
       await new Promise(res => { const b = pn.$('#pSeg'); b.onpointerdown = e => { e.preventDefault(); n++; pn.$('#pSegB').style.width = Math.min(100, n / 7 * 100) + '%'; vib(15); if (n >= 7) res(); }; const chk = () => { if (!pn.el.isConnected) return res(); if (performance.now() > ate) res(); else setTimeout(chk, 80); }; chk(); });
       fugiu = false;
@@ -606,7 +611,7 @@ export class Policia {
       this.sus = null; const r = this.premiar('perseguicao', est, { preso: sus }); this.ativa = null; this.hud();
       j.som('missao'); this.resultado(pn, { titulo: 'PRESO!', sub: `${sus.nome} vai pra carceragem do QG. O ${this.carro?.mod || 'carro'} volta pro dono.`, estrelas: est, r, linhas: [`⏱️ Perseguição: ${mmss(tempo)} · abordagem em ${seg.toFixed(0)} s${erros ? ' · 1 erro de procedimento' : ' · procedimento perfeito'}`] });
     };
-    desenhar('O suspeito parou. Faça a abordagem na ordem certa:');
+    desenhar('O suspeito parou. Faça a abordagem na ordem certa <b>(6 s por etapa!)</b>:');
     const v = await pn.fim; if (v === null && this.ativa?.fase === 'abordagem') { this.sus = null; this.ativa = null; this.hud(); }
   }
 

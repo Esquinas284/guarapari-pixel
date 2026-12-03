@@ -672,3 +672,18 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .gp37-decor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gp37-decor button{background:#18334A;border:1px solid #58758B;border-radius:9px;padding:10px;min-width:0;color:white;display:flex;flex-direction:column;gap:6px;text-align:left}.gp37-decor small{font:11px system-ui;color:#C6DDE2}.gp37-decor b{font:600 13px system-ui}.gp37-swatches{display:flex;height:42px;border-radius:5px;overflow:hidden;width:100%}.gp37-swatches i{flex:1}
 .gp37-tour{padding:12px;margin:8px 0;background:#17344D;border:1px solid #496980;border-radius:10px;font:14px/1.4 system-ui}.gp37-tour b{color:#FFDA85}.gp37-tour small{color:#C5DBE2}
 @media(max-width:350px){.gp37-menu-group .gameMenu{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* turnos (atendimentos) e aventuras no mesmo visual moderno dos mini-games */
+#mg .caseBody, #mg .avBody { font: 500 15px/1.45 Montserrat, system-ui, sans-serif; color: #EEF3FA; }
+#mg .caseBody h3, #mg .avBody h3 { font: 800 18px/1.3 Montserrat, system-ui, sans-serif; color: #FFD166; }
+#mg .caseBody p, #mg .caseBody small { font: 500 14px/1.45 Montserrat, system-ui, sans-serif; color: #B8E0D2; }
+#mg .caseOption, #mg .avGrid button { border: 1px solid rgba(255,255,255,.14); border-radius: 12px; background: linear-gradient(180deg, #1A4577, #12325A); color: #fff; font: 700 15px/1.35 Montserrat, system-ui, sans-serif; box-shadow: 0 3px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12); transition: transform .08s, background .2s; }
+#mg .caseOption:active, #mg .avGrid button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+#mg .caseOption.certa { background: linear-gradient(180deg, #2FBF71, #1F8A50); }
+#mg .caseOption.errada { background: linear-gradient(180deg, #F0606A, #B92B37); }
+#mg .caseTempo { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+#mg .caseTempo i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #FFD166, #FF8C42); transform-origin: left; }
+#mg .avArt { border-radius: 14px; background: radial-gradient(ellipse at top, #1E5A8E, #0E2A4C); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+#mg .digTrack { border: 0; border-radius: 14px; box-shadow: inset 0 2px 6px rgba(0,0,0,.4); background: linear-gradient(180deg, #A84A4D, #7E2F32); }
+#mg .digZone { background: linear-gradient(180deg, #6BE0A0, #3FAE72); }
+#mg .digNeedle { border-radius: 2px; }
+#mg .avBody canvas { border-radius: 12px; image-rendering: auto; }
