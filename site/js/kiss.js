@@ -1,6 +1,9 @@
 // Cosmetic gift only; no permissions or progression changes.
 export const temPresenteKiss=u=>typeof u==='string'&&u.replace(/^@/,'').toLowerCase()==='tapiokz';
-export function visualPresente(u,base={},forcar=false){const o={...(base||{})};if(!temPresenteKiss(u)){delete o.skinPresente;return o;}o.skinPresente=forcar||o.skinPresente!=='normal'?'kiss':'normal';return o;}
+export const skinLegada=u=>typeof u==='string'?({'tapiokz':'kiss','o.yagoporto':'naruto'}[u.replace(/^@/,'').toLowerCase()]||null):null;
+export function visualPresente(u,base={},forcar=false){const o={...(base||{})},skin=skinLegada(u);delete o.fundador;if(!skin){delete o.skinPresente;delete o.legacySkinV;return o;}o.skinPresente=forcar||o.skinPresente!=='normal'?skin:'normal';return o;}
+// Restore the original gifts once after the wardrobe regression. Later selections persist.
+export function restaurarPresente(u,base={}){const o={...(base||{})};if(skinLegada(u)&&o.legacySkinV!=='34'){o.skinPresente=skinLegada(u);o.legacySkinV='34';delete o.supportSkin;}return visualPresente(u,o);}
 export function desenharKiss(ctx,x,y,t=0,{walk=false,corte=null}={}){
  if(!Number.isFinite(x)||!Number.isFinite(y))return;t=Number.isFinite(t)?t:0;
  ctx.save();ctx.translate(Math.round(x*2)/2,Math.round(y*2)/2);

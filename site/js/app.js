@@ -1,5 +1,5 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
-import { temPresenteKiss } from './kiss.js';
+import { temPresenteKiss,skinLegada } from './kiss.js';
 import { benefits,mural,TIERS,SKINS,canGesture } from './apoiadores.js';
 import { drawSupportSkin } from './apoio-visual.js';
 import { GESTOS } from './social.js';
@@ -972,7 +972,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Proteja seu @ com PIN no Perfil para ativar o modo Hokage.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
+  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Skin Hokage disponível. PIN no Perfil protege os privilégios especiais do fundador.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? (W<350?4.5:5) : 6);
@@ -1091,11 +1091,11 @@ function openMuralApoiadores(){
  $('#muralCloset').onclick=openGuardaRoupa;
 }
 function openGuardaRoupa(){
- if(!jogando())return;const u=jogo.morador?.u,b=benefits(u),l=jogo.p.look||{},gift=temPresenteKiss(u);
+ if(!jogando())return;const u=jogo.morador?.u,b=benefits(u),l=jogo.p.look||{},gift=skinLegada(u);
  const opt=(key,id,name,on)=>`<button class="btn wide ${on?'primary':''}" data-equip="${key}" data-value="${esc(id)}">${on?'✓ ':''}${esc(name)}</button>`;
- openSheet(`<h2>✨ Guarda-roupa especial</h2><p class="hint">${b?'Apoiador '+esc(TIERS[b.tier].name):'Aqui ficam suas cortesias e itens especiais.'} · Sem custo em moedas.</p><h3>Skins</h3>${opt('supportSkin','', 'Visual normal',!l.supportSkin&&l.skinPresente!=='kiss'&&!l.fundador)}${gift?opt('skinPresente','kiss','KISS — Rockstar',l.skinPresente==='kiss'&&!l.supportSkin):''}${(b?.skins||[]).map(id=>`<div class="activity"><canvas width="68" height="76" data-skin-preview="${id}" style="width:46px;height:52px;flex:none;image-rendering:pixelated"></canvas><div>${opt('supportSkin',id,SKINS[id].name,l.supportSkin===id)}</div></div>`).join('')}<h3>Títulos</h3>${opt('supportTitle','','Título normal da profissão/história',!l.supportTitle)}${(b?.titles||[]).map(id=>opt('supportTitle',id,id,l.supportTitle===id)).join('')}<h3>Efeitos especiais</h3>${b?.aura?opt('supportAura',l.supportAura?'':b.aura,l.supportAura?'Desativar aura':'Equipar aura',!!l.supportAura):''}${b?.accessory?opt('supportAccessory',l.supportAccessory?'':b.accessory,l.supportAccessory?'Remover acessório':'Equipar estrela',!!l.supportAccessory):''}${b?.trail?opt('supportTrail',l.supportTrail?'':'on',l.supportTrail?'Desativar rastro':'Equipar rastro',!!l.supportTrail):''}${b?.gesture?'<p class="hint">✨ Explosão estelar e giro da vitória estão disponíveis no menu de gestos.</p>':''}${!b&&!gift?'<p class="hint">Nenhuma cortesia cadastrada para este @.</p>':''}<button class="btn wide" id="closetMural">💛 Mural dos apoiadores</button><button class="btn wide" id="closetNormal">🎨 Editor de roupas normais</button>`,'apoiadores');
+ openSheet(`<h2>✨ Guarda-roupa especial</h2><p class="hint">${b?'Apoiador '+esc(TIERS[b.tier].name):'Aqui ficam suas cortesias e itens especiais.'} · Sem custo em moedas.</p><h3>Skins</h3>${opt('supportSkin','', 'Visual normal',!l.supportSkin&&(!gift||l.skinPresente==='normal'))}${gift?opt('skinPresente',gift,gift==='naruto'?'Naruto — Hokage de Guarapari':'KISS — Rockstar',l.skinPresente===gift&&!l.supportSkin):''}${(b?.skins||[]).map(id=>`<div class="activity"><canvas width="68" height="76" data-skin-preview="${id}" style="width:46px;height:52px;flex:none;image-rendering:pixelated"></canvas><div>${opt('supportSkin',id,SKINS[id].name,l.supportSkin===id)}</div></div>`).join('')}<h3>Títulos</h3>${opt('supportTitle','','Título normal da profissão/história',!l.supportTitle)}${(b?.titles||[]).map(id=>opt('supportTitle',id,id,l.supportTitle===id)).join('')}<h3>Efeitos especiais</h3>${b?.aura?opt('supportAura',l.supportAura?'':b.aura,l.supportAura?'Desativar aura':'Equipar aura',!!l.supportAura):''}${b?.accessory?opt('supportAccessory',l.supportAccessory?'':b.accessory,l.supportAccessory?'Remover acessório':'Equipar estrela',!!l.supportAccessory):''}${b?.trail?opt('supportTrail',l.supportTrail?'':'on',l.supportTrail?'Desativar rastro':'Equipar rastro',!!l.supportTrail):''}${b?.gesture?'<p class="hint">✨ Explosão estelar e giro da vitória estão disponíveis no menu de gestos.</p>':''}${!b&&!gift?'<p class="hint">Nenhuma cortesia cadastrada para este @.</p>':''}<button class="btn wide" id="closetMural">💛 Mural dos apoiadores</button><button class="btn wide" id="closetNormal">🎨 Editor de roupas normais</button>`,'apoiadores');
  body.querySelectorAll('[data-skin-preview]').forEach(c=>{const g=c.getContext('2d');g.scale(7,7);drawSupportSkin(g,4.85,9.5,c.dataset.skinPreview,0);});
- body.querySelectorAll('[data-equip]').forEach(el=>el.onclick=()=>{const k=el.dataset.equip,v=el.dataset.value,next={...jogo.p.look};if(v)next[k]=v;else delete next[k];if(k==='supportSkin'){if(gift)next.skinPresente='normal';delete next.fundador;}if(k==='skinPresente')delete next.supportSkin;jogo.setLook(next);multiplayer.scheduleSave();openGuardaRoupa();});
+ body.querySelectorAll('[data-equip]').forEach(el=>el.onclick=()=>{const k=el.dataset.equip,v=el.dataset.value,next={...jogo.p.look};if(v)next[k]=v;else delete next[k];if(k==='supportSkin'){if(gift)next.skinPresente='normal';delete next.fundador;}if(k==='skinPresente'){delete next.supportSkin;delete next.fundador;}jogo.setLook(next);multiplayer.scheduleSave();openGuardaRoupa();});
  $('#closetMural').onclick=openMuralApoiadores;$('#closetNormal').onclick=openVisual;
 }
 async function openVisual() {
@@ -1129,7 +1129,7 @@ document.addEventListener('gp:online',()=>{if(city)openOnline();});
 function openEu() {
   const fx = prog.faixa();
   openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
-    <p class="big">${jogo.fundador?'⚡ '+TITULO_FUNDADOR:'Nível '+fx.n}<small>${jogo.fundador?'Modo fundador · acesso livre · fora do ranking':esc(fx.titulo)}</small></p>${jogo.fundador?'<button class="btn primary wide" id="hokageLook">⚡ Equipar manto de chakra</button>':''}
+    <p class="big">${jogo.fundador?'⚡ '+TITULO_FUNDADOR:'Nível '+fx.n}<small>${jogo.fundador?'Modo fundador · acesso livre · fora do ranking':esc(fx.titulo)}</small></p>${arrobaFundador(jogo.morador?.u)?'<button class="btn primary wide" id="hokageLook">⚡ Equipar manto de chakra</button>':''}
     <div class="bar"><i style="width:${Math.round(fx.de / fx.ate * 100)}%"></i></div><p class="hint">${fx.de}/${fx.ate} XP pro próximo nível</p>
     <div class="fund"><span class="tag">🪙 ${prog.moedas.toLocaleString('pt-BR')} moedas</span><span class="tag">🏡 Patrimônio nível ${jogo.patrimonio().casa}</span>
       <span class="tag">📒 ${jogo.album.size} amigos</span><span class="tag">🐚 ${jogo.conchasPegas.size} conchas</span><span class="tag">🏓 recorde ${jogo.frescoBest}</span></div>
@@ -1147,14 +1147,14 @@ function openEu() {
     <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (venda no mercado), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
-  $('#hokageLook')?.addEventListener('click',()=>{jogo.p.look=lookNaruto(jogo.p.look);closeSheet();toast('⚡ Manto de chakra equipado!');});
+  $('#hokageLook')?.addEventListener('click',()=>{const next={...jogo.p.look,skinPresente:'naruto'};delete next.supportSkin;jogo.setLook(next);closeSheet();toast('⚡ Manto de chakra equipado!');});
   $('#eRank').onclick = () => openRanking();$('#eAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};
   body.querySelectorAll('[data-tit]').forEach(b => b.onclick = () => { jogo.quests.usarTitulo(b.dataset.tit || null); openEu(); });
   $('#ePin')?.addEventListener('click', async () => {
     const tem = multiplayer.meuArroba()?.temPin;
     const pin = prompt(tem ? 'Novo PIN (4 a 6 números). Deixe vazio pra tirar o PIN:' : 'Crie um PIN de 4 a 6 números. Ele vai ser pedido quando você entrar com seu @ em outro celular:');
     if (pin === null) return;
-    try { await multiplayer.definirPin(pin.trim());if(arrobaFundador(jogo.morador?.u)){jogo.fundador=multiplayer.fundadorAtivo();prog.fundador=jogo.fundador;jogo.carreira.fundador=jogo.fundador;if(jogo.fundador){jogo.p.look=lookNaruto(jogo.p.look);jogo.run=true;}else{delete jogo.p.look.fundador;jogo.run=false;}$('#gCorrer').classList.toggle('on',jogo.run);} toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
+    try { await multiplayer.definirPin(pin.trim());if(arrobaFundador(jogo.morador?.u)){jogo.fundador=multiplayer.fundadorAtivo();prog.fundador=jogo.fundador;jogo.carreira.fundador=jogo.fundador;jogo.setLook(jogo.p.look);jogo.run=!!jogo.fundador;$('#gCorrer').classList.toggle('on',jogo.run);} toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
     catch (e) { toast('⚠️ ' + (e.message || 'Não deu pra salvar o PIN')); }
   });
   $('#eQual').onclick = () => { try { localStorage.setItem('gp_qualidade', LEVE ? 'alta' : 'leve'); } catch {} location.reload(); }; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
