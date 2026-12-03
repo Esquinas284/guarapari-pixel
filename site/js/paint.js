@@ -73,7 +73,7 @@ function paintTile(ctx, t, x, y, world, unfounded, occBlocks) {
   if (t === T.ROAD) {
     const rx=rodoviaInicio(y),rf=rodoviaFim(y),k=x-rx;
     P(ctx,px,py,8,8,'#373F4A');
-    const joins=world.get(rx-1,y)===T.STREET||world.get(rf+1,y)===T.STREET;
+    const joins=(world.get(rx-1,y)===T.STREET&&world.eixo?.[y*MAP_W+rx-1]===1)||(world.get(rf+1,y)===T.STREET&&world.eixo?.[y*MAP_W+rf+1]===1);
     if(!joins){
       if(k===1){P(ctx,px+7,py,.45,8,'#E4C56A');P(ctx,px+6,py,.35,8,'#E4C56A');}
       if((k===0||k===2)&&y%2===0)P(ctx,px+7.7,py+1,.3,4,'#D6DAD9');

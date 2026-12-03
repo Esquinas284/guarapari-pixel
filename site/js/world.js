@@ -123,7 +123,7 @@ export function buildWorld() {
       for (let x = L.x; x < L.x + L.w; x++)
         if (get(x, y) === T.GRASS || get(x, y) === T.RESTINGA) set(x, y, T.PLAZA);
 
-  // Malha 31: quadras compactas de 4x4, ruas de 3-4 tiles, rodovia com 4 tiles.
+  // Malha 31: quadras de 8x8, ruas de 3-4 tiles, rodovia com 4 tiles.
   // Os moradores conservam seu bairro; os lotes são redistribuídos deterministicamente.
   const lots=[],lotMap=new Int32Array(MAP_W*MAP_H).fill(-1),owner=new Uint8Array(MAP_W*MAP_H),streetBlock=new Int32Array(MAP_W*MAP_H).fill(-1),bairroLots={},vias=new Uint8Array(MAP_W*MAP_H),eixo=new Uint8Array(MAP_W*MAP_H),equipamentos=[];
   let blockId=0;
@@ -134,20 +134,19 @@ export function buildWorld() {
   for(let y=1;y<MAP_H;y++){const rx=rodoviaX(y),prev=rodoviaX(y-1);if(rx!==prev){const x=Math.min(rx,prev);if(land(x,y)){set(x,y,T.ROAD);vias[y*MAP_W+x]=1;}}}
   for(const [bi,b] of BAIRROS.entries()){
     const list=[],east=b.lado==='leste',x0=b.x0,x1=b.x1??Math.max(...Array.from({length:b.y1-b.y0+1},(_,i)=>coast[b.y0+i]-2));
-    const step=8, top=b.y0;
+    const step=12, top=b.y0;
     // Avenidas transversais começam na rodovia e cruzam os bairros; ruas locais formam a grade.
     for(let y=top;y<=b.y1;y++){
-      const avenue=Math.floor((y-top)/step)%2===0, horizontal=(y-top)%step<(avenue?4:3);
+      const avenue=Math.floor((y-top)/step)%2===0, horizontal=(y-top)%step<(avenue&&b.id!=='perocao'?4:3);
       for(let x=east?rodoviaFim(y)+1:x0-1;x<=(east?coast[y]-2:rodoviaInicio(y)-1);x++){
-        const vertical=x>=x0&&x<=x1&&(x-x0)%step>=4;
+        const vertical=x>=x0&&x<=x1&&(x-x0)%step>=8;
         if(horizontal||vertical)road(x,y,horizontal&&avenue?2:3,horizontal?1:2);
       }
-      // Corredor coletor paralelo à rodovia quando existe espaço livre.
-      const edge=east?rodoviaFim(y)+1:rodoviaInicio(y)-1;for(let k=0;k<3;k++)road(edge+(east?k:-k),y,3,2);
+      // Transverse streets meet the highway; no redundant asphalt strip along its shoulder.
     }
-    for(let by=top+4;by+1<=b.y1;by+=step)for(let bx=x0;bx+1<=x1;bx+=step){
+    for(let by=top+(b.id==='perocao'?3:4);by+1<=b.y1;by+=step)for(let bx=x0;bx+1<=x1;bx+=step){
       const blk=blockId++;
-      for(const [dx,dy] of [[0,0],[2,0],[0,2],[2,2]]){
+      for(const [dx,dy] of Array.from({length:16},(_,i)=>[(i%4)*2,Math.floor(i/4)*2])){
         const lx=bx+dx,ly=by+dy;if(lx+1>x1||ly+1>b.y1)continue;let ok=true;
         for(let yy=ly;yy<ly+2;yy++)for(let xx=lx;xx<lx+2;xx++)if(!land(xx,yy)||get(xx,yy)!==T.GRASS||lotMap[yy*MAP_W+xx]!==-1)ok=false;
         if(!ok)continue;const lot={id:lots.length,x:lx,y:ly,b:b.id,block:blk};lots.push(lot);list.push(lot);
