@@ -311,7 +311,11 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     let posicao = null, codigo = null, total = null;
     async function registrar() {
       if (!online) return;
-      try { await online.save?.(true); const r = await online.request('/api/conquistas/gothampari'); posicao = r.voce?.pos || null; codigo = r.voce?.codigo || null; total = r.total ?? null; } catch {}
+      // tenta algumas vezes: o save pode estar ocupado (salvamento automático) ou a rede oscilar
+      for (let i = 0; i < 6 && !posicao; i++) {
+        try { await online.save?.(true); const r = await online.request('/api/conquistas/gothampari'); posicao = r.voce?.pos || null; codigo = r.voce?.codigo || null; total = r.total ?? null; } catch {}
+        if (!posicao) await new Promise(ok => setTimeout(ok, 2000));
+      }
     }
     function trofeu(P, c, x, y, s = 1) { const o = '#FFD166', e = '#C99A2E';
       P(x - 6 * s, y, 12 * s, 2 * s, '#5C3A21'); P(x - 4 * s, y - 2 * s, 8 * s, 2 * s, '#7A4E2D'); P(x - 1 * s, y - 6 * s, 2 * s, 4 * s, e);
@@ -339,7 +343,8 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       const regra = !arroba ? '⚠️ Entra com teu @ (menu Conta) pra tua vitória valer no ranking e no prêmio.'
         : posicao === 1 ? '🏆 <b>VOCÊ FOI O 1º A ZERAR!</b> Posta essa foto no Story marcando <b>@guaraparipixel</b> e manda DM: o Pix de <b>R$10</b> vai pra um adulto responsável por você.'
         : `Você foi o <b>${posicao ? posicao + 'º' : 'mais novo'}</b> a zerar! Posta no Story marcando <b>@guaraparipixel</b>: os mais rápidos aparecem no próximo episódio 🎬`;
-      ui.msg(regra + (codigo ? ` <small>código ${codigo}</small>` : ''));
+      const falhou = arroba && !posicao ? ' ⚠️ <b>Não confirmou no servidor.</b> Recarrega a página (tua vitória fica salva) e abre o Gothampari de novo pra registrar.' : '';
+      ui.msg(regra + falhou + (codigo ? ` <small>código ${codigo}</small>` : ''));
       cena = {
         toque() { foto(); },
         draw(dt, t) { const { P, c, txt } = ui; cenaFinal(P, c, txt, t);
