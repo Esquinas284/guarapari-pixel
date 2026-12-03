@@ -13,9 +13,11 @@ export async function loadCity(opts = {}) {
   let d;
   try {
     const alt = new URLSearchParams(location.search).get('dados'); // ?dados=ep02 -> data/ep02.json (vídeos)
-    // no Vercel o site só é republicado quando o jogo muda: os moradores (atualizados a cada minuto pelo robô) vêm do GitHub Pages
-    const base = /\.vercel\.app$/.test(location.hostname) && !alt ? 'https://esquinas284.github.io/guarapari-pixel/' : '';
-    const r = await fetch(`${base}data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json?v=${Date.now()}`, { cache: 'no-store' });
+    // o robô envia o cidade.json pro ramo "cidade" do GitHub (a Vercel não republica a cada morador novo); o GitHub Pages fica de reserva
+    const publico = /\.vercel\.app$|\.github\.io$/.test(location.hostname) && !alt;
+    const fontes = publico ? ['https://raw.githubusercontent.com/Esquinas284/guarapari-pixel/cidade/site/data/cidade.json', 'https://esquinas284.github.io/guarapari-pixel/data/cidade.json'] : [`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json`];
+    let r; for (const f of fontes) { try { r = await fetch(`${f}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) break; } catch { r = null; } }
+    if (!r) throw new Error('rede');
     if (!r.ok) throw new Error(r.status);
     d = { ...VAZIA, ...(await r.json()) };
   } catch { if (opts.refresh) return null; d = { ...VAZIA }; }
