@@ -162,6 +162,32 @@ export async function start(GP) {
       if (tempo && !modelo) linhas('zerou em ' + tempo, W / 2, 1335, F(36, 800), '#FFFFFF', 900, 48);
       pill('💸 R$10 NO PIX GARANTIDO', W / 2, 1450, '#27AE60', '#FFFFFF', 44);
       linhas('Quem vem depois ainda aparece no próximo episódio. Bora!', W / 2, 1550, F(30, 700), '#FFFFFF', 900, 40); } },
+    // pódio dos 3 primeiros a zerar: &u1=@&t1=6:19&u2=…&t2=…&u3=…&t3=… (boneco do morador; quem não é morador ganha um pelo @)
+    { id: 'story04-12-podio', f() {
+      const P3 = [1, 2, 3].map(k => { const u = (params.get('u' + k) || '').replace(/^@/, ''); return u ? { u, t: params.get('t' + k) || '', m: city.moradores.find(x => x.u === u) } : null; });
+      noiteGotham(L.radium, 12, 0.55); emblema(W / 2, 640, 130);
+      pill('🦇 GOTHAMPARI · NOITE 1', W / 2, 230, '#64E9D3', '#0B1730', 44);
+      outlined('PÓDIO', W / 2, 370, T(86), '#FFD166'); outlined('os 3 primeiros a zerar', W / 2, 470, F(44, 900), '#FFFFFF', '#0B1730', 10);
+      const base = 1480, cores = { 1: ['#FFD166', '#C99A2E'], 2: ['#DDE6EE', '#9AA9B8'], 3: ['#E0915A', '#A65F2E'] };
+      const blocos = [{ k: 2, x: 70, w: 310, topo: 1235, esc: 25 }, { k: 1, x: 385, w: 310, topo: 1110, esc: 29 }, { k: 3, x: 700, w: 310, topo: 1315, esc: 25 }];
+      for (const b of blocos) {
+        const p = P3[b.k - 1], cx = b.x + b.w / 2, [c1, c2] = cores[b.k];
+        if (b.k === 1) { const g = ctx.createRadialGradient(cx, b.topo - 200, 20, cx, b.topo - 200, 330); g.addColorStop(0, 'rgba(255,209,102,.5)'); g.addColorStop(1, 'rgba(255,209,102,0)'); ctx.fillStyle = g; ctx.fillRect(cx - 340, b.topo - 540, 680, 680); }
+        // degrau com tampo claro e frente em degradê
+        ctx.fillStyle = '#000'; ctx.fillRect(b.x - 6, b.topo - 6, b.w + 12, base - b.topo + 12);
+        const g = ctx.createLinearGradient(0, b.topo, 0, base); g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fillRect(b.x, b.topo, b.w, base - b.topo);
+        ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(b.x, b.topo, b.w, 14);
+        outlined(b.k + 'º', cx, b.topo + 85, T(b.k === 1 ? 70 : 56), '#FFFFFF', '#0B1730', 12);
+        if (!p) { outlined('?', cx, b.topo - 150, T(90), 'rgba(255,255,255,.5)'); continue; }
+        if (b.k === 1) outlined('👑', cx + 8, b.topo - b.esc * 8.4, F(70, 900), '#FFD166', '#0B1730', 0);
+        ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(cx, b.topo - 4); ctx.scale(b.esc, b.esc); desenharBonecoHD(ctx, 0, 0, visualDoMorador(p.m || { u: p.u, p: 'faz-tudo' }), 0, {}); ctx.restore();
+        const nome = '@' + p.u; let fs = 34; ctx.font = F(fs, 900); while (ctx.measureText(nome).width > b.w - 24 && fs > 18) { fs -= 2; ctx.font = F(fs, 900); }
+        outlined(nome, cx, b.topo + 170, F(fs, 900), '#FFFFFF', '#0B1730', 8);
+        if (p.t) outlined('⏱️ ' + p.t, cx, b.topo + 225, F(30, 800), '#0B1730', 'rgba(255,255,255,.7)', 6);
+      }
+      pill('💸 R$10 NO PIX PRO 1º', W / 2, 1585, '#27AE60', '#FFFFFF', 40);
+      linhas('Os 3 aparecem no próximo episódio 🎬 Valeu a todos que encararam o Dr. Maré!', W / 2, 1700, F(32, 800), '#FFFFFF', 900, 44);
+      marca(1810); } },
     // ===================== CARROSSEL (faixa central 1080x1350: y 285 a 1635) =====================
     { id: 'car04-1-capa', f() {
       cena({ x: orla.x, y: orla.y, z: 8, hora: 21.5 }); escurecer(0.45); vinheta();
