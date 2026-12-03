@@ -209,43 +209,79 @@ export const CARROS = Object.freeze({
   viatura:{nome:'Viatura',max:156,k:4.2,freio:6,largura:8,comprimento:14}
 });
 export const perfilCarro=id=>CARROS[Object.hasOwn(CARROS,id)?id:'emprestado'];
-const carroCache=new Map();
-function spriteCarro(modelo,cor){
- const key=modelo+':'+cor;if(carroCache.has(key))return carroCache.get(key);
- const spec=perfilCarro(modelo),sport=modelo==='esportivo',pol=modelo==='viatura',w=spec.comprimento,h=spec.largura;
- const c=document.createElement('canvas');c.width=Math.ceil((w+2)*8);c.height=Math.ceil((h+2)*8);
- const g=c.getContext('2d');g.scale(8,8);g.translate(c.width/16,c.height/16);
- const R=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(x,y,a,b);};
- const l=w/2,d=h/2;
- // Quatro pneus, aros, carroceria facetada, vincos e para-choques.
- for(const x of [-l+2,l-3.4])for(const y of [-d-.55,d-.8]){R(x,y,2.1,1.35,'#19212A');R(x+.45,y+.35,1.2,.55,sport?'#D2DCE5':'#7C8993');}
- g.fillStyle='#17212A';g.beginPath();g.moveTo(-l+.8,-d);g.lineTo(l-1.5,-d);g.lineTo(l,-d+1.3);g.lineTo(l,d-1.3);g.lineTo(l-1.5,d);g.lineTo(-l+.8,d);g.lineTo(-l,-d+2*d-1.2);g.lineTo(-l,-d+1.2);g.closePath();g.fill();
- R(-l+.55,-d+.5,w-1.2,h-1,cor);
- R(-l+1,-d+.55,w-2,.65,tom(cor,.55));R(-l+1,d-1.2,w-2,.65,tom(cor,-.42));
- const rear=sport?-l+2.4:-l+2.1,front=sport?l-4.2:l-3.3;
- R(rear,-d+1.2,front-rear,h-2.4,'#1C3446');
- R(rear+.45,-d+1.55,front-rear-.9,h-3.1,'#496E82');
- R(rear+.75,-d+1.65,front-rear-1.5,.45,'#A9D4DF');
- const roofX=sport?rear+1.55:rear+1.2,roofW=sport?1.75:2.8;
- R(roofX,-d+1.4,roofW,h-2.8,tom(cor,-.12));R(roofX,-d+1.4,roofW,.5,tom(cor,.48));
- R(front+.5,-d+1.1,l-front-1.4,.35,tom(cor,.5));R(front+.5,d-1.45,l-front-1.4,.35,tom(cor,-.35));
- R(l-.9,-d+.7,.55,1.45,'#F5F6D7');R(l-.9,d-2.15,.55,1.45,'#F5F6D7');
- R(l-.55,-.85,.5,1.7,'#222D35');R(-l+.4,-d+.75,.6,1.45,'#FF5959');R(-l+.4,d-2.2,.6,1.45,'#FF5959');
- R(-l+.45,-.7,.55,1.4,'#E3E8EA');
- R(front-.3,-d-.35,.8,.55,cor);R(front-.3,d-.2,.8,.55,cor);
- if(sport){R(-l+.8,-d+.45,.65,h-.9,'#222B35');R(-l+1.15,-d+.7,.45,h-1.4,tom(cor,.3));R(front+.45,-.4,l-front-1.1,.8,'#222B35');R(-l+1.65,-d+1.5,.5,h-3,'#1B2229');}
- if(pol){R(roofX+.3,-d+1.65,.75,1.3,'#FF4B4B');R(roofX+.3,d-2.95,.75,1.3,'#448CFF');}
- const out={c,w:c.width/8,h:c.height/8};if(carroCache.size>100)carroCache.clear();carroCache.set(key,out);return out;
+// Orthographic 2.5D: each mesh is built in local car coordinates and projected
+// into the same map footprint. Quantized angles cache the expensive body rendering.
+const carroCache=new Map(),CAR_ANGLES=32;
+function spriteCarro(modelo,cor,index){
+ const key=modelo+':'+cor+':'+index;if(carroCache.has(key))return carroCache.get(key);
+ const spec=perfilCarro(modelo),sport=modelo==='esportivo',pol=modelo==='viatura';
+ const L=spec.comprimento/2,W=spec.largura/2,A=index*2*Math.PI/CAR_ANGLES,ca=Math.cos(A),sa=Math.sin(A);
+ const size=20,scale=8,c=document.createElement('canvas');c.width=size*scale;c.height=size*scale;
+ const g=c.getContext('2d');g.scale(scale,scale);g.translate(size/2,size/2);
+ const project=([x,y,z])=>[x*ca-y*sa,x*sa+y*ca-z*.86];
+ const face=(pts,color,stroke=null)=>{g.beginPath();pts.forEach((p,i)=>{const [x,y]=project(p);if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.closePath();g.fillStyle=color;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=.13;g.stroke();}};
+ const box=(x0,x1,y0,y1,z0,z1,top,side)=>{
+ const b=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]],t=b.map(p=>[p[0],p[1],z1]);
+ for(let i=0;i<4;i++){const j=(i+1)%4;const d=(b[i][0]+b[j][0])*sa+(b[i][1]+b[j][1])*ca;if(d>0)face([b[i],b[j],t[j],t[i]],side);}
+ face(t,top);
+ };
+ // Low chassis and dark rubber. Contact patches and metal rims are visible on the near flank.
+ const wheels=[[-L+2,-W],[-L+2,W],[L-2.1,-W],[L-2.1,W]];
+ for(const [x,y] of wheels)box(x-1.05,x+1.05,y-.45,y+.45,0,1.25,'#202A33','#101820');
+ const bodyZ=sport?1.25:1.6,roofZ=sport?2.65:3.25;
+ const ring=(l,w,z)=>[[-l+.85,-w,z],[l-1.25,-w,z],[l,-w+1.05,z],[l,w-1.05,z],[l-1.25,w,z],[-l+.85,w,z],[-l,w-1.05,z],[-l,-w+1.05,z]];
+ const base=ring(L,W,.55),top=ring(L-.2,W-.12,bodyZ);
+ for(let i=0;i<base.length;i++){const j=(i+1)%base.length,d=(base[i][0]+base[j][0])*sa+(base[i][1]+base[j][1])*ca;if(d>0)face([base[i],base[j],top[j],top[i]],tom(cor,-.35), '#22303C');}
+ face(top,cor,'#18232B');
+ // Sculpted hood/rear deck with beveled paint reflections.
+ const x0=-L+(sport?2.1:2.35),x1=L-(sport?3.8:2.65),wy=W-.7;
+ face([[x1,-wy,bodyZ],[L-.7,-W+1.1,bodyZ],[L-.7,W-1.1,bodyZ],[x1,wy,bodyZ]],tom(cor,.13));
+ face([[-L+.75,-W+1,bodyZ],[x0,-wy,bodyZ],[x0,wy,bodyZ],[-L+.75,W-1,bodyZ]],tom(cor,-.12));
+ const rz0=x0+(sport?.65:.9),rz1=x1-(sport?.85:.65),rw=W-(sport?1.28:1.03);
+ const cb=[[x0,-wy,bodyZ],[x1,-wy,bodyZ],[x1,wy,bodyZ],[x0,wy,bodyZ]];
+ const rt=[[rz0,-rw,roofZ],[rz1,-rw,roofZ],[rz1,rw,roofZ],[rz0,rw,roofZ]];
+ const faces=[{p:[cb[0],cb[1],rt[1],rt[0]],c:'#29485B'},{p:[cb[1],cb[2],rt[2],rt[1]],c:'#446D83'},{p:[cb[2],cb[3],rt[3],rt[2]],c:'#203C50'},{p:[cb[3],cb[0],rt[0],rt[3]],c:'#537C8D'}];
+ faces.sort((a,b)=>a.p.reduce((n,p)=>n+p[0]*sa+p[1]*ca,0)-b.p.reduce((n,p)=>n+p[0]*sa+p[1]*ca,0));
+ for(const q of faces)face(q.p,q.c,'#1A2933');face(rt,tom(cor,.19),'#25333D');
+ // Glazed roof on the GT and metal roof highlight on other models.
+ if(sport)face([[rz0+.2,-rw+.25,roofZ+.02],[rz1-.2,-rw+.25,roofZ+.02],[rz1-.2,rw-.25,roofZ+.02],[rz0+.2,rw-.25,roofZ+.02]],'#243C4B','#5C8191');
+ else face([[rz0+.18,-rw+.15,roofZ+.02],[rz1-.18,-rw+.15,roofZ+.02],[rz1-.18,-rw+.5,roofZ+.02],[rz0+.18,-rw+.5,roofZ+.02]],tom(cor,.53));
+ const mid=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k);
+ face([mid(rt[1],cb[1],.22),mid(rt[2],cb[2],.22),mid(rt[2],cb[2],.35),mid(rt[1],cb[1],.35)],'#A9C9D4');
+ // Metallic side crease, mirrors and visible rims.
+ for(const y of [-1,1]){
+ const yy=y*(W-.32);
+ face([[-L+1.3,yy,bodyZ-.05],[L-1.8,yy,bodyZ-.05],[L-2.2,yy,bodyZ+.07],[-L+1.6,yy,bodyZ+.07]],tom(cor,.48));
+ box(x1-.3,x1+.28,y*W-.35,y*W+.35,bodyZ-.25,bodyZ+.18,tom(cor,.3),'#25313A');
+ const near=y*ca>0;
+ if(near)for(const xx of [-L+2,L-2.1]){
+ const q=y*(W+.46);face([[xx-.65,q,.30],[xx+.65,q,.30],[xx+.65,q,.98],[xx-.65,q,.98]],'#6E7D86');
+ face([[xx-.3,q,.4],[xx+.3,q,.4],[xx+.3,q,.88],[xx-.3,q,.88]],sport?'#D9E0E5':'#ADB7BD');
+ }
+ // LED light clusters on actual hood/deck edges.
+ face([[L-.9,y*(W-1.65),bodyZ+.01],[L-.35,y*(W-1.05),bodyZ+.01],[L-.85,y*(W-.64),bodyZ+.01],[L-1.35,y*(W-1.25),bodyZ+.01]],'#F7F5D3','#B2C9C5');
+ face([[-L+.25,y*(W-.85),bodyZ+.01],[-L+.75,y*(W-.85),bodyZ+.01],[-L+1.0,y*(W-1.6),bodyZ+.01],[-L+.4,y*(W-1.6),bodyZ+.01]],'#FF5361');
+ }
+ if(sport){
+ // Carbon intake channels and real raised wing.
+ for(const y of [-1,1])face([[x1+.3,y*.55,bodyZ+.02],[L-1.3,y*.55,bodyZ+.02],[L-1.65,y*1.3,bodyZ+.02],[x1+.3,y*1.15,bodyZ+.02]],'#232E37');
+ for(const y of [-1,1])box(-L+.75,-L+1.15,y*(W-1.2)-.18,y*(W-1.2)+.18,bodyZ,bodyZ+.65,'#343F46','#121A23');
+ box(-L+.45,-L+1.25,-W+.15,W-.15,bodyZ+.65,bodyZ+.88,'#3D4850','#121C26');
+ }
+ if(pol){box(rz0+.4,rz0+.95,-rw+.2,0,roofZ,roofZ+.35,'#F75765','#A42531');box(rz0+.4,rz0+.95,0,rw-.2,roofZ,roofZ+.35,'#609EFF','#2756A0');}
+ const out={c,w:size,h:size};if(carroCache.size>=384)carroCache.delete(carroCache.keys().next().value);carroCache.set(key,out);return out;
 }
 export function desenharCarroHD(ctx,x,y,ang,cor,t,comMotorista=null,moving=true,modelo='emprestado'){
+ if(!Number.isFinite(x)||!Number.isFinite(y))return;
+ if(!Object.hasOwn(CARROS,modelo))modelo='emprestado';
+ if(!/^#[0-9a-f]{6}$/i.test(cor||''))cor='#C8553D';cor=cor.toUpperCase();
  const spec=perfilCarro(modelo),sport=modelo==='esportivo',a=Number.isFinite(ang)?ang:0;
- if(!/^#[0-9a-f]{6}$/i.test(cor||''))cor='#C8553D';
- const q=spriteCarro(modelo,cor),sm=ctx.imageSmoothingEnabled;ctx.save();ctx.translate(x,y);ctx.rotate(a);
- ctx.fillStyle='rgba(9,17,24,.22)';ctx.beginPath();ctx.ellipse(.4,.6,spec.comprimento*.55,spec.largura*.53,0,0,Math.PI*2);ctx.fill();
- if(moving){const k=sport?.23:.12;ctx.fillStyle='rgba(215,222,232,'+k+')';for(let i=0;i<3;i++){const d=(t*13+i*2.8)%8;ctx.fillRect(-spec.comprimento/2-1-d,(-1)**i*(spec.largura/2-1),1.4,.4);}}
- ctx.imageSmoothingEnabled=false;ctx.drawImage(q.c,-q.w/2,-q.h/2,q.w,q.h);
- if(!moving){ctx.fillStyle='rgba(255,65,55,.48)';ctx.fillRect(-spec.comprimento/2+.15,-spec.largura/2+.7,.85,1.4);ctx.fillRect(-spec.comprimento/2+.15,spec.largura/2-2.1,.85,1.4);}
- ctx.restore();ctx.imageSmoothingEnabled=sm;
+ const idx=((Math.round(a/(2*Math.PI)*CAR_ANGLES)%CAR_ANGLES)+CAR_ANGLES)%CAR_ANGLES,q=spriteCarro(modelo,cor,idx);
+ const sm=ctx.imageSmoothingEnabled;ctx.save();ctx.translate(x,y);
+ ctx.save();ctx.rotate(a);ctx.fillStyle='rgba(9,17,24,.28)';ctx.beginPath();ctx.ellipse(.35,.55,spec.comprimento*.52,spec.largura*.51,0,0,Math.PI*2);ctx.fill();
+ if(moving){ctx.fillStyle=sport?'rgba(210,222,232,.19)':'rgba(210,222,232,.10)';for(let i=0;i<3;i++){const d=((t||0)*13+i*2.8)%7;ctx.fillRect(-spec.comprimento/2-1-d,(-1)**i*(spec.largura/2-1),1.4,.35);}}
+ if(!moving){ctx.fillStyle='rgba(255,65,55,.16)';ctx.fillRect(-spec.comprimento/2-1,-spec.largura/2+.5,1.6,1.4);ctx.fillRect(-spec.comprimento/2-1,spec.largura/2-1.9,1.6,1.4);}
+ ctx.restore();ctx.imageSmoothingEnabled=false;ctx.drawImage(q.c,-q.w/2,-q.h/2,q.w,q.h);ctx.restore();ctx.imageSmoothingEnabled=sm;
 }
 // ---- bike de lado, pedal girando
 export function desenharBikeHD(ctx, x, y, ang, t, moving) {

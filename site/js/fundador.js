@@ -4,22 +4,47 @@ export const arrobaFundador=u=>typeof u==='string'&&u.toLowerCase()===FUNDADOR;
 export const fundadorConfirmado=a=>arrobaFundador(a?.u)&&a?.temPin===true;
 export const modoFundador=(enabled,mode,corrida,water,gps)=>enabled&&mode==='pe'&&!corrida&&!water&&!gps;
 export function lookNaruto(base={}){return {...base,fundador:'naruto'};}
+// Native body 7.5 map pixels, plus hair: 8.5. Feet anchored to the ordinary HD sprite.
+export const HOKAGE_HEIGHT=8.5;
 export function desenharNaruto(ctx,x,y,t,{walk=false,ang=0,corte=null}={}){
  if(!Number.isFinite(x)||!Number.isFinite(y))return;
- const P=(dx,dy,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.round((x+dx)*2)/2,Math.round((y+dy)*2)/2,w,h);};
- ctx.save();if(corte!=null){ctx.beginPath();ctx.rect(x-24,y-30,48,Math.max(0,corte-y+30));ctx.clip();}
- // Golden chakra cloak: layered translucent flame, drifting motes, luminous outline.
- ctx.fillStyle='rgba(255,178,29,.13)';ctx.beginPath();ctx.ellipse(x,y-8,10.5+Math.sin(t*4),13,0,0,Math.PI*2);ctx.fill();
- for(let i=0;i<9;i++){const phase=(t*(.7+i*.035)+i*.137)%1,side=i%2?1:-1,dx=side*(5.8+Math.sin(t*5+i)*1.6+phase*2),dy=-1-phase*20;P(dx,dy,1.5,2.5,'rgba(255,176,29,.52)');P(dx+.5,dy+.5,.5,1.5,'#FFF0A1');}
- if(walk){for(let i=1;i<=5;i++){const d=i*4,dx=-Math.cos(ang)*d,dy=-Math.sin(ang)*d;ctx.globalAlpha=.45*(1-i/6);P(dx-3,dy-8,5,1,'#FFCB48');P(dx-1,dy-5,4,1,'#FFF1A1');}ctx.globalAlpha=1;}
- const step=walk?Math.sin(t*20)>0?1:-1:0,bob=walk?Math.abs(Math.sin(t*20))*.55:Math.sin(t*3)*.2;
- // cloak silhouette and black/orange jumpsuit
- P(-5,-12-bob,10,9,'#382A29');P(-4.5,-11.5-bob,9,8,'#F9C83E');P(-5,-9-bob,2,7,'#E68721');P(3,-9-bob,2,7,'#F4A02C');
- P(-3,-8-bob,6,5,'#F19726');P(-3,-8-bob,1,5,'#FFD66A');P(2,-8-bob,1,5,'#B95C20');P(-.5,-8-bob,1,5,'#372B2C');
- P(-3,-4,2.5,3-(step>0?1:0),'#243047');P(.5,-4,2.5,3-(step<0?1:0),'#243047');P(-3.5,-1-(step>0?1:0),3,1.5,'#1A2533');P(.5,-1-(step<0?1:0),3,1.5,'#1A2533');P(-2.5,-2,1.5,.5,'#EAB248');P(1,-2,1.5,.5,'#EAB248');
- // recognizable head, blond spiky hair, leaf forehead protector, blue eyes, whisker marks
- P(-4,-18-bob,8,7,'#A86A3F');P(-3.5,-17.5-bob,7,6,'#F5BF88');P(-4.5,-18.5-bob,9,3,'#D6A125');for(const [dx,dy] of [[-4.5,-20],[-2.5,-21.5],[-.5,-22.5],[1.5,-21],[3.5,-19.5]]){P(dx,dy-bob,1.5,4,'#F8D24C');P(dx,dy-bob,.5,2,'#FFF0A0');}
- P(-4.5,-17.5-bob,9,2.5,'#25354B');P(-2.5,-17.5-bob,5,2,'#B7CED2');P(-.5,-17-bob,1.5,1,'#506774');P(-2.5,-14.5-bob,1.5,1.5,'#24568B');P(1,-14.5-bob,1.5,1.5,'#24568B');P(-3.5,-13-bob,1.5,.5,'#815E50');P(2,-13-bob,1.5,.5,'#815E50');P(-3.5,-12-bob,1,.5,'#815E50');P(2.5,-12-bob,1,.5,'#815E50');P(-.5,-12-bob,1,.5,'#895A48');
- // dark chakra marks on cloak
- P(-2.5,-7.5-bob,1,1,'#422F27');P(1.5,-7.5-bob,1,1,'#422F27');P(-1.5,-5.5-bob,3,1,'#422F27');ctx.restore();
+ t=Number.isFinite(t)?t:0;ang=Number.isFinite(ang)?ang:0;
+ ctx.save();ctx.translate(Math.round(x*2)/2,Math.round(y*2)/2);
+ if(corte!=null){ctx.beginPath();ctx.rect(-12,-15,24,Math.max(0,corte-y+15));ctx.clip();}
+ // Fine pixel grid. Body is never scaled up by the aura.
+ const R=(a,b,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(a/4,b/4,w/4,h/4);};
+ const bob=walk?(Math.sin(t*24)>0?-1:0):0;
+ if(corte==null){
+ ctx.fillStyle='rgba(24,28,40,.21)';ctx.beginPath();ctx.ellipse(0,.15,2.9,.65,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='rgba(255,191,42,.11)';ctx.beginPath();ctx.ellipse(0,-4.2,3.8,4.5,0,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<7;i++){const p=(t*(.55+i*.035)+i*.147)%1,side=i%2?1:-1,dx=side*(12+Math.sin(t*5+i)*1.5+p*2),dy=-2-p*32;R(dx,dy,1,2,'rgba(255,175,26,.65)');R(dx,dy,1,1,'#FFF4B4');}
+ if(walk)for(let i=1;i<=4;i++){const d=i*2.8,dx=-Math.cos(ang)*d,dy=-Math.sin(ang)*d;ctx.globalAlpha=.35*(1-i/5);R(dx*4-3,dy*4-12,5,1,'#FFB82D');R(dx*4,dy*4-8,3,1,'#FFEDAB');}ctx.globalAlpha=1;
+ }
+ ctx.translate(0,bob/4);
+ const step=walk?(Math.sin(t*18)>0?1:-1):0;
+ // Fine outlines, layered cloak, orange jacket and black trousers.
+ R(-10,-19,20,14,'#29252A');R(-9,-18,18,12,'#EAA52B');
+ R(-9,-17,4,11,'#E37A1E');R(5,-17,4,11,'#D66A16');
+ R(-6,-18,12,12,'#FFC143');R(-5,-17,10,10,'#F49A21');
+ R(-10,-18,3,8,'#FFD260');R(7,-18,3,8,'#F7A331');
+ R(-10,-11,2,2,'#E7AA76');R(8,-11,2,2,'#E7AA76');
+ R(-6,-18,12,3,'#2A2A30');R(-1,-16,2,9,'#352A29');
+ R(-5,-13,2,2,'#51402A');R(3,-13,2,2,'#51402A');
+ R(-3,-9,6,1,'#6E461D');R(-5,-7,10,2,'#2C2B31');
+ R(-5,-6,4,6+(step===1?-1:0),'#242C3C');R(1,-6,4,6+(step===-1?-1:0),'#242C3C');
+ R(-5,-5,1,4,'#536078');R(4,-5,1,4,'#111B2A');
+ R(-6,-1+(step===1?-1:0),5,2,'#182433');R(1,-1+(step===-1?-1:0),5,2,'#182433');
+ R(-5,-1+(step===1?-1:0),3,1,'#BBC6C6');R(2,-1+(step===-1?-1:0),3,1,'#BBC6C6');
+ // Face: six whisker marks, blue eyes, leaf headband and asymmetric blond spikes.
+ R(-7,-30,14,13,'#553927');R(-6,-29,12,11,'#F3BC89');R(-5,-28,10,9,'#FFD5A5');
+ R(-8,-25,2,5,'#E8AC78');R(6,-25,2,5,'#E8AC78');
+ R(-7,-31,14,5,'#C28727');R(-6,-31,12,4,'#FFD149');
+ for(const [a,b,h] of [[-9,-30,4],[-7,-33,6],[-4,-34,6],[-1,-33,5],[2,-34,6],[5,-32,5],[7,-30,3]]){R(a,b,3,h,'#E7A92D');R(a,b,2,Math.max(1,h-1),'#FFE075');}
+ R(-7,-28,14,4,'#223347');R(-4,-28,8,3,'#899FAF');R(-4,-28,8,1,'#D5E4E7');
+ R(-1,-27,2,1,'#344D5D');R(0,-26,2,1,'#344D5D');R(-2,-26,1,1,'#344D5D');
+ R(-5,-23,4,2,'#FFF1D9');R(1,-23,4,2,'#FFF1D9');R(-3,-23,2,2,'#3F8BCC');R(1,-23,2,2,'#3F8BCC');
+ R(-3,-23,1,1,'#15364D');R(2,-23,1,1,'#15364D');
+ for(let i=0;i<3;i++){R(-6,-21+i,2,0.6,'#87573E');R(4,-21+i,2,0.6,'#87573E');}
+ R(-1,-19,2,1,'#9A654A');R(-3,-18,6,1,'#FFE4A2');
+ ctx.restore();
 }
