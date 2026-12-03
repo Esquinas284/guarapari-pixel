@@ -1,5 +1,6 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import { DAILY_ACTIVITIES } from './diario.js';
+import { findResidents,photoCrop } from './qualidade.js';
 import { chaveAcao } from './interacoes.js';
 import { PAINTS } from './cidade-viva.js';
 import { natalStatus } from './natal.js';
@@ -403,22 +404,16 @@ function linhaMorador(m, prefix = '') {
 function bindRows() { body.querySelectorAll('.row[data-u]').forEach(el => el.onclick = () => openPerfil(byU.get(el.dataset.u))); }
 
 function openBusca(q = '') {
-  openSheet(`<h2>🔎 Ache sua casa</h2>
-    <input id="q" type="search" placeholder="Seu nome ou @" value="${esc(q)}" autocomplete="off" enterkeyhint="search">
-    <div id="res"></div>`, 'busca');
-  const run = () => {
-    const t = semAcento($('#q').value.trim().toLowerCase().replace(/^@/, ''));
-    let list = city.moradores, total;
-    if (t) { list = list.filter(m => semAcento(`${m.n} ${m.u} ${profOf(m).nome} ${BAIRRO[m.b]?.nome}`.toLowerCase()).includes(t)); total = list.length; list = list.slice(0, 50); }
-    else list = list.slice(-20).reverse();
-    $('#res').innerHTML = (t ? `<p class="hint">${fmt(total)} encontrado(s)</p>` : `<p class="hint">Chegaram por último</p>`) +
-      (list.length ? list.map(m => linhaMorador(m)).join('')
-        : `<p class="empty">${city.moradores.length ? 'Ainda não chegou ninguém com esse nome.' : 'A cidade ainda está vazia.'}</p>
-           <button class="btn primary wide" id="bEntrar">🏠 Quero morar aqui</button>`);
-    bindRows(); $('#bEntrar')?.addEventListener('click', openEntrar);
+  let mode='all',limit=30;
+  openSheet(`<h2>🔎 Moradores da cidade</h2><input id="q" type="search" placeholder="Nome, @, profissão ou bairro" value="${esc(q)}" autocomplete="off" enterkeyhint="search"><div class="gp44-filters" role="group" aria-label="Filtrar moradores"><button data-rfilter="all" class="on">Todos</button><button data-rfilter="favorites">⭐ Favoritos</button><button data-rfilter="online">🟢 Online visíveis</button><button data-rfilter="houses">🏠 Com casa</button></div><div id="res"></div>`,'busca');
+  const run=()=>{
+    const query=$('#q').value,list=findResidents(city.moradores,query,m=>profOf(m).nome+' '+(BAIRRO[m.b]?.nome||''),mode,favoritosCidade(),multiplayer.liveStatus().players.map(p=>p.nome));
+    $('#res').innerHTML=`<p class="hint">${fmt(list.length)} morador(es)${mode==='online'?' na área visível':''}</p>`+(list.length?list.slice(0,limit).map(m=>linhaMorador(m)).join('')+(list.length>limit?'<button class="btn wide" id="moreResidents">Mostrar mais</button>':''):'<p class="empty">Nenhum morador encontrado com esse filtro.</p><button class="btn wide" id="resetResidentFilter">Limpar filtros</button>');
+    bindRows();$('#moreResidents')?.addEventListener('click',()=>{limit+=30;const top=body.scrollTop;run();body.scrollTop=top;});$('#resetResidentFilter')?.addEventListener('click',()=>{$('#q').value='';mode='all';limit=30;sync();run();});
   };
-  $('#q').oninput = run; run();
-  if (W >= 760) $('#q').focus();
+  const sync=()=>body.querySelectorAll('[data-rfilter]').forEach(b=>{b.classList.toggle('on',b.dataset.rfilter===mode);b.setAttribute('aria-pressed',String(b.dataset.rfilter===mode));});
+  body.querySelectorAll('[data-rfilter]').forEach(b=>b.onclick=()=>{mode=b.dataset.rfilter;limit=30;sync();run();});
+  $('#q').oninput=()=>{limit=30;run();};sync();run();if(W>=760)$('#q').focus();
 }
 
 function openPerfil(m) {
@@ -1456,7 +1451,7 @@ function openCityDiary(){
  const routes={
   explore:openTours,social:()=>openBusca(),home:openMyHome,leisure:openAdventure,photo:()=>{closeSheet();tirarFoto();}
  };
- openSheet(`<h2>🌟 Diário da cidade</h2><div class="gp43-journal"><span>SEU DIA EM GUARAPARI</span><b>${n}/5</b><div class="gp43-meter"><i style="width:${n*20}%"></i></div><small>${n===5?'Dia completo!':'Explore no seu ritmo, sem perder progresso.'}</small></div><div class="gp43-stats"><div><b>${d.streak}</b><small>Dias seguidos</small></div><div><b>${d.days}</b><small>Dias ativos</small></div><div><b>${d.complete}</b><small>Dias completos</small></div></div><h3>Experiências de hoje</h3>${DAILY_ACTIVITIES.map(a=>`<button class="activity" data-diary="${a.id}"><span>${d.today.includes(a.id)?'✅':a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div><strong>›</strong></button>`).join('')}<p class="hint">Seu diário privado registra os últimos 30 dias. Não altera moedas, XP nem ranking.</p><button class="btn wide" id="diaryBack">← Menu</button>`,'diary');
+ openSheet(`<h2>🌟 Diário da cidade</h2><div class="gp43-journal"><span>SEU DIA EM GUARAPARI</span><b>${n}/5</b><div class="gp43-meter"><i style="width:${n*20}%"></i></div><small>${n===5?'Dia completo!':'Explore no seu ritmo, sem perder progresso.'}</small></div><div class="gp43-stats"><div><b>${d.streak}</b><small>Dias seguidos</small></div><div><b>${d.days}</b><small>Dias ativos</small></div><div><b>${d.complete}</b><small>Dias completos</small></div></div><h3>Últimos 7 dias</h3><div class="gp44-week">${d.week.map(x=>`<div><small>${x.day.slice(8)}/${x.day.slice(5,7)}</small><i class="${x.count===5?'full':''}" style="--day-fill:${x.count*20}%" title="${x.count}/5 atividades"></i><b>${x.count}/5</b></div>`).join('')}</div><h3>Experiências de hoje</h3>${DAILY_ACTIVITIES.map(a=>`<button class="activity" data-diary="${a.id}"><span>${d.today.includes(a.id)?'✅':a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div><strong>›</strong></button>`).join('')}<p class="hint">Seu diário privado registra os últimos 30 dias. Não altera moedas, XP nem ranking.</p><button class="btn wide" id="diaryBack">← Menu</button>`,'diary');
  body.querySelectorAll('[data-diary]').forEach(b=>b.onclick=()=>routes[b.dataset.diary]?.());$('#diaryBack').onclick=openGameMenu;
 }
 function openMeetingPlace(){
@@ -1677,9 +1672,10 @@ async function tirarFoto() {
   x.textAlign = 'center'; x.font = '34px "Press Start 2P"'; x.fillStyle = '#0B2545'; x.fillText('PASSEANDO EM', Wc / 2 + 3, 113); x.fillStyle = '#FFFFFF'; x.fillText('PASSEANDO EM', Wc / 2, 110);
   x.font = '60px "Press Start 2P"'; x.fillStyle = '#0B2545'; x.fillText('GUARAPARI PIXEL', Wc / 2 + 5, 205); x.fillStyle = '#FFD166'; x.fillText('GUARAPARI PIXEL', Wc / 2, 200);
   // recorte da tela centrado no personagem
-  const s = cam.z * DPR, px = (jogo.p.x - cam.x) * s, py = (jogo.p.y - cam.y) * s;
-  const ch = Math.min(cv.height, cv.width * 1.25), cw = ch * 0.8;
-  const sx = Math.max(0, Math.min(cv.width - cw, px - cw / 2)), sy = Math.max(0, Math.min(cv.height - ch, py - ch / 2));
+  const s=cam.z*DPR,D=jogo.dentro,tf=D?.tf;
+  const point=tf?{x:tf.ox+D.p.x*tf.s,y:tf.oy+D.p.y*tf.s}:jogo.ilha?{x:cv.width/2,y:cv.height/2}:{x:(jogo.p.x-cam.x)*s,y:(jogo.p.y-cam.y)*s};
+  const crop=photoCrop(cv.width,cv.height,point);if(!crop)return;
+  const {x:sx,y:sy,w:cw,h:ch}=crop;
   const fx = 70, fy = 290, fw = 940, fh = 1175;
   x.fillStyle = '#FFFFFF'; x.fillRect(fx - 14, fy - 14, fw + 28, fh + 28);
   x.drawImage(cv, sx, sy, cw, ch, fx, fy, fw, fh);
@@ -1755,7 +1751,6 @@ async function boot() {
     ligarChat();
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
-    if(params.get('encontro')==='praca')setTimeout(()=>{if(jogando())openMeetingPlace();},900);
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };

@@ -49,9 +49,24 @@ const {recordDiary,normalizeDiary,diaryStats,dayKey,activityForEvent,DAILY_ACTIV
 const diaryNow=Date.parse('2026-12-03T20:00:00-03:00');let diary={};
 for(const a of DAILY_ACTIVITIES)diary=recordDiary(diary,a.id,diaryNow);
 diary=recordDiary(diary,'photo',diaryNow);assert.equal(diaryStats(diary,diaryNow).today.length,5);assert.equal(diaryStats(diary,diaryNow).complete,1);
-diary=recordDiary(diary,'home',diaryNow-86400000);assert.equal(diaryStats(diary,diaryNow).streak,2);
+diary=recordDiary(diary,'home',diaryNow-86400000,diaryNow);assert.equal(diaryStats(diary,diaryNow).streak,2);
 assert.equal(diaryStats(diary,diaryNow+86400000).today.length,0);
 assert.equal(activityForEvent('visita:radium'),'explore');assert.equal(activityForEvent('falar:saude'),'social');assert.equal(activityForEvent('invalid'),null);
 assert.deepEqual(normalizeDiary({'2099-01-01':['home'],'bad':['photo']},diaryNow),{});
 assert.equal(dayKey(Date.parse('2026-12-04T01:30:00Z')),'2026-12-03');
 console.log('City diary, date boundaries, de-duplication and streak tests passed');
+
+const {findResidents,photoCrop,isPublicPeer}=await import('../site/js/qualidade.js');
+const sample=[{u:'ana',n:'Ana',home:{}},{u:'anabela',n:'Anabela'},{u:'joao',n:'João',home:{}}];
+assert.equal(findResidents(sample,'@ana')[0].u,'ana');
+assert.equal(findResidents(sample,'joao')[0].u,'joao');
+assert.equal(findResidents(sample,'',()=>'', 'all').length,3); // replaced below with callable
+assert.equal(findResidents(sample,'',()=>'', 'favorites',['@ANA']).length,1);
+assert.equal(findResidents(sample,'',()=>'', 'online',[],['@joao'])[0].u,'joao');
+assert.equal(findResidents(sample,'',()=>'', 'houses').length,2);
+assert.deepEqual(photoCrop(100,200,{x:50,y:100}),{x:0,y:37.5,w:100,h:125});
+assert.deepEqual(photoCrop(200,100,{x:200,y:100}),{x:120,y:0,w:80,h:100});
+assert.equal(isPublicPeer({x:2,y:3,room:'home:ana'}),false);
+assert.equal(isPublicPeer({x:2,y:3,room:'city'}),true);
+assert.equal(diaryStats(diary,diaryNow).week.at(-1).count,5);
+console.log('Resident filters, photo crop, public presence and diary week tests passed');

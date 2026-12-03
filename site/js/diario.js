@@ -14,8 +14,8 @@ export function normalizeDiary(raw,now=Date.now()){
  if(raw&&typeof raw==='object'&&!Array.isArray(raw))for(const [d,v] of Object.entries(raw))if(validDay(d)&&d>=earliest&&d<=today&&Array.isArray(v))out[d]=[...new Set(v.filter(x=>ids.has(x)))];
  return out;
 }
-export function recordDiary(raw,id,now=Date.now()){
- const state=normalizeDiary(raw,now),d=dayKey(now);if(!ids.has(id))return state;
+export function recordDiary(raw,id,now=Date.now(),reference=now){
+ const state=normalizeDiary(raw,reference),d=dayKey(now);if(!ids.has(id)||d>dayKey(reference)||d<dayKey(reference-29*86400000))return state;
  state[d]=[...new Set([...(state[d]||[]),id])];return state;
 }
 export function activityForEvent(ev){
@@ -31,5 +31,5 @@ export function activityForEvent(ev){
 export function diaryStats(raw,now=Date.now()){
  const state=normalizeDiary(raw,now),today=state[dayKey(now)]||[],days=Object.values(state).filter(v=>v.length>0).length,complete=Object.values(state).filter(v=>v.length===ids.size).length;
  let streak=0;for(let i=today.length?0:1;i<30;i++){if(!(state[dayKey(now-i*86400000)]||[]).length)break;streak++;}
- return {today,days,complete,streak};
+ return {today,days,complete,streak,week:Array.from({length:7},(_,i)=>{const day=dayKey(now-(6-i)*86400000);return {day,count:(state[day]||[]).length};})};
 }

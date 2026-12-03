@@ -559,7 +559,7 @@ return;}
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
       await this.ui.tutorial(a.tipo);
-      const r = await this.ui.minigame(a.tipo); if (!r) return;
+      const r = await this.ui.minigame(a.tipo); if (!r) return;if(r.pontos>0)this.journalMark('leisure');
       const k = a.tipo, novo = r.pontos > (this.recordes[k] || 0);
       if (novo) { this.recordes[k] = r.pontos; ls.set('gp_recordes', this.recordes); }
       const prot = k === 'surf' && localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1;
@@ -604,7 +604,7 @@ return;}
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
     if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
-    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if (n >= 30) this.evento('fresco30'); if (n > 0) this.prog?.ganharRepetivel('fresco', Math.min(70,n), Math.min(60,Math.round(n*.8*(localStorage.getItem('gp_protetor')===hojeKey()?1.3:1))), `🏓 Frescobol: ${n} pontos`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
+    if (a.tipo === 'fresco') { const n = await this.ui.minigame('fresco'); if(n>0)this.journalMark('leisure'); if (n >= 30) this.evento('fresco30'); if (n > 0) this.prog?.ganharRepetivel('fresco', Math.min(70,n), Math.min(60,Math.round(n*.8*(localStorage.getItem('gp_protetor')===hojeKey()?1.3:1))), `🏓 Frescobol: ${n} pontos`); if (n > this.frescoBest) { this.frescoBest = n; ls.set('gp_fresco', n); if (n >= 3) this.ui.toast(`🏓 Novo recorde: ${n} rebatidas!`); } if (n >= 8) this.evento('fresco8'); }
   }
   descer() {
     const p = this.p, modo = p.modo;

@@ -702,3 +702,5 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .gp43-stats>div{display:grid;text-align:center;background:#102b40;border:1px solid #4b687b;padding:9px 3px;border-radius:10px}
 .gp43-stats b{font-size:23px;color:#ffd166}.gp43-stats small{font-size:10px;color:#d3e5ed}
 .gp43-profile-actions{display:grid;gap:7px;margin-top:12px}
+
+.gp44-filters{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.gp44-filters button{padding:8px 10px;border:1px solid #536e85;border-radius:8px;background:#162d43;color:#e5eff5;font-size:12px}.gp44-filters button.on{background:#ffd166;color:#142438;border-color:#ffd166;font-weight:700}.gp44-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 16px}.gp44-week>div{display:grid;gap:5px;justify-items:center;background:#102b40;border:1px solid #426279;border-radius:8px;padding:6px 2px;color:#fff}.gp44-week small{font-size:10px}.gp44-week b{font-size:11px}.gp44-week i{width:14px;height:34px;border-radius:4px;background:linear-gradient(to top,#ffd166 var(--day-fill),#243b54 var(--day-fill));}.gp44-week i.full{background:#72d9ab}
