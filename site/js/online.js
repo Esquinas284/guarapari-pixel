@@ -114,12 +114,18 @@ export function denunciar(de){if(ws?.readyState===1)ws.send(JSON.stringify({type
 export function silenciar(de){const s=mudos();s.add(de);localStorage.setItem('gp_mudos',JSON.stringify([...s]));for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===de)chatLog.splice(i,1);chatCb?.();}
 export function souEu(de){return de===accountId;}
 export function conectadoChat(){return !!(ready&&!stopped&&(features.chatHttp||(authenticated&&ws?.readyState===1)));}
-// balão de fala (tela) em cima de quem falou, por 6 s
+// balão de fala (tela) em cima de quem falou: fica o tempo de ler com calma (5 a 15 s, pelo tamanho) e some devagar
+export const tempoBalao=texto=>Math.max(5000,Math.min(15000,3500+String(texto||'').length*90));
 export function baloes(ctx,toScreen){
   if(!game?.on||game.dentro||game.ilha)return;const agora=performance.now();
-  const desenha=(texto,wx,wy)=>{const [sx,sy]=toScreen(wx,wy-20);ctx.save();ctx.font='600 12px "Pixelify Sans", sans-serif';const t=texto.length>38?texto.slice(0,37)+'…':texto,w=Math.min(220,ctx.measureText(t).width+14);
-    ctx.fillStyle='rgba(255,255,255,.96)';ctx.strokeStyle='#0B1730';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect?.(sx-w/2,sy-34,w,22,6);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(sx-4,sy-12);ctx.lineTo(sx+4,sy-12);ctx.lineTo(sx,sy-6);ctx.fill();
-    ctx.fillStyle='#0B1730';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(t,sx,sy-23);ctx.restore();};
-  for(const p of peers.values())if(p.fala&&agora-p.falaEm<6000&&p.dx!=null)desenha(p.fala,p.dx,p.dy);
-  if(meuBalao&&agora-meuBalao.em<6000&&game.p)desenha(meuBalao.texto,game.p.x,game.p.y);
+  const desenha=(texto,wx,wy,idade)=>{const dur=tempoBalao(texto),k=idade/dur;if(k>=1)return;const alfa=k>0.9?(1-k)/0.1:1;
+    const [sx,sy]=toScreen(wx,wy-20);ctx.save();ctx.globalAlpha=alfa;ctx.font='600 13px "Pixelify Sans", sans-serif';
+    const palavras=String(texto).split(' '),linhas=[''];for(const p of palavras){const tt=(linhas[linhas.length-1]+' '+p).trim();if(ctx.measureText(tt).width>190&&linhas[linhas.length-1])linhas.push(p);else linhas[linhas.length-1]=tt;}
+    if(linhas.length>4){linhas.length=4;linhas[3]=linhas[3].slice(0,-1)+'…';}
+    const w=Math.min(206,Math.max(...linhas.map(l=>ctx.measureText(l).width))+16),h=linhas.length*16+8,top=sy-12-h;
+    ctx.fillStyle='rgba(255,255,255,.97)';ctx.strokeStyle='#0B1730';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect?ctx.roundRect(sx-w/2,top,w,h,7):ctx.rect(sx-w/2,top,w,h);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(sx-5,top+h-1);ctx.lineTo(sx+5,top+h-1);ctx.lineTo(sx,top+h+6);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#0B1730';ctx.textAlign='center';ctx.textBaseline='middle';linhas.forEach((l,i)=>ctx.fillText(l,sx,top+12+i*16));ctx.restore();};
+  for(const p of peers.values())if(p.fala&&p.dx!=null)desenha(p.fala,p.dx,p.dy,agora-p.falaEm);
+  if(meuBalao&&game.p)desenha(meuBalao.texto,game.p.x,game.p.y,agora-meuBalao.em);
 }

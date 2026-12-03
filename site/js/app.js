@@ -665,7 +665,12 @@ function ligarChat() {
   async function submit(t){t=String(t||'').trim();if(!t||pending)return;if(!multiplayer.conectadoChat()){feedback='Sem conexão. Tente novamente quando conectar.';controls();return;}
     const sent={text:t,at:Date.now(),cid:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)};pending=sent;feedback='';controls();timer=setTimeout(()=>{if(pending===sent)finish(false,multiplayer.chatHttp()?'Sem confirmação. Confira a conversa antes de tentar novamente.':'Servidor antigo não confirmou o chat. A atualização do servidor é necessária.');},16000);if(!await multiplayer.enviarChat(t,sent.cid)&&pending===sent)finish(false,'Não foi possível enviar. Seu texto foi mantido.');
   }
-  multiplayer.aoChat(m=>{if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+  const feed=$('#chatFeed');
+  function noFeed(m){if(!feed||!box.hidden||!jogo?.on)return;const el=document.createElement('div');el.className='cf'+(multiplayer.souEu(m.de)?' eu':'');
+    el.innerHTML=`<b>${multiplayer.souEu(m.de)?'Você':esc(m.nome)}</b> ${esc(m.texto)}`;feed.appendChild(el);while(feed.children.length>4)feed.firstChild.remove();
+    const dur=multiplayer.tempoBalao(m.texto)+3000;setTimeout(()=>el.classList.add('sai'),dur);setTimeout(()=>el.remove(),dur+700);}
+  if(feed)feed.onclick=()=>toggle(true);
+  multiplayer.aoChat(m=>{if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
     if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&(m.cid?m.cid===pending.cid:Number(m.at)>=pending.at-5000&&m.texto===pending.text))finish(true,'✓ Mensagem entregue à cidade.');
     if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
     if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)&&Date.now()-Number(m.at)<30000){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
