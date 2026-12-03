@@ -139,7 +139,7 @@ export async function start(GP) {
       adesivo(1100, 280, 'adesivo ENQUETE "Quem leva?"', (y, h) => { pill('QUEM LEVA? 👇', W / 2, y + h / 2, '#FFD166', '#0B1730', 56); }); linhas('Só morador vota · comenta VOTO + número no post da eleição', W / 2, 1460, F(32, 800), '#FFFFFF', 920, 44); marca(); } },
     { id: 'story04-09-faltam', f() {
       cena({ x: orla.x, y: orla.y, z: 9, hora: 22.8 }); escurecer(0.35); vinheta();
-      outlined('FALTAM', W / 2, 330, T(70), '#FFFFFF'); box(290, 430, 500, 230, '#FFD166'); if (API) outlined(String(Math.max(0, META - SEGUIDORES)), W / 2, 548, T(120), '#0B1730', '#FFFFFF', 10); else { ctx.font = F(26, 700); ctx.fillStyle = '#0B1730'; ctx.textAlign = 'center'; ctx.fillText('(escreve o número aqui)', W / 2, 545); }
+      outlined('FALTAM', W / 2, 330, T(70), '#FFFFFF'); box(290, 430, 500, 230, '#FFD166'); if (params.has('modelo')) {} /* o robô escreve o número na hora (ffmpeg) */ else if (API) outlined(String(Math.max(0, META - SEGUIDORES)), W / 2, 548, T(120), '#0B1730', '#FFFFFF', 10); else { ctx.font = F(26, 700); ctx.fillStyle = '#0B1730'; ctx.textAlign = 'center'; ctx.fillText('(escreve o número aqui)', W / 2, 545); }
       outlined('PRA 1000!', W / 2, 760, T(70), '#FFD166');
       linhas('Marca 1 amigo que ainda não segue. Se bater 1000 hoje, todo mundo que jogou ganha o título FUNDADOR 1K 🏅', W / 2, 920, F(38, 800), '#FFFFFF', 920, 52);
       adesivo(1250, 220, 'adesivo MENÇÃO / LINK'); marca(); } },

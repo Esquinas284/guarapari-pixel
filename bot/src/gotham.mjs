@@ -101,8 +101,30 @@ export function criarPlantao({ db, log, E, botDir }) {
       log(`GOTHAM 🏆 CAMPEÃO ANUNCIADO: @${c.u} (${c.seg ? mmss(c.seg) : 'oficial do servidor'})`);
     } catch (e) { log('GOTHAM falha ao anunciar campeão:', e.message); }
   }
+  // story "FALTAM N PRA 1000" com o número de seguidores da hora (GOTHAM_FALTAM=22:10>22:30: monta às 22:10, publica 22:30)
+  function faltamStory() {
+    if (E.GOTHAM_FALTAM === '0' || E.GOTHAM_FALTAM === '') return; // desligado
+    const [monta, publica] = String(E.GOTHAM_FALTAM || '22:10>22:30').split('>'), g = st();
+    const agora = new Date(Date.now() - 3 * 3600e3), hoje = agora.toISOString().slice(0, 10), hm = agora.toISOString().slice(11, 16);
+    if (g.faltamFeito === hoje || hm < monta || hm > publica) return;
+    g.faltamFeito = hoje; salvarStatus();
+    const n = Math.max(0, 1000 - (db.d.seguidores || 0));
+    if (!n) { log('GOTHAM bateu 1000 seguidores! story "faltam" não foi feito'); return; }
+    try {
+      const modelo = path.join(botDir, 'faltam-modelo.png'), saida = path.join(botDir, 'data', 'faltam-hoje.png'), fonte = E.GOTHAM_FONTE || '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', tf = path.join(botDir, 'data', 'faltam-n.txt');
+      fs.writeFileSync(tf, String(n));
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', modelo, '-vf', `drawtext=fontfile=${fonte}:textfile=${tf}:fontsize=150:fontcolor=0x0B1730:borderw=8:bordercolor=white:x=(w-text_w)/2:y=545-text_h/2`, saida], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error('ffmpeg: ' + (r.stderr || '').slice(0, 200));
+      const insta = path.join(botDir, 'src', 'insta.mjs');
+      const c = spawnSync(process.execPath, [insta, 'nova', 'story', saida, ''], { cwd: botDir, encoding: 'utf8' });
+      const id = (c.stdout.match(/rascunho criado: (\S+)/) || [])[1]; if (!id) throw new Error('não criou: ' + c.stdout + c.stderr);
+      const a = spawnSync(process.execPath, [insta, 'aprovar', id, publica], { cwd: botDir, encoding: 'utf8' });
+      log(`GOTHAM story "faltam ${n}" pronto: ${a.stdout.trim()}`);
+    } catch (e) { log('GOTHAM falha no story faltam:', e.message); }
+  }
   let ultimaOficial = 0;
   async function tique(fila) {
+    if (ligado) faltamStory();
     if (!ligado || st().anunciado || Date.now() < GOTHAM_ABRE_MS) return;
     const g = st();
     if (Date.now() - ultimaOficial > 60e3) { ultimaOficial = Date.now(); const o = await oficial();
