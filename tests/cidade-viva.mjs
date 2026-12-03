@@ -22,3 +22,14 @@ const {safeVisit}=await import('../site/js/horizontes.js');assert.deepEqual(safe
 
 const {gridMove,puzzleProgress,nextIngredient,ROUTE_LAYOUTS}=await import('../site/js/profissoes-extra.js');
 assert.equal(gridMove(4,5,[]),false);assert.equal(gridMove(0,1,[1]),false);assert.equal(gridMove(0,5,[]),true);assert.equal(puzzleProgress([1,0,2,3],[1,0,3,3]),3);assert.equal(nextIngredient([0,2],1,2),true);assert.equal(nextIngredient([0,2],2,2),false);for(const r of ROUTE_LAYOUTS){let queue=[r.start],seen=new Set(queue);while(queue.length){const x=queue.shift();for(let n=0;n<15;n++)if(!seen.has(n)&&gridMove(x,n,r.blocked)){seen.add(n);queue.push(n);}}assert.ok(seen.has(r.end));}console.log('New career puzzle tests passed');
+
+const {restoreCatGift:restoreLuciana}=await import('../site/js/apoiadores.js');
+const {gerarInterior:makeCatHome}=await import('../site/js/casa.js');
+const {visualDoMorador:residentCatLook}=await import('../site/js/boneco.js');
+const luciana={u:'lucianasandrinin',n:'Luciana',p:'faz-tudo',pt:'Candidata a vereadora'};
+const catLook=residentCatLook(luciana);assert.equal(catLook.supportSkin,'catwoman');assert.equal(catLook.supportTitle,'Rainha das Sete Sombras');
+assert.equal(restoreLuciana(luciana.u,{catGiftV:1}).supportSkin,undefined);
+assert.equal(restoreLuciana('outro',{supportSkin:'catwoman'}).supportSkin,undefined);
+const catHome=makeCatHome(luciana);for(const t of [0,1,5,20]){let pixels=0;const cats=catHome.ents(()=>{pixels++},null,t);assert.equal(cats.length,7);cats.forEach(c=>c.f());assert.ok(pixels>70);}
+assert.equal(makeCatHome({...luciana,u:'outro'}).ents,undefined);
+console.log('Luciana: skin, title, ownership and seven rendered cats passed');

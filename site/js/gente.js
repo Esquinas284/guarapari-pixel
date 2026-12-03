@@ -311,7 +311,7 @@ export class Gente {
     for (const it of items) {
       const isF = it.m === f;
       if (it.st.hidden && !isF) continue;
-      const sub = isF || z >= 6.5 ? `${it.st.emoji} ${profTxt(it.m)}` : null;
+      const sub = it.m.look?.supportTitle || (isF || z >= 6.5 ? `${it.st.emoji} ${profTxt(it.m)}` : null);
       const novo = this.novos.has(it.m.u) && this.t - this.novos.get(it.m.u) < 20;
       if(!isF&&!novo&&(z<5.5||boxes.length>=(W<600?4:8)))continue;
       tag((novo ? '✨ NOVO · @' : '@') + it.m.u, it.sx, it.sy - 6, isF || novo ? 13 : size, isF || novo ? '#FFD166' : it.m.fundador ? '#FFE08A' : '#FFFFFF', sub);

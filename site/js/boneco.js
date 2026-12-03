@@ -1,6 +1,7 @@
 import { desenharNaruto } from './fundador.js';
 import { temPresenteKiss,visualPresente,desenharKiss } from './kiss.js';
 import { drawSupportFX,drawSupportSkin,drawSupportAccessory } from './apoio-visual.js';
+import { restoreCatGift } from './apoiadores.js';
 // O boneco de Guarapari Pixel (7 x 13 px): o mesmo desenho no mapa, nas fichas, nos cards e no jogo.
 // Visual = pele, cabelo (cor e estilo), barba, camisa e estampa, short, tênis, chapéu, óculos, acessório e fantasia/uniforme.
 // O visual vira um código curto ("VISUAL GPK7Q2M9A") que o morador comenta no Instagram para todo mundo ver.
@@ -114,6 +115,10 @@ export function individualidade(m) {
 
 // ---------- visual padrão de cada morador (pela profissão, com cabelo e pele sorteados pelo @) ----------
 export function visualDoMorador(m) {
+ const look=visualBaseMorador(m);
+ return String(m.u).replace(/^@/,'').toLowerCase()==='lucianasandrinin'?restoreCatGift(m.u,look):look;
+}
+function visualBaseMorador(m) {
   if(temPresenteKiss(m.u)&&m.s!=='ilha_rasa')return visualPresente(m.u,{...lookPadrao(),ph:(hashStr(m.u)%600)/100},true);
   const ind = individualidade(m);
   if (m.v) { const o = lerCodigo(m.v); if (o) return { ...o, mao: ind.mao, ph: (hashStr(m.u) % 600) / 100 }; }

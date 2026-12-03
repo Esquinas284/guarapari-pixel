@@ -699,7 +699,7 @@ return;}
     const ents = [];
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
     if (D.donoPos) ents.push({ y: D.donoPos.y, f: () => {
-      const lk = D.dono.look || outfitOf(D.dono);
+      const lk = restoreCatGift(D.dono.u,D.dono.look || outfitOf(D.dono));
       if (D.dormindo) { desenharBoneco(P, D.donoPos.x, D.donoPos.y, lk, t, { corte: D.donoPos.y - 7 }); const cama = D.room.moveis.find(f => f.tipo === 'cama'); P(cama.x + 1, D.donoPos.y - 7, cama.w - 2, 8, cama.cor); const zy = D.donoPos.y - 18 - ((t * 5) % 6); pixelText(ctx, 'Z', D.donoPos.x + 4, zy, '#0B2545'); }
       else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
     } });
@@ -712,7 +712,12 @@ return;}
     const tag = (txt, x, y, cor) => { ctx.font = `600 ${Math.round(12 * dpr)}px "Pixelify Sans", sans-serif`; ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, x, y); ctx.fillStyle = cor; ctx.fillText(txt, x, y); };
     tag('▼ ' + this.p.nome, ox + D.p.x * s, oy + (D.p.y - 16) * s, '#FFD166');
     if (D.room.tags) for (const g of D.room.tags) tag(g.txt, ox + g.x * s, oy + g.y * s, g.cor);
-    if (D.donoPos) tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');
+    if (D.donoPos) {
+      const title=restoreCatGift(D.dono.u,D.dono.look||outfitOf(D.dono)).supportTitle;
+      tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');
+      if(title)tag(title,ox+D.donoPos.x*s,oy+(D.donoPos.y-19)*s,'#FFD166');
+    }
+    if(this.p.look?.supportTitle)tag(this.p.look.supportTitle,ox+D.p.x*s,oy+(D.p.y-20)*s,'#FFD166');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
     ctx.fillText(D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
