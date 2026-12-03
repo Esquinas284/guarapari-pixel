@@ -1,4 +1,4 @@
-import { gestoValido,gestoAtual,desenharGesto } from './social.js';
+import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import { desenharJet } from './jet-ski.js';
 import { desenharBonecoHD } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
@@ -44,7 +44,7 @@ function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
-    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);peers.set(p.id,{...old,...p,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:Date.now()+1500,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);peers.set(p.id,{...old,...p,gesto:gestoValido(p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
   }catch{}};
   sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
@@ -57,7 +57,7 @@ export function presence(){return {online,players:[...peers.values()].map(p=>({i
 setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,modo:p.modo==='jet'?'jet':'pe',gesto:!game.ilha&&!game.dentro&&p.modo==='pe'?gestoAtual(p):null,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
-  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving}),p.dx,p.dy+1,p.look,t,Date.now()<p.gestoAte?gestoAtual(p):null);}}
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
   for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':'● ')+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}

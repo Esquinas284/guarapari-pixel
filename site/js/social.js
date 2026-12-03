@@ -16,11 +16,11 @@ export function desenharEspacos(ctx,s,P,txt){if(!s)return;const {praca:a,vila:v}
  for(const dx of [5,w-19])for(const dy of [5,h-19]){P(x+dx,y+dy,14,14,'#718E61');P(x+dx+1,y+dy+1,12,12,'#91AB73');for(let k=0;k<4;k++){P(x+dx+2+k*3,y+dy+3+(k%2)*5,2,2,k%2?'#E9B9A9':'#F4D98C');}}
  const f=a.fonte;ctx.save();ctx.fillStyle='#7C8D91';ctx.beginPath();ctx.ellipse(f.x,f.y,15,12,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#E3E7D9';ctx.beginPath();ctx.ellipse(f.x,f.y-1,14,11,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#4399B4';ctx.beginPath();ctx.ellipse(f.x,f.y-1,11,8,0,0,Math.PI*2);ctx.fill();ctx.restore();P(f.x-2,f.y-8,4,8,'#B0C4C8');P(f.x-4,f.y-9,8,2,'#EDF3E8');
  for(let i=0;i<a.bancos.length;i+=2){const q=a.bancos[i];P(q.x-4,q.y+3,20,2,'rgba(0,0,0,.18)');P(q.x-3,q.y-5,18,3,'#775237');P(q.x-3,q.y-1,18,4,'#BD8C59');P(q.x-2,q.y,16,1,'#E0B17C');P(q.x-2,q.y+2,1,3,'#384C56');P(q.x+13,q.y+2,1,3,'#384C56');}
- P(a.cx-30,y+2,60,8,'#183A47');txt(ctx,'PRACA DO ENCONTRO',a.cx-32,y+4,'#FFDA85');
+ P(a.cx-38,y+2,76,8,'#183A47');txt(ctx,'PRACA DO ENCONTRO',a.cx-34,y+4,'#FFDA85');
  const vx=v.x*8,vy=v.y*8,vw=v.w*8,vh=v.h*8;P(vx,vy,vw,vh,'#B59B77');for(let yy=vy+6;yy<vy+vh-7;yy+=9)for(let xx=vx+6;xx<vx+vw-7;xx+=9)P(xx,yy,2,1,'#C8B493');
  for(let xx=vx;xx<vx+vw;xx+=5){P(xx,vy,3,5,'#805B38');P(xx,vy+vh-4,3,4,'#805B38');}for(let yy=vy;yy<vy+vh;yy+=5){P(vx,yy,3,4,'#805B38');P(vx+vw-3,yy,3,4,'#805B38');}
  for(let i=0;i<3;i++){P(vx+12+i*25,vy+30,16,12,'#D3B88A');P(vx+12+i*25,vy+29,16,2,'#8A6546');P(vx+14+i*25,vy+35,12,1,'#9F805E');}
- P(v.cx-28,vy+8,56,23,'#173F40');P(v.cx-27,vy+9,54,21,'#F5E2AF');txt(ctx,'VILA NATALINA',v.cx-26,vy+10,'#913B39');txt(ctx,'EM OBRAS',v.cx-16,vy+17,'#36564C');txt(ctx,'DIA 10/12',v.cx-18,vy+24,'#913B39');
+ P(v.cx-39,vy+5,78,31,'#173F40');P(v.cx-38,vy+6,76,29,'#F5E2AF');txt(ctx,'VILA NATALINA',v.cx-26,vy+8,'#913B39');txt(ctx,'EM OBRAS',v.cx-16,vy+15,'#36564C');txt(ctx,'INAUGURACAO',v.cx-22,vy+22,'#913B39');txt(ctx,'DIA 10/12',v.cx-18,vy+29,'#913B39');
  for(let i=0;i<7;i++){P(vx+8+i*12,vy+vh-9,8,3,'#F4B743');P(vx+9+i*12,vy+vh-9,2,3,'#3F3C38');}
 }
 export function animarFonte(P,s,t){if(!s)return;const f=s.praca.fonte;for(let i=0;i<8;i++){const a=i*Math.PI/4,k=(t*1.3+i*.14)%1,r=3+k*8;P(f.x+Math.cos(a)*r,f.y-5+Math.sin(a)*r*.5-Math.sin(k*Math.PI)*7,1,2,'#E3FAFF');}P(f.x-1,f.y-12+Math.sin(t*6),2,4,'#BCEEF6');}
