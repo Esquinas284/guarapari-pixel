@@ -483,6 +483,14 @@ body.dentro #gBusQuick,body.na-ilha #gBusQuick{display:none;}
 #mg.gotham .mgbox{background:#0B1226;border-color:#2EC4B6;color:#E8ECF5}
 #mg.gotham .mghead b{color:#FFD166}
 #mg.gotham .mgbtn{background:#2EC4B6;color:#0B1730}
+/* Gothampari HD: moldura moderna (sem pixel) */
+#mg.gotham .mgbox{width:min(560px,100%);border:1.5px solid rgba(100,233,211,.55);border-radius:18px;background:linear-gradient(180deg,#0E1636,#070B1C);box-shadow:0 18px 50px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04) inset;padding:12px}
+#mg.gotham .mghead b{font:900 17px/1.1 Montserrat,system-ui,sans-serif;letter-spacing:.5px;color:#FFD166}
+#mg.gotham .mgx{border:0;border-radius:10px;background:rgba(255,255,255,.1);color:#fff;font:700 14px system-ui,sans-serif}
+#mg.gotham canvas{image-rendering:auto;border:0;border-radius:12px;box-shadow:0 0 0 1px rgba(100,233,211,.25)}
+#mg.gotham .mgmsg{font:600 13px/1.4 Montserrat,system-ui,sans-serif;color:#C9D1E8;min-height:2.6em;margin:8px 2px}
+#mg.gotham .mgbtn{font:900 16px/1 Montserrat,system-ui,sans-serif;letter-spacing:.4px;border:0;border-radius:14px;padding:15px 10px;background:linear-gradient(180deg,#64E9D3,#2EC4B6);color:#06101F;box-shadow:0 6px 18px rgba(46,196,182,.35)}
+#mg.gotham .mgbtn:active{transform:translateY(1px) scale(.99)}
 /* ===== QG DA POLÍCIA ===== */
 #mg.pol { background: radial-gradient(ellipse at top, rgba(31,58,104,.88), rgba(5,10,24,.94)); padding: 10px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
 #mg.pol .polbox { width: min(460px, 100%); flex: none; margin: auto 0; background: linear-gradient(180deg, #13244A, #0B1730); border: 2px solid #C9A23A; border-radius: 16px; box-shadow: 0 0 0 4px #0B1730, 0 18px 50px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12); color: #E8ECF5; overflow: hidden; }
