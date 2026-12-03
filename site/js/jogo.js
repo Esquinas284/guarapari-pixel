@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
+import { recordDiary,activityForEvent,diaryStats } from './diario.js';
 import { chaveAcao,ordenarAcoes } from './interacoes.js';
 import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
 import { natalStatus,natalAberto,natalPerto,natalClaim,drawNatal } from './natal.js';
@@ -154,7 +155,14 @@ export class Jogo {
   }
   salvarDia(){ls.set('gp_missoes',this.dia);}
   missoes() { return this.dia.ids.map(id => MISSOES.find(m => m.id === id)).filter(Boolean).map(m => ({ ...m, n: Math.min(m.meta, this.dia.prog[m.id] || 0), ok: this.dia.feitas.includes(m.id) })); }
+  journal(){return diaryStats(ls.get('gp_diario_cidade',{}));}
+  journalMark(id){
+    if(!id)return;const before=this.journal();if(before.today.includes(id))return;
+    ls.set('gp_diario_cidade',recordDiary(ls.get('gp_diario_cidade',{}),id));scheduleSave();
+    if(this.journal().today.length===5)this.ui.toast('🌟 Dia completo no Diário da Cidade!');
+  }
   evento(ev) {
+    this.journalMark(activityForEvent(ev));
     for (const r of this.quests.evento(ev)) {
       const q = QID[r.id], dono = this.quests.doador(q, this.city.moradores);
       setTimeout(() => this.ui.toast(r.fimPassos ? `📜 ${q.titulo}: pronto! Volte pra falar com @${dono?.u || 'quem te pediu'} ❓` : `📜 ${q.titulo}: ✅ ${r.passo.txt}`), 700);
@@ -253,11 +261,11 @@ export class Jogo {
   }
 
   // ---------- passo ----------
-  gesto(id,ocupados=[]){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id)||!canGesture(this.morador?.u,id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
+  gesto(id,ocupados=[]){if(this.on&&this.dentro&&!this.dentro.posto&&!this.dentro.qg&&gestoValido(id)&&id!=='sit'&&canGesture(this.morador?.u,id)){const D=this.dentro;D.rest=null;D.p.gesto=id;D.p.gestoAte=Date.now()+GESTOS[id].ms;D.p.moving=false;this.alvo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};return true;}if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id)||!canGesture(this.morador?.u,id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
   update(dt, t) {
     if (!this.on) return;
     if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
-    dt = Math.min(dt, 0.05);
+    dt = Math.max(0,Math.min(dt, 0.05));this.t=t;
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
@@ -510,10 +518,12 @@ return;}
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
     if(a.tipo==='homeStand'&&this.dentro){this.dentro.rest=null;this.ui.prompt();return;}
     if(a.tipo==='catPet'&&this.dentro){
+      this.journalMark('home');
       this.dentro.homeFX={x:a.cat.x,y:a.cat.y-8,until:(this.t||0)+2,icon:'♥'};
       this.som('oi');this.ui.toast('🐾 '+a.cat.nome+' está ronronando!');return;
     }
     if(a.tipo==='homeActivity'&&this.dentro){
+      this.journalMark('home');
       const D=this.dentro;this.alvo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};
       const messages={sofa:'🛋️ Relaxando no sofá. Mova-se para levantar.',cama:'💤 Descansando. Mova-se para levantar.',mesa:'☕ Uma pausa à mesa.',geladeira:'🧃 Água geladinha!',pc:'💻 Explorando o computador.',som:'🎵 Curtindo a música.'};
       if(['sofa','cama','mesa'].includes(a.activity))D.rest=a.activity;
@@ -659,7 +669,7 @@ return;}
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
     this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
-    if(minha)this.ui.marcoInicial?.('casa');this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
+    this.journalMark('home');if(minha)this.ui.marcoInicial?.('casa');this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   // conversa com quem dá pista: quest, pista do passo atual ou uma dica da cidade
   conversarNpc(n) {
@@ -684,7 +694,7 @@ return;}
     this.ui.entrouPosto(this.dentro); this.ui.tutorial('posto');
   }
   sairDeCasa() {
-    const f = this.dentro.fora; this.dentro = null; this.alvo = null; this.p.vx = this.p.vy = 0;
+    const f = this.dentro.fora; this.dentro = null; this.alvo = null;this.rota=[]; this.p.vx = this.p.vy = 0;
     // sai pra calçada, um passo pra fora da porta
     let pos = { x: f.x, y: f.y };
     for (const dy of [7, 9, 5, 3]) if (this.livre(f.x, f.y + dy, 'pe')) { pos = { x: f.x, y: f.y + dy }; break; }
@@ -693,7 +703,7 @@ return;}
   updateDentro(dt, t) {
     const D = this.dentro, q = D.p, { dx, dy } = this.input(), v = 34;
     q.moving = !!(dx || dy);
-    if(q.moving)D.rest=null;
+    if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
     const nx = q.x + dx * step, ny = q.y + dy * step;
     const lv = D.room.livre || ((x, y) => livreDentro(D.room, x, y)), np = D.room.naPorta || ((x, y) => naPorta(D.room, x, y));
@@ -720,7 +730,10 @@ return;}
       else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
     } });
     if (D.room.ents) ents.push(...D.room.ents(P, ctx, t, desenharBoneco));
-    ents.push({ y: D.p.y, f: () => desenharBoneco(P, D.p.x, D.p.y + 1+(D.rest?2:0), this.p.look, t, { walk: D.p.moving, corte:D.rest?D.p.y-1:null }) });
+    ents.push({ y: D.p.y, f: () => {
+      if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y)=>desenharBoneco(P,x,y,this.p.look,t),D.p.x,D.p.y+1,this.p.look,t,gestoAtual(D.p));
+      else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),this.p.look,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
+    } });
     if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
     ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
     // nomes (tela)
@@ -744,11 +757,11 @@ return;}
     const D=this.dentro,tf=D?.tf;if(!tf)return;
     const to={x:(px-tf.ox)/tf.s,y:(py-tf.oy)/tf.s};
     if(to.x<0||to.y<0||to.x>(D.room.W||ROOM_W)||to.y>(D.room.H||ROOM_H))return;
-    const route=indoorRoute(D.room,D.p,to);D.rest=null;this.alvo=route.shift()||null;this.rota=route;
+    const route=indoorRoute(D.room,D.p,to);D.rest=null;D.p.gesto=null;this.alvo=route.shift()||null;this.rota=route;
   }
 
   conversar(m) {
-    const st = this.gente.cur.get(m), prof = profTxt(m), b = BAIRRO[m.b];
+    this.journalMark('social');const st = this.gente.cur.get(m), prof = profTxt(m), b = BAIRRO[m.b];
     const novo = !this.album.has(m.u);
     if (novo) { this.album.add(m.u); ls.set('gp_album', [...this.album]); this.som('oi'); this.prog?.ganhar(10, 5, '📒 Novo amigo'); }
     this.eco.atualizarDia();if(!this.eco.diario.conversas.includes(m.u))this.evento('falar:' + [PROF[m.p]?.setor, m.fundador ? 'fundador' : ''].filter(Boolean).join('|'));

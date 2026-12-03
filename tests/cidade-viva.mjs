@@ -44,3 +44,14 @@ for(const owner of [luciana,{...luciana,u:'outra_pessoa'}]){
 }
 assert.equal(catsHome(catHome,0).length,7);for(const c of catsHome(catHome,0))assert.ok(activitiesHome(catHome,c,0).some(a=>a.pontoId===c.id&&a.tipo==='catPet'));
 console.log('Indoor route and interaction tests passed');
+
+const {recordDiary,normalizeDiary,diaryStats,dayKey,activityForEvent,DAILY_ACTIVITIES}=await import('../site/js/diario.js');
+const diaryNow=Date.parse('2026-12-03T20:00:00-03:00');let diary={};
+for(const a of DAILY_ACTIVITIES)diary=recordDiary(diary,a.id,diaryNow);
+diary=recordDiary(diary,'photo',diaryNow);assert.equal(diaryStats(diary,diaryNow).today.length,5);assert.equal(diaryStats(diary,diaryNow).complete,1);
+diary=recordDiary(diary,'home',diaryNow-86400000);assert.equal(diaryStats(diary,diaryNow).streak,2);
+assert.equal(diaryStats(diary,diaryNow+86400000).today.length,0);
+assert.equal(activityForEvent('visita:radium'),'explore');assert.equal(activityForEvent('falar:saude'),'social');assert.equal(activityForEvent('invalid'),null);
+assert.deepEqual(normalizeDiary({'2099-01-01':['home'],'bad':['photo']},diaryNow),{});
+assert.equal(dayKey(Date.parse('2026-12-04T01:30:00Z')),'2026-12-03');
+console.log('City diary, date boundaries, de-duplication and streak tests passed');

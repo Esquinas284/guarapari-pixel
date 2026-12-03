@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
+import { DAILY_ACTIVITIES } from './diario.js';
 import { chaveAcao } from './interacoes.js';
 import { PAINTS } from './cidade-viva.js';
 import { natalStatus } from './natal.js';
@@ -441,6 +442,13 @@ function openPerfil(m) {
       <button id="bShare">🔗 Mandar link</button>
     </div>
     ${b && !stats[m.b].fundado ? `<button class="btn wide" id="bViz">📣 Faltam ${SITE.fundacaoMinima - stats[m.b].count} para fundar ${esc(b.nome)}</button>` : ''}`, 'perfil');
+  if(jogando()&&m.home){
+    const actions=document.createElement('div');actions.className='gp43-profile-actions';
+    actions.innerHTML='<button class="btn primary wide" id="visitResident">🧭 Caminhar até a casa</button><button class="btn wide" id="favoriteResident">⭐ '+(favoritosCidade().includes('@'+m.u)?'Remover dos favoritos':'Salvar nos favoritos')+'</button>';
+    body.appendChild(actions);
+    $('#visitResident').onclick=()=>navigateTo({x:m.home.x*TS+8,y:m.home.y*TS+16},'casa de @'+m.u);
+    $('#favoriteResident').onclick=()=>{alternarFavorito('@'+m.u);$('#favoriteResident').textContent=favoritosCidade().includes('@'+m.u)?'★ Remover dos favoritos':'☆ Salvar nos favoritos';};
+  }
   $('#bShare').onclick = () => share(`Eu moro em Guarapari Pixel! ${p.emoji} ${m.n}, ${p.nome} em ${b?.nome}.`, linkMorador(m));
   $('#bViz')?.addEventListener('click', () => convidar(b));
   $('#bCard').onclick = async () => {
@@ -978,7 +986,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Skin Hokage disponível. PIN no Perfil protege os privilégios especiais do fundador.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
+  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());if(params.get('encontro')==='praca'&&!jogoUI._meetingOpened){jogoUI._meetingOpened=true;setTimeout(()=>{if(jogando())openMeetingPlace();},1000);}$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Skin Hokage disponível. PIN no Perfil protege os privilégios especiais do fundador.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? (W<350?4.5:5) : 6);
@@ -1136,13 +1144,13 @@ function favoritosCidade(){try{const v=JSON.parse(localStorage.getItem('gp_favor
 function alternarFavorito(nome){if(!/^@[a-z0-9_.]{1,30}$/i.test(nome))return;const s=new Set(favoritosCidade());if(s.has(nome))s.delete(nome);else if(s.size<80)s.add(nome);localStorage.setItem('gp_favoritos',JSON.stringify([...s]));multiplayer.scheduleSave();}
 function openFavoritos(){
  const list=favoritosCidade(),visible=new Set(multiplayer.liveStatus().players.map(p=>p.nome));
- openSheet(`<h2>⭐ Moradores favoritos</h2><p class="hint">Sua lista privada. Não envia solicitações de amizade nem mostra a localização de quem não está visível para você.</p>${list.length?list.map((u,i)=>`<div class="activity"><span>⭐</span><div><b>${esc(u)}</b><small>${visible.has(u)?'Visível online agora':'Fora da sua área ou não conectado'}</small></div><button class="tag" data-unfav="${i}">Remover</button></div>`).join(''):'<p class="hint">Marque uma estrela ao lado de um jogador no painel Cidade online.</p>'}<button class="btn wide" id="favOnline">👥 Cidade online</button>`,'onlinepanel');
- body.querySelectorAll('[data-unfav]').forEach(b=>b.onclick=()=>{alternarFavorito(list[+b.dataset.unfav]);openFavoritos();});$('#favOnline').onclick=openOnline;
+ openSheet(`<h2>⭐ Moradores favoritos</h2><p class="hint">Sua lista privada. Não envia solicitações de amizade nem mostra a localização de quem não está visível para você.</p>${list.length?list.map((u,i)=>`<div class="activity"><span>⭐</span><div><b>${esc(u)}</b><small>${visible.has(u)?'Visível online agora':'Fora da sua área ou não conectado'}</small></div><button class="tag" data-favprofile="${i}">Ver</button><button class="tag" data-unfav="${i}">Remover</button></div>`).join(''):'<p class="hint">Marque uma estrela ao lado de um jogador no painel Cidade online.</p>'}<button class="btn wide" id="favOnline">👥 Cidade online</button>`,'onlinepanel');
+ body.querySelectorAll('[data-favprofile]').forEach(b=>b.onclick=()=>{const m=byU.get(list[+b.dataset.favprofile].slice(1));if(m)openPerfil(m);else toast('Morador não encontrado no mapa.');});body.querySelectorAll('[data-unfav]').forEach(b=>b.onclick=()=>{alternarFavorito(list[+b.dataset.unfav]);openFavoritos();});$('#favOnline').onclick=openOnline;
 }
 function openOnline(){
   const st=multiplayer.liveStatus();
   openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>Jogadores na sua área</h3><div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button><button class="btn wide" id="onlineFav">⭐ Moradores favoritos</button>${jogando()?'<button class="btn wide" id="onlineMap">🗺️ Ver jogadores no mapa</button>':''}${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
-  function refresh(){const live=multiplayer.liveStatus(),el=$('#onlinePlayers');if(!el)return;el.innerHTML=(live.players.length?live.players.map((p,i)=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.nivel?'Nível '+p.nivel:'Online agora'}</small></div>${/^@[a-z0-9_.]{1,30}$/i.test(p.nome)?`<button class="tag" data-fav="${i}" aria-label="Alternar favorito">${favoritosCidade().includes(p.nome)?'★':'☆'}</button>`:''}</div>`).join(''):'<p class="hint">Nenhum outro jogador visível nesta área agora. Os moradores do mapa que não estão jogando são personagens da cidade.</p>');el.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const p=live.players[+b.dataset.fav];if(p)alternarFavorito(p.nome);refresh();});}
+  function refresh(){const live=multiplayer.liveStatus(),el=$('#onlinePlayers');if(!el)return;el.innerHTML=(live.players.length?live.players.map((p,i)=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.nivel?'Nível '+p.nivel:'Online agora'}</small></div>${/^@[a-z0-9_.]{1,30}$/i.test(p.nome)?`<button class="tag" data-fav="${i}" aria-label="Alternar favorito">${favoritosCidade().includes(p.nome)?'★':'☆'}</button><button class="tag" data-profile="${i}" aria-label="Ver perfil">›</button>`:''}</div>`).join(''):'<p class="hint">Nenhum outro jogador visível nesta área agora. Os moradores do mapa que não estão jogando são personagens da cidade.</p>');el.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const p=live.players[+b.dataset.fav];if(p)alternarFavorito(p.nome);refresh();});el.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>{const p=live.players[+b.dataset.profile],m=p&&byU.get(p.nome.replace(/^@/,''));if(m)openPerfil(m);else toast('Perfil ainda não cadastrado no mapa.');});}
   refresh();$('#onlineFav').onclick=openFavoritos;$('#onlineRefresh').onclick=openOnline;$('#onlineMap')?.addEventListener('click',openWorldMap);$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
 }
 document.addEventListener('gp:online',()=>{if(city)openOnline();});
@@ -1443,12 +1451,27 @@ function openTours(){
  openSheet(`<h2>🧭 Passaporte de Guarapari</h2><p class="hint">Quatro circuitos permanentes. Visite os locais na ordem e registre os carimbos pessoalmente. Sem prazo, sem pagamento.</p>${Object.entries(TOURS).map(([id,t])=>{const count=d.done[id].length,active=d.active===id;return `<div class="gp37-tour"><b>${t.icon} ${esc(t.name)}</b><p>${esc(t.desc)}</p><div class="bar"><i style="width:${count/t.stops.length*100}%"></i></div><small>${count}/${t.stops.length} carimbos</small>${active?tourPoints(id,points).map(p=>`<p>${d.done[id].includes(p.id)?'✅':'○'} ${esc(p.nome)}</p>`).join(''):''}<button class="btn wide" data-tour="${id}" ${count===t.stops.length?'disabled':''}>${count===t.stops.length?'🏅 Concluído':active?'Em andamento':'Selecionar circuito'}</button></div>`;}).join('')}${q?`<button class="btn primary wide" id="tourGo">🧭 Ir a ${esc(q.nome)}</button><button class="btn wide" id="tourStamp">📍 Registrar visita</button>`:''}`,'adventure');
  body.querySelectorAll('[data-tour]').forEach(b=>b.onclick=()=>{jogo.selectTour(b.dataset.tour);openTours();});$('#tourGo')?.addEventListener('click',()=>navigateTo(q,q.nome));$('#tourStamp')?.addEventListener('click',()=>{if(jogo.stampTour()){toast('📍 Carimbo registrado!');openTours();}else toast('Chegue a pé ao local indicado e conclua a ocorrência ativa, se houver.');});
 }
+function openCityDiary(){
+ if(!jogando())return;const d=jogo.journal(),n=d.today.length;
+ const routes={
+  explore:openTours,social:()=>openBusca(),home:openMyHome,leisure:openAdventure,photo:()=>{closeSheet();tirarFoto();}
+ };
+ openSheet(`<h2>🌟 Diário da cidade</h2><div class="gp43-journal"><span>SEU DIA EM GUARAPARI</span><b>${n}/5</b><div class="gp43-meter"><i style="width:${n*20}%"></i></div><small>${n===5?'Dia completo!':'Explore no seu ritmo, sem perder progresso.'}</small></div><div class="gp43-stats"><div><b>${d.streak}</b><small>Dias seguidos</small></div><div><b>${d.days}</b><small>Dias ativos</small></div><div><b>${d.complete}</b><small>Dias completos</small></div></div><h3>Experiências de hoje</h3>${DAILY_ACTIVITIES.map(a=>`<button class="activity" data-diary="${a.id}"><span>${d.today.includes(a.id)?'✅':a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div><strong>›</strong></button>`).join('')}<p class="hint">Seu diário privado registra os últimos 30 dias. Não altera moedas, XP nem ranking.</p><button class="btn wide" id="diaryBack">← Menu</button>`,'diary');
+ body.querySelectorAll('[data-diary]').forEach(b=>b.onclick=()=>routes[b.dataset.diary]?.());$('#diaryBack').onclick=openGameMenu;
+}
+function openMeetingPlace(){
+ const p=world.social?.praca;if(!p)return toast('Praça indisponível neste mapa.');
+ const near=multiplayer.mapaOnline().players.filter(q=>Math.hypot(q.x-p.cx,q.y-p.cy)<55);
+ openSheet(`<h2>⛲ Praça do Encontro</h2><div class="gp43-journal"><span>O PONTO DE ENCONTRO DA CIDADE</span><b>${near.length}</b><small>Outros jogadores visíveis perto da praça</small></div><p>Encontre amigos, use os bancos, dance, acene e tire fotos juntos.</p><button class="btn primary wide" id="meetingGo">🧭 Ir para a praça</button><button class="btn wide" id="meetingShare">🔗 Convidar para a praça</button><button class="btn wide" id="meetingOnline">👥 Ver cidade online</button>`,'meeting');
+ $('#meetingGo').onclick=()=>navigateTo(p.entrada,'Praça do Encontro');$('#meetingShare').onclick=()=>share('Vamos nos encontrar na Praça do Encontro do Guarapari Pixel!',location.origin+location.pathname+'?encontro=praca');$('#meetingOnline').onclick=openOnline;
+ multiplayer.atualizarMapa().catch(()=>{});
+}
 function openGameMenu(){
  const groups=[
- ['Jogar agora',[['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
+ ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
  ['Explorar a cidade',[['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
- ['Comunidade',[['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
+ ['Comunidade',[['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');
@@ -1732,6 +1755,7 @@ async function boot() {
     ligarChat();
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
+    if(params.get('encontro')==='praca')setTimeout(()=>{if(jogando())openMeetingPlace();},900);
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };

@@ -690,3 +690,15 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 
 /* aviso oficial da equipe no chat */
 #chatLog .chm.adm{background:linear-gradient(135deg,#5a3d00,#2a2200);border:2px solid #FFD166;margin:6px 0;box-shadow:0 0 10px #ffd16655;}#chatLog .chm.adm .chn{color:#FFD166;font-weight:900;}#chatLog .chm.adm span{color:#fff;font-weight:700;}#chatFeed .cf.adm{background:#3d2a00;border:2px solid #FFD166;}#chatFeed .cf.adm b{color:#FFD166;}
+
+/* City journal and community shortcuts */
+.gp43-journal{background:linear-gradient(135deg,#203c56,#352d56);border:1px solid #617b98;border-radius:14px;padding:16px;display:grid;gap:8px;color:#f4efea;margin:8px 0 14px}
+.gp43-journal>span{font-size:10px;letter-spacing:1.4px;color:#d9c9ff;font-weight:800}
+.gp43-journal>b{font-family:'Pixelify Sans',monospace;font-size:36px;line-height:1;color:#ffd166}
+.gp43-journal>small{font-size:13px;color:#dbe5ed}
+.gp43-meter{height:9px;border-radius:8px;background:#101d35;overflow:hidden}
+.gp43-meter i{display:block;height:100%;background:linear-gradient(90deg,#ffbf69,#ffe7a0);border-radius:8px}
+.gp43-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.gp43-stats>div{display:grid;text-align:center;background:#102b40;border:1px solid #4b687b;padding:9px 3px;border-radius:10px}
+.gp43-stats b{font-size:23px;color:#ffd166}.gp43-stats small{font-size:10px;color:#d3e5ed}
+.gp43-profile-actions{display:grid;gap:7px;margin-top:12px}
