@@ -953,7 +953,7 @@ const jogoUI = {
     if (JOGOS_TRABALHO[tipo]) return JOGOS_TRABALHO[tipo](t => jogo.som(t), op.nv || 1);
     if (tipo === 'surf') return surf(t => jogo.som(t));
     if (tipo === 'carang') return caranguejos(t => jogo.som(t));
-    return frescobol(t => jogo.som(t));
+    return frescobol(t => jogo.som(t), { look: jogo.p?.look, recorde: jogo.frescoBest || 0 });
   },
 };
 function iniciarJogo(eu) {
