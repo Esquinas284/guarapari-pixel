@@ -94,6 +94,8 @@ export const LANDMARKS = [
     info: 'Meaípe, a capital da moqueca capixaba. Sem dendê. Sem leite de coco. Sem discussão.' },
   { id: 'posto-saude', nome: 'Posto de Saúde', x: 39, y: 138, w: 10, h: 5,
     info: 'Construído porque os moradores votaram nos Stories. Os médicos, enfermeiros e dentistas da cidade trabalham aqui. Passa pra um check-up!' },
+  { id: 'qg-policia', nome: 'QG da Polícia', x: 33, y: 92, w: 11, h: 5, bh: 4,
+    info: 'Quartel-general da Polícia de Guarapari Pixel. Lá dentro: alistamento, quadro de ocorrências, gabinete do Comandante e carceragem. De Recruta a Coronel.' },
   { id: 'placa', nome: 'Entrada da cidade', x: 34, y: 10, w: 5, h: 3,
     info: 'Bem-vindo a Guarapari Pixel. Cada seguidor é um morador.' },
 ];

@@ -436,6 +436,22 @@ function drawLandmarks(ctx, info) {
     P(ctx, x + 2, y + 31, 18, 2, '#3E8424'); P(ctx, x + 4, y + 30, 1, 1, '#E63946'); P(ctx, x + 9, y + 30, 1, 1, '#FFD166'); P(ctx, x + 14, y + 30, 1, 1, '#F7B2AD');
     P(ctx, x + 36, y + 30, 16, 4, '#8E3B46'); P(ctx, x + 37, y + 31, 14, 2, '#FFD166');
   }
+  if (L['qg-policia']) { const l = L['qg-policia'], x = l.x * TS, y = l.y * TS; // QG da Polícia (prédio + calçada + vaga da viatura)
+    P(ctx, x, y + 31, 88, 9, '#CFC6B8'); P(ctx, x, y + 31, 88, 1, '#E3DCCF'); for (let k = 4; k < 88; k += 8) P(ctx, x + k, y + 32, 1, 8, 'rgba(0,0,0,.06)'); // calçada
+    P(ctx, x + 3, y + 31, 72, 2, 'rgba(0,0,0,.28)');
+    P(ctx, x + 2, y + 6, 74, 25, '#E9EDF2'); P(ctx, x + 2, y + 6, 74, 1, '#FFFFFF'); P(ctx, x + 72, y + 6, 4, 25, '#D5DBE3');  // paredes
+    P(ctx, x + 2, y + 22, 74, 3, '#1F3A68'); P(ctx, x + 2, y + 25, 74, 1, '#C9A23A');                      // faixa azul e dourada
+    P(ctx, x, y + 1, 78, 6, '#1F3A68'); P(ctx, x, y + 1, 78, 1, '#2D4F86'); P(ctx, x + 1, y + 7, 76, 1, 'rgba(0,0,0,.2)'); // platibanda
+    P(ctx, x + 17, y - 6, 44, 9, '#0B1730'); P(ctx, x + 17, y - 6, 44, 1, '#C9A23A'); P(ctx, x + 17, y + 2, 44, 1, '#C9A23A');
+    pixelText(ctx, 'QG POLICIA', x + 39 - Math.floor(pixelTextWidth('QG POLICIA') / 2), y - 4, '#FFD166');
+    for (const wx of [6, 17, 52, 63]) { P(ctx, x + wx, y + 10, 8, 9, '#8ECAE6'); P(ctx, x + wx, y + 10, 8, 1, '#5DADE2'); P(ctx, x + wx + 4, y + 10, 1, 9, '#FFFFFF'); P(ctx, x + wx, y + 19, 8, 1, '#9AA3AD'); }
+    P(ctx, x + 31, y + 12, 14, 19, '#2B3443'); P(ctx, x + 32, y + 14, 5, 17, '#8ECAE6'); P(ctx, x + 39, y + 14, 5, 17, '#8ECAE6'); P(ctx, x + 37, y + 14, 2, 17, '#2B3443'); // porta dupla de vidro
+    P(ctx, x + 35, y + 8, 6, 4, '#C9A23A'); P(ctx, x + 36, y + 9, 4, 2, '#1F3A68'); P(ctx, x + 37.5, y + 9.5, 1, 1, '#FFD166');  // brasão
+    P(ctx, x + 28, y + 30, 20, 2, '#B7AE9F');                                                              // degrau
+    P(ctx, x + 1, y - 14, 1, 21, '#C9A23A'); P(ctx, x + 2, y - 14, 8, 5, '#27AE60'); P(ctx, x + 4, y - 13, 4, 3, '#FFD166'); P(ctx, x + 5, y - 12, 2, 1, '#1F3A68'); // mastro
+    P(ctx, x + 78, y + 18, 10, 22, '#8E949C'); P(ctx, x + 78, y + 18, 10, 1, '#FFFFFF'); P(ctx, x + 78, y + 18, 1, 22, '#FFFFFF'); P(ctx, x + 87, y + 18, 1, 22, '#FFFFFF'); // vaga da viatura
+    pixelText(ctx, '190', x + 78, y + 20, '#FFD166');
+  }
   { const l = L.placa; const x = l.x * TS, y = l.y * TS;
     P(ctx, x + 5, y + 14, 2, 10, '#5A3A22'); P(ctx, x + 33, y + 14, 2, 10, '#5A3A22');
     P(ctx, x, y, 40, 15, '#1F5C3A'); P(ctx, x + 1, y + 1, 38, 13, '#2E7D4F');
@@ -611,7 +627,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows, lot.b);
   drawLandmarks(ctx, info);
-  if(ctx.hd){for(const l of LANDMARKS){if(!['radium','igreja','camara','posto-saude'].includes(l.id))continue;const x=l.x*TS,y=l.y*TS,w=l.w*TS,h=l.h*TS;P(ctx,x+1,y+h,w-1,1,'#B9B9AD');P(ctx,x+2,y+h+1,w-3,1,'rgba(24,46,57,.2)');for(let k=3;k<w-3;k+=9){P(ctx,x+k,y+h-2,3,.5,'rgba(250,245,219,.6)');} } }
+  if(ctx.hd){for(const l of LANDMARKS){if(!['radium','igreja','camara','posto-saude','qg-policia'].includes(l.id))continue;const x=l.x*TS,y=l.y*TS,w=l.w*TS,h=l.h*TS;P(ctx,x+1,y+h,w-1,1,'#B9B9AD');P(ctx,x+2,y+h+1,w-3,1,'rgba(24,46,57,.2)');for(let k=3;k<w-3;k+=9){P(ctx,x+k,y+h-2,3,.5,'rgba(250,245,219,.6)');} } }
   if (opts.fences) for (const [i, b] of BAIRROS.entries()) if (unfounded.has(i)) drawFence(ctx, b, stats[b.id].count);
   popSign(ctx, info, pop);
   return { canvas: cv, info };

@@ -17,7 +17,7 @@ const frente = id => { const l = L[id]; return l ? { x: (l.x + l.w / 2) * TS, y:
 // jogo: qual jogo de trabalho; onde(ctx): lugar do turno; setor: profissões dos moradores que caem nela
 export const TRABALHOS = {
   medico: { nome: 'Médico(a)', emoji: '🩺', jogo: 'consulta', salario: 70, lugar: 'Posto de Saúde', onde: () => frente('posto-saude'), setores: ['saude'] },
-  policial: { nome: 'Policial', emoji: '👮', jogo: 'suspeito', salario: 60, lugar: 'Orla da Praia do Morro', onde: c => c.orla(120), setores: ['ordem'] },
+  policial: { nome: 'Policial', emoji: '👮', jogo: 'suspeito', salario: 60, lugar: 'QG da Polícia (ao lado da Câmara)', onde: c => c.qg?.() || c.orla(120), setores: ['ordem'] },
   salvavidas: { nome: 'Salva-vidas', emoji: '🛟', jogo: 'resgate', salario: 55, lugar: 'Posto de salva-vidas', onde: c => c.w.posto ? { x: c.w.posto.x + 4, y: c.w.posto.y + 20 } : c.orla(117), profs: ['salva-vidas'] },
   professor: { nome: 'Professor(a)', emoji: '📚', jogo: 'quiz', salario: 55, lugar: 'Escola do Ipiranga', onde: () => ({ x: BAIRRO.ipiranga.lx * TS, y: BAIRRO.ipiranga.ly * TS + 4 }), setores: ['saber'] },
   cozinheiro: { nome: 'Cozinheiro(a)', emoji: '🍲', jogo: 'receita', salario: 50, lugar: 'Panela de Meaípe', onde: () => frente('panela'), setores: ['panela'] },
@@ -108,7 +108,7 @@ export const QUESTS = [
     passos: [{ txt: 'Faça 30 pontos no frescobol', ev: 'fresco30', meta: 1, alvo: c => c.beira(false) }],
     premio: { moedas: 150, xp: 90, titulo: 'Rei/Rainha do Frescobol' } },
   { id: 'ronda', titulo: 'Ronda na orla', de: giver(setor('ordem'), 'rd'), desc: 'Tão dizendo que tem gente suspeita na orla. Faz uma ronda comigo?',
-    passos: [{ txt: 'Faça 1 turno de Policial', ev: 'turno:policial', meta: 1, alvo: c => c.orla(120) }],
+    passos: [{ txt: 'Faça 1 turno de Policial no QG da Polícia', ev: 'turno:policial', meta: 1, alvo: c => c.qg?.() || c.orla(120) }],
     premio: { moedas: 180, xp: 100, titulo: 'Xerife da Orla' } },
   { id: 'moqueca', titulo: 'A moqueca perfeita', de: giver(setor('panela'), 'mq'), desc: 'Moqueca capixaba de verdade é na panela de barro! Me ajuda na cozinha?',
     passos: [{ txt: 'Cozinhe algo na Panela de Meaípe', ev: 'cozinhar', meta: 1, alvo: () => frente('panela') }, { txt: 'Faça 1 turno de Cozinheiro(a)', ev: 'turno:cozinheiro', meta: 1, alvo: () => frente('panela') }],

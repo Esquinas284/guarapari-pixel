@@ -672,7 +672,7 @@ function ligarChat() {
     el.innerHTML=`<b>${multiplayer.souEu(m.de)?'Você':esc(m.nome)}</b> ${esc(m.texto)}`;feed.appendChild(el);while(feed.children.length>4)feed.firstChild.remove();
     const dur=multiplayer.tempoBalao(m.texto)+3000;setTimeout(()=>el.classList.add('sai'),dur);setTimeout(()=>el.remove(),dur+700);}
   if(feed)feed.onclick=()=>toggle(true);
-  multiplayer.aoChat(m=>{if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+  multiplayer.aoChat(m=>{if(m?.type==='chat')jogo?.policia?.ouvirRadio(m);if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
     if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&(m.cid?m.cid===pending.cid:Number(m.at)>=pending.at-5000&&m.texto===pending.text))finish(true,'✓ Mensagem entregue à cidade.');
     if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
     if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)&&Date.now()-Number(m.at)<30000){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
@@ -893,6 +893,10 @@ const jogoUI = {
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
+  entrouQG(D, pol) { closeSheet(); document.body.classList.add('dentro');
+    const efetivo = D.npcs.map(n => '@' + n.m.u).join(', ');
+    if (!localStorage.getItem('gp_qg_visto')) { try { localStorage.setItem('gp_qg_visto', '1'); } catch {} jogoUI.banner('🚓 QG da Polícia', pol.sou ? 'Pegue uma ocorrência no quadro (no meio)' : 'Aliste-se na recepção, à esquerda'); setTimeout(() => toast('🧭 Os anéis azuis no chão são os lugares onde dá pra interagir.'), 2600); }
+    else toast(pol.promo() ? '🎖️ O Comandante te espera no gabinete (à direita)!' : pol.sou ? `👮 ${pol.pat.n} · ${pol.abertas().length} ocorrências no quadro` : `🚓 QG da Polícia${efetivo ? ' · de serviço: ' + efetivo : ''}`); },
   entrouPosto(D) { closeSheet(); document.body.classList.add('dentro'); toast(`🏥 Posto de Saúde · hoje atendem ${D.npcs.filter(n => !n.sentado).map(n => '@' + n.m.u).join(', ') || 'os voluntários'}`); },
   escolherNpc(lista) { // várias pessoas juntas: escolhe com quem falar
     openSheet(`<h2>💬 Falar com quem?</h2>${lista.map(m => { const mk = jogo.quests.marcador(m.u, city.moradores);

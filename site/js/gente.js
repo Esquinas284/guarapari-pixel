@@ -109,7 +109,8 @@ export class Gente {
     else if (sp === 'turismo' && m.p !== 'corretor') tr = { ...front(L.radium, (h(12) - 0.5) * 30), r: 5, nome: 'Recebendo turista no Centro', emoji: '🛎️', act: 'turismo' };
     else if (m.p === 'policial' || /pol[ií]c|militar|delegad|coronel/.test(pt)) {
       const y0 = rowsPM[0], y1 = rowsPM[rowsPM.length - 1];
-      tr = { ...this.orla(y0 + Math.floor(h(13) * (y1 - y0))), r: 0, nome: 'Patrulhando a orla', emoji: '👮', act: 'ordem', patrol: [y0, y1] };
+      if (L['qg-policia'] && h(14) < .45) tr = { ...front(L['qg-policia'], (h(12) - 0.5) * 56), r: 4, nome: 'De plantão no QG da Polícia', emoji: '🚓', act: 'ordem' };
+      else tr = { ...this.orla(y0 + Math.floor(h(13) * (y1 - y0))), r: 0, nome: 'Patrulhando a orla', emoji: '👮', act: 'ordem', patrol: [y0, y1] };
     } else if (m.p === 'gari') { const rows = this.sandRows(m.b); tr = { ...this.orla(rows[0]), r: 0, nome: 'Varrendo a orla', emoji: '🧹', act: 'ordem', patrol: [rows[0], rows[rows.length - 1]] }; }
     else if (m.p === 'advogado' || m.p === 'servidor') tr = { ...front(L.camara, (h(12) - 0.5) * 24), r: 4, nome: 'Trabalhando na Câmara', emoji: '🏛️', act: 'ordem' };
     else if (sp === 'saude' && L['posto-saude']) tr = { ...front(L['posto-saude'], (h(12) - 0.5) * 40), r: 4, nome: 'Atendendo no Posto de Saúde', emoji: '🩺', act: 'saude' };
