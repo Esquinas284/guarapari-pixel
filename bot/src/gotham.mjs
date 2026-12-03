@@ -24,7 +24,7 @@ const R = {
 };
 export function criarPlantao({ db, log, E, botDir }) {
   const ligado = E.GOTHAM_PLANTAO === '1';
-  const ESPERA = (Number(E.GOTHAM_ESPERA_MIN) || 20) * 60e3, API = E.GOTHAM_API || 'https://207-244-243-1.sslip.io/api/conquistas/gothampari';
+  const ESPERA = Number(E.GOTHAM_ESPERA_MIN ?? 20) * 60e3, API = E.GOTHAM_API || 'https://207-244-243-1.sslip.io/api/conquistas/gothampari';
   const arq = path.join(botDir, 'data', 'gotham-plantao.json');
   const st = () => db.d.gotham ||= { codigos: [], faq: {}, oficial: null, campeao: null, anunciado: false };
   const salvarStatus = () => { const g = st(); fs.mkdirSync(path.dirname(arq), { recursive: true }); fs.writeFileSync(arq, JSON.stringify({ atualizado: new Date().toISOString(), ranking: ranking().map((c, i) => ({ pos: i + 1, u: c.u, terminou: brt(c.fim), tempo: mmss(c.seg), mandou: brt(c.em) })), suspeitos: g.codigos.filter(c => c.motivo), oficial: g.oficial, campeao: g.campeao, anunciado: g.anunciado }, null, 1)); };
