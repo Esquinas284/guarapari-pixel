@@ -156,6 +156,8 @@ export function parseComment(raw, username = '') {
   if (!bairro && parts.length >= 3) { const last = parts[parts.length - 1]; if (!prof || words[prof.i].part !== parts.length - 1) fora = keepCase(last.replace(/[^\p{L} ]/gu, '').trim()).slice(0, 24) || null; }
   // "moro perto da praia", "mora na orla", "Guarapari", "ES": não é cidade de fora
   if (fora && /^(moro|mora|perto|aqui|na|no|em|pert)\b|praia|orla|guarapari|^es$|espirito santo/.test(norm(fora))) fora = null;
+  // "por favor", "pfv", "obrigado", "valeu"…: educação, não é cidade ("Derick / Pedreiro, por favor")
+  if (fora && /^(por ?fa?vo?r|pfv\w*|pf|pls|plis|please|obrigad\w*|obg\w*|brigad\w*|vlw|valeu|agrade\w*|bjs?|beijos?|tmj|amem|amen|deus\b)/.test(norm(fora))) fora = null;
   // comentário comprido (história, plano de governo) não tem cidade no fim: a última parte é frase, não lugar
   if (fora && (fora.split(' ').length > 5 || nAll.split(' ').length > 16 || /\b(quero|ser|q|que|tbm|vou|escolhe|minha|meu)\b/.test(norm(fora)))) fora = null;
 
