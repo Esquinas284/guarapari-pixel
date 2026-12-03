@@ -20,3 +20,21 @@ export function gerarParadas(world,bairros,marcos,TS,T,W,H){
 export function paradaMaisProxima(paradas,p){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;let best=null;for(const q of paradas){const d=Math.hypot(q.x-p.x,q.y-p.y);if(!best||d<best.dist)best={...q,dist:d};}return best;}
 export function podeEmbarcar(origem,p){return !!origem&&!!p&&p.modo==='pe'&&Math.hypot(origem.x-p.x,origem.y-p.y)<=ALCANCE_ONIBUS;}
 export function viagemValida(paradas,origem,destino,p){const a=paradas.find(q=>q.id===origem),b=paradas.find(q=>q.id===destino);return a&&b&&a.id!==b.id&&podeEmbarcar(a,p)?b:null;}
+
+export function nomeParada(p){return String(p?.nome||'').replace(/^Ponto\s+/i,'');}
+export function ordenarParadas(paradas,origem){return paradas.filter(p=>p.id!==origem?.id).sort((a,b)=>a.y-b.y||a.x-b.x).map((p,i)=>({...p,numero:i+1}));}
+export function acaoOnibus(origem,destino,p){
+ if(!origem||!p)return {tipo:'indisponivel',texto:'Nenhum ponto disponível',disabled:true};
+ if(p.modo!=='pe')return {tipo:'veiculo',texto:'Desça do veículo para embarcar',disabled:true};
+ if(!podeEmbarcar(origem,p))return {tipo:'caminhar',texto:'Ir ao ponto de embarque',disabled:false};
+ if(!destino||destino.id===origem.id)return {tipo:'escolher',texto:'Escolha onde desembarcar',disabled:true};
+ return {tipo:'embarcar',texto:'Embarcar grátis',disabled:false};
+}
+// Keep dense map pins selectable; labels never overlap. All stops remain available in the selector.
+export function distribuirRotulos(pins,altura,espaco=22){
+ const sorted=[...pins].sort((a,b)=>a.q.y-b.q.y),n=sorted.length;
+ if(!n)return [];const gap=Math.min(espaco,Math.max(0,(altura-24)/Math.max(1,n-1)));
+ let prev=12;const out=sorted.map((p,i)=>{const y=Math.max(i?prev+gap:12,Math.min(altura-12,p.q.y));prev=y;return {...p,y};});
+ if(out[n-1].y>altura-12){out[n-1].y=altura-12;for(let i=n-2;i>=0;i--)out[i].y=Math.min(out[i].y,out[i+1].y-gap);}
+ return out;
+}
