@@ -1,0 +1,50 @@
+// Deterministic pedestrian navigation. No mutation of the city or player physics.
+export class NPCNav{
+ constructor(w,W,H,S,T,landmarks){
+ this.w=w;this.W=W;this.H=H;this.S=S;this.T=T;const N=W*H;this.ok=new Uint8Array(N);this.public=new Uint8Array(N);this.cost=new Float32Array(N);this.cache=new Map();this.used=new Map();this.maxCost=0;
+ const solid=new Set(['radium','igreja','camara','fundadores','caixa','panela','posto-saude','qg-policia']);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,v=w.get(x,y),px=(x+.5)*S,py=(y+.5)*S;if([T.DEEP,T.WATER,T.SHALLOW,T.LAGOON,T.RIVER,T.ROCK].includes(v)||w.lotMap[i]>=0||landmarks.some(l=>solid.has(l.id)&&px>=l.x*S&&px<(l.x+l.w)*S&&py>=l.y*S&&py<(l.y+(l.bh??l.h))*S-3))continue;
+ this.ok[i]=1;const pub=[T.STREET,T.ROAD,T.ORLA,T.PLAZA].includes(v);this.public[i]=pub?1:0;this.cost[i]=pub?1:v===T.SAND||v===T.BLACK?1.25:v===T.GRASS?1.65:2.5;}
+ // Keep the largest connected component, avoiding offshore islets and dead ends.
+ const seen=new Uint8Array(N),q=new Int32Array(N);let largest=[];
+ for(let i=0;i<N;i++){if(!this.ok[i]||seen[i])continue;let read=0,end=1;q[0]=i;seen[i]=1;while(read<end){const k=q[read++];for(const n of this.neighbors(k)){if(this.ok[n]&&!seen[n]){seen[n]=1;q[end++]=n;}}}if(end>largest.length)largest=Array.from(q.subarray(0,end));}
+ this.ok.fill(0);for(const k of largest)this.ok[k]=1;
+ this.land=largest.filter(k=>this.public[k]||w.get(k%W,Math.floor(k/W))===T.GRASS);
+ this.beach=largest.filter(k=>{const x=k%W,y=Math.floor(k/W),v=w.get(x,y);return (v===T.SAND||v===T.BLACK)&&x>=w.coast[y]+1&&x<w.coast[y]+w.sandW[y]-1;});
+ this.slots=largest.filter(k=>((k%W)%2===0)&&(Math.floor(k/W)%2===0));this.slotLand=this.slots.filter(k=>this.public[k]||w.get(k%W,Math.floor(k/W))===T.GRASS);this.slotBeach=this.slots.filter(k=>this.beachSetHas(k));this.prev=new Int32Array(N);this.dist=new Float32Array(N);this.queue=new Int32Array(N);
+ }
+ beachSetHas(k){const x=k%this.W,y=Math.floor(k/this.W),v=this.w.get(x,y);return (v===this.T.SAND||v===this.T.BLACK)&&x>=this.w.coast[y]+1&&x<this.w.coast[y]+this.w.sandW[y]-1;}
+ neighbors(k){const x=k%this.W,y=Math.floor(k/this.W),n=[];if(x>0)n.push(k-1);if(x<this.W-1)n.push(k+1);if(y>0)n.push(k-this.W);if(y<this.H-1)n.push(k+this.W);return n;}
+ point(k){return {x:(k%this.W+.5)*this.S,y:(Math.floor(k/this.W)+.5)*this.S,k};}
+ tile(x,y){const tx=Math.floor(x/this.S),ty=Math.floor(y/this.S);return tx>=0&&tx<this.W&&ty>=0&&ty<this.H?ty*this.W+tx:-1;}
+ livre(x,y){const k=this.tile(x,y);return k>=0&&!!this.ok[k];}
+ snap(p,pool=this.land){let best=-1,d=Infinity;for(const k of pool){const q=this.point(k),v=(p.x-q.x)**2+(p.y-q.y)**2;if(v<d){best=k;d=v;}}return best<0?null:this.point(best);}
+ reservar(p,group,beach=false){let used=this.used.get(group);if(!used)this.used.set(group,used=new Set());let best=-1,score=Infinity;const pool=beach?this.slotBeach:this.slotLand;
+ for(const k of pool){if(used.has(k))continue;const q=this.point(k),d=(q.x-p.x)**2+(q.y-p.y)**2+(this.public[k]?0:100);if(d<score){score=d;best=k;}}
+ if(best<0&&beach)return this.reservar(p,group,false);
+ if(best<0){const q=this.snap(p);return q||p;}used.add(best);return this.point(best);
+ }
+ // A* on connected tile centers, weighted toward streets. No diagonal wall cutting.
+ rota(a,b){const start=a.k??this.tile(a.x,a.y),end=b.k??this.tile(b.x,b.y);if(start<0||end<0||!this.ok[start]||!this.ok[end])return null;if(start===end)return [this.point(start)];
+ const key=start+':'+end;if(this.cache.has(key))return this.cache.get(key);const rev=end+':'+start;if(this.cache.has(rev))return [...this.cache.get(rev)].reverse();
+ const prev=this.prev,dist=this.dist;prev.fill(-1);dist.fill(Infinity);dist[start]=0;const heap=[];const heu=k=>Math.abs(k%this.W-end%this.W)+Math.abs(Math.floor(k/this.W)-Math.floor(end/this.W));
+ const push=(k,g)=>{const e={k,g,f:g+heu(k)};let i=heap.length;heap.push(e);while(i){const p=(i-1)>>1;if(heap[p].f<=e.f)break;heap[i]=heap[p];i=p;}heap[i]=e;};
+ const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&heap[j+1].f<heap[j].f)j++;if(heap[j].f>=last.f)break;heap[i]=heap[j];i=j;}heap[i]=last;}return top;};
+ push(start,0);let found=false;while(heap.length){const {k,g}=pop();if(g>dist[k]+.001)continue;if(k===end){found=true;break;}for(const n of this.neighbors(k)){if(!this.ok[n])continue;const ng=g+this.cost[n];if(ng+.001>=dist[n])continue;dist[n]=ng;prev[n]=k;push(n,ng);}}
+ if(!found)return null;const out=[];for(let k=end;k!==-1;k=prev[k])out.push(this.point(k));out.reverse();
+ // Compress straight segments, preserving corners and walkable geometry.
+ const simple=[out[0]];for(let i=1;i<out.length-1;i++)if(out[i].x-out[i-1].x!==out[i+1].x-out[i].x||out[i].y-out[i-1].y!==out[i+1].y-out[i].y)simple.push(out[i]);simple.push(out[out.length-1]);
+ if(this.cache.size>=2500)this.cache.delete(this.cache.keys().next().value);this.cache.set(key,simple);return simple;
+ }
+}
+export function seguirRota(path,seconds,speed){if(!path?.length)return null;let d=Math.max(0,seconds)*speed;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],l=Math.hypot(b.x-a.x,b.y-a.y);if(d<l){const f=d/l;return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,moving:true,dir:Math.sign(b.x-a.x)||1};}d-=l;}return {...path.at(-1),moving:false,dir:1};}
+// Per-frame occupancy with small, bounded adjustments only on walkable terrain.
+export function separarNPCs(entries,livre,min=13){
+ const K=min,grid=new Map(),placed=[];let unresolved=0;
+ const key=(x,y)=>Math.floor(x/K)+','+Math.floor(y/K);
+ function clear(x,y){const cx=Math.floor(x/K),cy=Math.floor(y/K);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const q of grid.get((cx+dx)+','+(cy+dy))||[])if(Math.hypot(x-q.x,(y-q.y)*.85)<min)return false;return true;}
+ for(const e of entries){const p=e.s,ox=p.x,oy=p.y;let x=ox,y=oy,ok=livre(x,y)&&clear(x,y);
+ if(!ok){for(const r of [6,12,18,24,32]){for(let i=0;i<12;i++){const a=(i+(e.seed%12))*Math.PI/6,xx=ox+Math.cos(a)*r,yy=oy+Math.sin(a)*r;if(livre(xx,yy)&&clear(xx,yy)){x=xx;y=yy;ok=true;break;}}if(ok)break;}}
+ if(!ok){unresolved++;continue;}p.x=x;p.y=y;const k=key(x,y);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(p);placed.push(e);}
+ return {placed,unresolved};
+}

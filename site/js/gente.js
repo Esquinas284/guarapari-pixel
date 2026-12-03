@@ -1,7 +1,8 @@
 // Os moradores de verdade andando pela cidade.
 // Cada um tem rotina pelo relógio real de Guarapari: casa -> trabalho -> almoço -> praia -> casa -> dormir.
 // A posição é função só do horário (e do @), então todo mundo que abre o site vê a mesma pessoa no mesmo lugar.
-import { TS, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
+import { TS, MAP_W, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
+import { NPCNav,seguirRota,separarNPCs } from './npc-nav.js';
 import { rodoviaX, isRocky, SAND_W, T } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
 import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
@@ -37,7 +38,9 @@ const FRASES = {
   manha: ['Bom dia, Guarapari!', 'Bora trabalhar', 'Cadê o pão de sal?'],
   indo: ['Tô atrasado!', 'Rodovia do Sol parada de novo…', 'Já tô chegando!'],
   almoco: ['Moqueca capixaba, por favor', 'Prato feito com peixe', 'Hora do almoço!'],
-  role: ['Bora pra orla?', 'Um açaí pra fechar o dia', 'Hoje tem som na orla'],
+  role:['Bora dar uma volta?','Um açaí pra fechar o dia','O bairro tá movimentado hoje'],
+  compras:['Vou passar no comércio','Faltou coisa lá em casa','Já resolvi minhas compras'],
+  praca:['Que bom descansar aqui','Vamos conversar um pouco?','Hoje o bairro tá tranquilo'],
   mar: ['O peixe tá mordendo!', 'Mar tá calmo hoje', 'Olha o tamanho desse!'],
   panela: ['Moqueca saindo!', 'Sem dendê, hein', 'Água de coco geladinha!'],
   turismo: ['Bem-vindo a Guarapari!', 'Conhece a Areia Preta?', 'Passeio pras Três Ilhas!'],
@@ -61,10 +64,11 @@ export class Gente {
     this.presos = city.moradores.filter(m => m.s === 'ilha_rasa');
     this.focus = null;
     this.novos = new Map(); // @ -> instante (s) em que chegou, para o brilho de boas-vindas
-    const ativos = city.moradores.filter(m => m.s === 'ativo' && m.home);
+    this.nav=new NPCNav(world,MAP_W,MAP_H,TS,T,LANDMARKS);
+    const ativos=city.moradores.filter(m=>m.s==='ativo'&&m.home).sort((a,b)=>hashStr(a.u)-hashStr(b.u)||a.u.localeCompare(b.u));
     for (const [i, m] of ativos.entries()) {
       m.look = outfitOf(m);
-      this.list.push({ m, i, places: this.placesOf(m), sched: null });
+      this.list.push({m,i,places:this.placesOf(m),sched:null,seed:hashStr(m.u)});
     }
     this.presos.forEach(m => (m.look = outfitOf(m)));
     this.jail = { x: 77 * TS + 4, y: 126 * TS + 2, w: 36, h: 22 };
@@ -120,96 +124,59 @@ export class Gente {
     else if (sp === 'tech') tr = { ...casa, nome: 'Home office', emoji: '💻', act: 'tech' };
     else if (sp === 'obra') { const bid = m.p === 'pedreiro' ? bairroAleat() : m.b; tr = { ...lotePt(bid), r: 3, nome: `Numa obra em ${BAIRRO[bid]?.nome || 'Guarapari'}`, emoji: '🧱', act: 'obra' }; }
     else tr = { ...lotePt(m.b), r: 4, nome: 'Fazendo um bico no bairro', emoji: '🧰', act: 'obra' };
-    if (!tr.act) tr.act = sp;
-    return { casa, praia, almoco, role, trabalho: tr };
+    if(!tr.act)tr.act=sp;
+    // Reserve locations independently by purpose, so a profession cannot all occupy one tile.
+    const slot=(p,k,beach=false)=>{const q=this.nav.reservar(p,k,beach);return {...p,...q,r:0,patrol:null,drive:false,water:false};};
+    const local={x:casa.x+(h(21)-.5)*70,y:casa.y+(h(22)-.5)*100};
+    const workBeach=sp==='mar'&&!tr.patrol&&m.p!=='salva-vidas';
+    const work=slot(tr,'trabalho',workBeach);
+    if(m.p==='salva-vidas'){work.nome='Observando o mar · ronda do posto';work.act='mar';}
+    if(m.p==='motorista'){work.nome='Aguardando corrida no bairro';work.emoji='🚕';}
+    if(tr.water){work.nome='Preparando a prancha na praia';work.emoji='🏄';}
+    if(tr.act==='batman')work.nome='Vigiando as ruas do Centro';
+    const home={...casa,...(this.nav.reservar(casa,'casa')||casa),r:0};
+    const alm=slot({...almoco,x:work.x+(h(23)-.5)*90,y:work.y+(h(24)-.5)*70,nome:'Almoçando perto do trabalho'},'almoco');
+    const passeio=slot({...role,x:local.x,y:local.y,nome:'Passeando pelo bairro',emoji:'🚶',act:'role'},'role');
+    const compras=slot({...local,nome:'Fazendo compras no bairro',emoji:'🛍️',act:'compras'},'compras');
+    const praca=slot({...local,x:local.x+(h(25)-.5)*60,y:local.y+(h(26)-.5)*60,nome:'Descansando na praça ou na rua',emoji:'🌳',act:'praca'},'praca');
+    const ronda=slot({...work,x:work.x+(h(27)-.5)*100,y:work.y+(h(28)-.5)*110,nome:sp==='ordem'?'Em ronda no bairro':sp==='saude'?'Em visita de apoio no bairro':sp==='mar'?'Conferindo a orla':sp==='obra'?'Visitando outra obra':sp==='turismo'?'Orientando visitantes':sp==='panela'?'Organizando abastecimento':sp==='saber'?'Preparando atividades':'Resolvendo tarefas no bairro',emoji:tr.emoji,act:sp},'ronda',workBeach);
+    return {casa:home,praia:slot(praia,'praia',true),almoco:alm,role:passeio,trabalho:work,ronda,compras,praca};
+
   }
 
   // ---------- rotina (horas do dia, cada pessoa com seu atraso) ----------
-  schedule(m, fds) {
-    const u = hashStr(m.u), o = (hash2(u, 1, 41) - 0.5) * 0.9, sai = hash2(u, 2, 41) < 0.4;
-    const prof = PROF[m.p] || PROF['faz-tudo'], pt = (m.pt || '').toLowerCase();
-    if (/batman/.test(pt)) return [[0, 'trabalho'], [5.5, 'dorme'], [13 + o, 'casa'], [16, 'praia'], [18.5, 'trabalho']];
-    if (prof.setor === 'noite') return [[0, 'trabalho'], [2.8 + o, 'dorme'], [11 + o, 'casa'], [13.5, 'praia'], [17.5, 'casa'], [19.5 + o, 'trabalho']];
-    if (fds && !TRABALHA_FDS.has(prof.setor) && !/prefeit/.test(pt))
-      return [[0, 'dorme'], [8.4 + o, 'casa'], [9.3 + o, 'praia'], [12.4 + o / 2, 'almoco'], [13.8, 'praia'], [17.6 + o, 'casa'], [20 + o, sai ? 'role' : 'casa'], [23.4 + o, 'dorme']];
-    const s = [[0, 'dorme'], [6.2 + o, 'casa'], [7.1 + o, 'trabalho'], [12 + o / 3, 'almoco'], [13.1 + o / 3, 'trabalho']];
-    if (m.p === 'estudante') s.splice(3, 2, [12.3 + o / 3, 'casa'], [14.5 + o, 'praia'], [17.4 + o, 'casa']);
-    else s.push([17.2 + o, 'praia'], [18.8 + o, 'casa']);
-    s.push([20.4 + o, sai ? 'role' : 'casa'], [22.8 + o, 'dorme']);
-    return s;
+  schedule(m,fds){
+    const u=hashStr(m.u),h=k=>hash2(u,k,41),o=(h(1)-.5)*1.8,late=(h(4)-.5)*1.2;
+    const prof=PROF[m.p]||PROF['faz-tudo'],pt=(m.pt||'').toLowerCase(),lazer=h(7)<(fds?.30:.16)?'praia':h(8)<.5?'praca':'compras';
+    const sort=s=>s.sort((a,b)=>a[0]-b[0]);
+    if(/batman/.test(pt))return sort([[0,'ronda'],[5.5,'dorme'],[13+o,'casa'],[15+late,'compras'],[18.5,'trabalho'],[21+o,'ronda']]);
+    if(prof.setor==='noite')return sort([[0,'trabalho'],[2.8+o,'dorme'],[10.5+o,'casa'],[12.5+late,'almoco'],[14.2+o,lazer],[16.8+o,'compras'],[18.2+late,'ronda'],[20+o,'trabalho']]);
+    if(fds&&!TRABALHA_FDS.has(prof.setor)&&!/prefeit/.test(pt))return sort([[0,'dorme'],[8+o,'casa'],[9.6+o,h(3)<.25?'praia':'compras'],[12+late,'almoco'],[13.6+o,lazer],[16.2+late,'praca'],[18.1+o,'casa'],[20+late,h(2)<.4?'role':'casa'],[23+o,'dorme']]);
+    const s=[[0,'dorme'],[6+o,'casa'],[7.4+o,'trabalho'],[10+late,'ronda'],[11.8+o,'almoco'],[13.5+late,'trabalho'],[15.5+o,'ronda'],[17.3+late,lazer],[19+o,'casa'],[20.5+late,h(2)<.35?'role':'casa'],[23+o,'dorme']];
+    if(m.p==='estudante')return sort([[0,'dorme'],[6+o,'casa'],[7.4+o,'trabalho'],[12+late,'almoco'],[13.6+o,'casa'],[15.5+late,lazer],[18.1+o,'casa'],[21.8+late,'dorme']]);
+    return sort(s);
   }
 
   placeOf(p, k) { return k === 'dorme' ? p.places.casa : p.places[k]; }
-  // rua mais perto (coluna ou linha de calçamento/orla/praça) a partir de um ponto
-  rua(p, eixo) {
-    const tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS), ok = v => v === T.STREET || v === T.ORLA || v === T.PLAZA || v === T.ROAD;
-    for (let d = 0; d <= 6; d++) for (const sgn of d ? [1, -1] : [1]) {
-      const x = eixo === 'x' ? tx + d * sgn : tx, y = eixo === 'y' ? ty + d * sgn : ty;
-      if (ok(this.w.get(x, y))) return eixo === 'x' ? x * TS + 4 : y * TS + 4;
+  stateOf(p,s,fds,t){
+    if(!p.sched||p.weekend!==fds){p.sched=this.schedule(p.m,fds);p.weekend=fds;}
+    const sch=p.sched,h=s/3600;let i=sch.length-1;for(let j=0;j<sch.length;j++)if(sch[j][0]<=h)i=j;
+    const [h0,k]=sch[i],prev=sch[(i-1+sch.length)%sch.length][1],to=this.placeOf(p,k),from=this.placeOf(p,prev);let dt=s-h0*3600;if(dt<0)dt+=86400;
+    // Route calculation only during commute windows; each actual route is cached.
+    if(from.k!==to.k&&dt<900){
+      const key=from.k+':'+to.k;if(p.routeKey!==key){p.routeKey=key;p.route=this.nav.rota(from,to);}
+      const speed=8+(p.seed%5),q=seguirRota(p.route,dt,speed);
+      if(q?.moving){const names={casa:'casa',dorme:'casa',praia:'a praia',almoco:'o almoço',role:'um passeio',trabalho:'o trabalho',ronda:'a próxima tarefa',compras:'as compras',praca:'a praça'};return {...q,car:false,k,act:'indo',nome:'Indo para '+names[k],emoji:'🚶'};}
     }
-    return eixo === 'x' ? p.x : p.y;
-  }
-  legs(a, b) { // caminho: a pé pelas ruas do bairro; longe = pega a Rodovia do Sol
-    const k = (a.x | 0) + ',' + (a.y | 0) + '>' + (b.x | 0) + ',' + (b.y | 0);
-    if ((this._legs ||= new Map()).has(k)) return this._legs.get(k);
-    const ty = Math.abs(a.y - b.y) / TS, W = (p, q) => ({ a: p, b: q, v: WALK });
-    let out;
-    if (ty < 14) { // sai pra rua (coluna), anda nela e entra no destino
-      const cx = this.rua(a, 'x'), p1 = { x: cx, y: a.y }, p2 = { x: cx, y: b.y };
-      out = [W(a, p1), W(p1, p2), W(p2, b)].filter(l => Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) > 0.5);
-    } else { // até a linha de rua, por ela até a Rodovia, de carro, e o mesmo do outro lado
-      const ya = this.rua(a, 'y'), yb = this.rua(b, 'y');
-      const ra = { x: rodoviaX(Math.floor(ya / TS)) * TS + 4, y: ya }, rb = { x: rodoviaX(Math.floor(yb / TS)) * TS + 4, y: yb };
-      out = [W(a, { x: a.x, y: ya }), W({ x: a.x, y: ya }, ra), { a: ra, b: rb, v: CAR, car: true }, W(rb, { x: b.x, y: yb }), W({ x: b.x, y: yb }, b)].filter(l => Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) > 0.5);
-    }
-    if (!out.length) out = [W(a, b)];
-    this._legs.set(k, out); return out;
-  }
-
-  // estado de uma pessoa no instante s (segundos do dia), t = tempo de animação
-  stateOf(p, s, fds, t) {
-    const sch = this.schedule(p.m, fds), h = s / 3600;
-    let i = sch.length - 1; for (let j = 0; j < sch.length; j++) if (sch[j][0] <= h) i = j;
-    const [h0, k] = sch[i], kPrev = sch[(i - 1 + sch.length) % sch.length][1];
-    const to = this.placeOf(p, k), from = this.placeOf(p, kPrev);
-    let dt = s - h0 * 3600; if (dt < 0) dt += 86400;
-    const ph = p.m.look.ph;
-    if (from !== to) {
-      const legs = this.legs(from, to);
-      for (const lg of legs) {
-        const d = Math.hypot(lg.b.x - lg.a.x, lg.b.y - lg.a.y), dur = d / lg.v;
-        if (dt < dur) {
-          const f = dt / dur, y = lg.a.y + (lg.b.y - lg.a.y) * f;
-          const x = lg.car ? rodoviaX(Math.floor(y / TS)) * TS + 4 + (lg.b.y > lg.a.y ? 0 : TS) : lg.a.x + (lg.b.x - lg.a.x) * f;
-          const nomeK = { casa: 'casa', dorme: 'casa', praia: 'a praia', almoco: 'o almoço', role: 'a orla', trabalho: 'o trabalho' }[k];
-          return { x, y, moving: true, car: !!lg.car, dir: Math.sign(lg.b.y - lg.a.y), k, act: 'indo', nome: `Indo pra ${nomeK}`, emoji: lg.car ? '🚗' : '🚶' };
-        }
-        dt -= dur;
-      }
-    }
-    // chegou: fica por ali, andando um pouquinho
-    const pl = to;
-    let x = pl.x, y = pl.y + (k === 'trabalho' ? pl.yo || 0 : 0), moving = false, car = false, dir = 1;
-    if (pl.patrol && k === 'trabalho') {
-      const [y0, y1] = pl.patrol, span = (y1 - y0) * TS, v = pingpong(dt * 3 + hash2(p.i, 3, 3) * span, span);
-      y = y0 * TS + v; x = (this.w.coast[Math.floor(y / TS)] - 1) * TS + 2; moving = true;
-    } else if (pl.drive && k === 'trabalho') {
-      y = wrap(pl.y + dt * CAR * 0.8, MAP_H * TS); x = rodoviaX(Math.floor(y / TS)) * TS + 4; car = true; moving = true;
-    } else if (pl.r) {
-      const ciclo = 6 + (ph % 1) * 5, q = t / ciclo + ph * 3, n = Math.floor(q), f = q - n;
-      const ponto = j => ({ x: (hash2(p.i, j, 71) - 0.5) * 2 * pl.r, y: (hash2(p.i, j, 72) - 0.5) * pl.r * 0.8 });
-      const A = ponto(n), B = ponto(n + 1), anda = f > 0.72, k2 = anda ? (f - 0.72) / 0.28 : 0;
-      x += A.x + (B.x - A.x) * k2; y += A.y + (B.y - A.y) * k2; moving = anda; dir = B.x >= A.x ? 1 : -1;
-    }
-    if (pl.water) y += Math.round(Math.sin(t * 2 + ph));
-    const sleeping = k === 'dorme';
-    return { x, y, moving, car, dir, k, act: sleeping ? 'dorme' : pl.act || k, nome: sleeping ? 'Dormindo' : pl.nome, emoji: sleeping ? '😴' : pl.emoji,
-      hidden: sleeping, water: !!pl.water && !sleeping, rod: !!pl.rod && k === 'trabalho', sign: !!pl.sign && k === 'trabalho', num: pl.num };
+    const sleeping=k==='dorme';
+    return {x:to.x,y:to.y,moving:false,car:false,dir:1,k,act:sleeping?'dorme':to.act||k,nome:sleeping?'Dormindo':to.nome,emoji:sleeping?'😴':to.emoji,hidden:sleeping,water:false,rod:!!to.rod&&k==='trabalho',sign:!!to.sign&&k==='trabalho',num:to.num};
   }
 
   update(s, fds, t) {
-    this.s = s; this.fds = fds; this.t = t;
-    for (const p of this.list) this.cur.set(p.m, this.stateOf(p, s, fds, t));
+    this.s=s;this.fds=fds;this.t=t;
+    // Recompute crowd positions at 8 Hz instead of scanning the city every frame.
+    if(this._ultimo!=null&&Math.abs(s-this._ultimo)<.125&&this._fds===fds)return;this._ultimo=s;this._fds=fds;
+    for(const p of this.list)this.cur.set(p.m,this.stateOf(p,s,fds,t));
     this.espalhar();
     this.presos.forEach((m, j) => {
       const { x, y, w } = this.jail, k = pingpong(t * 3 + j * 9, w - 12);
@@ -217,24 +184,10 @@ export class Gente {
     });
   }
 
-  // ninguém fica dentro do outro: quem está a menos de 6 px de alguém é empurrado pra um lado fixo (por @)
-  espalhar() {
-    // Reconstrói a grade em cada passagem, resolve cada par uma vez e limita deslocamentos.
-    const K=16,MIN=10;
-    const entries=[...this.cur].filter(([m,s])=>!s.hidden&&!s.car&&s.act!=='preso').map(([m,s],i)=>({m,s,i,ox:s.x,oy:s.y}));
-    for(let pass=0;pass<3;pass++){
-      const cells=new Map();
-      for(const e of entries){const k=Math.floor(e.s.x/K)+','+Math.floor(e.s.y/K);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(e);}
-      for(const e of entries){
-        const a=e.s,cx=Math.floor(a.x/K),cy=Math.floor(a.y/K);
-        for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const other of cells.get((cx+dx)+','+(cy+dy))||[]){
-          if(other.i<=e.i)continue;const b=other.s;let vx=a.x-b.x,vy=(a.y-b.y)*1.4,d=Math.hypot(vx,vy);if(d>=MIN)continue;
-          if(d<.01){const ang=(hashStr(e.m.u+'|'+other.m.u)%628)/100;vx=Math.cos(ang);vy=Math.sin(ang);}else{vx/=d;vy/=d;}
-          const p=(MIN-d)*.5;a.x+=vx*p;a.y+=vy*p/1.4;b.x-=vx*p;b.y-=vy*p/1.4;
-        }
-      }
-    }
-    for(const e of entries){const dx=e.s.x-e.ox,dy=e.s.y-e.oy,d=Math.hypot(dx,dy);if(d>10){e.s.x=e.ox+dx*10/d;e.s.y=e.oy+dy*10/d;}}
+  espalhar(){
+    // Stationary residents reserve their area first. Moving NPCs yield without changing routes or entering buildings.
+    const entries=[...this.cur].filter(([m,s])=>!s.hidden&&!s.car&&s.act!=='preso'&&m.u!==this.oculto).map(([m,s])=>({m,s,seed:hashStr(m.u)})).sort((a,b)=>Number(a.s.moving)-Number(b.s.moving)||a.seed-b.seed);
+    const result=separarNPCs(entries,(x,y)=>this.nav.livre(x,y),13);this.densidade={visiveis:entries.length,semEspaco:result.unresolved};
   }
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {
@@ -325,7 +278,7 @@ export class Gente {
       if (it.st.hidden && !isF) continue;
       const sub = isF || z >= 6.5 ? `${it.st.emoji} ${profTxt(it.m)}` : null;
       const novo = this.novos.has(it.m.u) && this.t - this.novos.get(it.m.u) < 20;
-      if (!isF && !novo && z < 4) continue;
+      if(!isF&&!novo&&(z<4.5||boxes.length>=(W<600?9:20)))continue;
       tag((novo ? '✨ NOVO · @' : '@') + it.m.u, it.sx, it.sy - 6, isF || novo ? 13 : size, isF || novo ? '#FFD166' : it.m.fundador ? '#FFE08A' : '#FFFFFF', sub);
     }
     // balões de fala: uns poucos por vez, sorteados a cada 6 s (iguais pra todo mundo)
@@ -376,7 +329,7 @@ export class Gente {
   resumo() {
     const g = {};
     for (const [m, st] of this.cur) {
-      const k = st.act === 'preso' ? 'cadeia' : st.hidden ? 'dormindo' : st.act === 'indo' ? 'indo' : st.k === 'praia' ? 'praia' : st.k === 'casa' ? 'casa' : st.k === 'role' ? 'orla' : st.k === 'almoco' ? 'almoco' : 'trabalho';
+      const k = st.act === 'preso' ? 'cadeia' : st.hidden ? 'dormindo' : st.act === 'indo' ? 'indo' : st.k === 'praia' ? 'praia' : st.k === 'casa' ? 'casa' : ['role','praca','compras'].includes(st.k) ? 'orla' : st.k === 'almoco' ? 'almoco' : 'trabalho';
       (g[k] ||= []).push(m);
     }
     return g;
