@@ -76,6 +76,7 @@ export class IG {
   async pagina() {
     if (this._pg) return this._pg;
     if (!this.fb) return (this._pg = { id: 'me', token: this.token });
+    if (!this.pageId) return (this._pg = { id: this.user, nome: 'conta do Instagram (direto)', token: this.token }); // a Meta já aceita DMs direto pela conta IG
     const r = await this.call('GET', '/me/accounts', { fields: 'id,name,access_token,instagram_business_account', limit: 50 });
     const ps = r.data || [];
     const p = ps.find(x => this.pageId ? x.id === this.pageId : x.instagram_business_account?.id === this.user);
