@@ -33,3 +33,14 @@ assert.equal(restoreLuciana('outro',{supportSkin:'catwoman'}).supportSkin,undefi
 const catHome=makeCatHome(luciana);for(const t of [0,1,5,20]){let pixels=0;const cats=catHome.ents(()=>{pixels++},null,t);assert.equal(cats.length,7);cats.forEach(c=>c.f());assert.ok(pixels>70);}
 assert.equal(makeCatHome({...luciana,u:'outro'}).ents,undefined);
 console.log('Luciana: skin, title, ownership and seven rendered cats passed');
+
+const {indoorRoute:routeHome,homeActivities:activitiesHome,livreDentro:freeHome,houseCats:catsHome}=await import('../site/js/casa.js');
+for(const owner of [luciana,{...luciana,u:'outra_pessoa'}]){
+ const room=makeCatHome(owner),from={x:48,y:56},target={x:48,y:24};
+ const path=routeHome(room,from,target);assert.ok(path.length>0);let prev=from;
+ for(const p of path){const n=Math.max(1,Math.ceil(Math.hypot(p.x-prev.x,p.y-prev.y)));for(let i=1;i<=n;i++)assert.ok(freeHome(room,prev.x+(p.x-prev.x)*i/n,prev.y+(p.y-prev.y)*i/n));prev=p;}
+ assert.deepEqual(routeHome(room,from,{x:-100,y:0}),[]);
+ const sofa=room.moveis.find(f=>f.tipo==='sofa');assert.ok(activitiesHome(room,{x:sofa.x+1,y:sofa.y+sofa.h+1},0).some(a=>a.activity==='sofa'));
+}
+assert.equal(catsHome(catHome,0).length,7);for(const c of catsHome(catHome,0))assert.ok(activitiesHome(catHome,c,0).some(a=>a.pontoId===c.id&&a.tipo==='catPet'));
+console.log('Indoor route and interaction tests passed');

@@ -144,7 +144,9 @@ function moveisPosto(P, ctx, f, t) {
 }
 
 const CAT_COATS=[['#20232D','#505464'],['#F8F0E5','#C9BDB1'],['#DD9148','#A85B2D'],['#9295A3','#545963'],['#F0DFBE','#705543'],['#EADBC7','#A26A46'],['#282832','#F0E7DF']];
-function catHouseEntities(room,P,t){
+export function houseCats(room,t=0){
+ if(String(room?.dono?.u||'').replace(/^@/,'').toLowerCase()!=='lucianasandrinin')return [];
+ t=Number.isFinite(t)?t:0;
  const preferred=[[31,48],[46,40],[64,46],[19,53],[76,58],[34,64],[61,65]];
  const chosen=[];
  return CAT_COATS.flatMap(([fur,mark],i)=>{
@@ -158,8 +160,11 @@ function catHouseEntities(room,P,t){
   if(!base)return [];
   chosen.push(base);const q={x:Math.round(base.x+Math.sin(t*.55+i*1.7)*2),y:Math.round(base.y+Math.cos(t*.42+i)*1.5)};
   if(!livreDentro(room,q.x,q.y)){q.x=base.x;q.y=base.y;}
-  return [{y:q.y,f:()=>drawHouseCat(P,q.x,q.y,t,i,fur,mark)}];
+  return [{...q,id:'cat'+i,nome:['Sombra','Lua','Foguinho','Nuvem','Pérola','Canela','Meia-noite'][i],i,fur,mark}];
  });
+}
+function catHouseEntities(room,P,t){
+ return houseCats(room,t).map(c=>({y:c.y,f:()=>drawHouseCat(P,c.x,c.y,t,c.i,c.fur,c.mark)}));
 }
 function drawHouseCat(P,x,y,t,i,fur,mark){
  const r=(a,b,w,h,c)=>P(x+a,y+b,w,h,c), blink=Math.sin(t*1.4+i*2)>.975;
@@ -171,4 +176,38 @@ function drawHouseCat(P,x,y,t,i,fur,mark){
  r(-3,-7,1,1,'#C68D9E');r(0,-7,1,1,'#C68D9E');
  r(-3,-5,1,1,blink?mark:'#B4E38A');r(-1,-5,1,1,blink?mark:'#B4E38A');
  r(-2,-4,1,1,'#D18B9D');r(-3,-1,2,1,mark);r(1,-1,2,1,mark);
+}
+
+/** Walkable indoor route, using only the existing collision rules. */
+export function indoorRoute(room,from,to){
+ const W=Math.floor(room.W||ROOM_W),H=Math.floor(room.H||ROOM_H);
+ if(![from?.x,from?.y,to?.x,to?.y].every(Number.isFinite)||W<1||H<1||W*H>40000||to.x<0||to.x>W||to.y<0||to.y>H)return [];
+ const free=room.livre||((x,y)=>livreDentro(room,x,y));
+ const stride=W+1,N=stride*(H+1),prev=new Int32Array(N).fill(-2),queue=new Int32Array(N);
+ const idx=(x,y)=>y*stride+x,xy=id=>({x:id%stride,y:Math.floor(id/stride)});
+ let sx=Math.round(from.x),sy=Math.round(from.y);
+ if(!free(sx,sy)){let best=Infinity;for(let y=Math.max(0,sy-2);y<=Math.min(H,sy+2);y++)for(let x=Math.max(0,sx-2);x<=Math.min(W,sx+2);x++){const d=Math.hypot(x-from.x,y-from.y);if(d<best&&free(x,y)){best=d;sx=x;sy=y;}}if(!Number.isFinite(best))return [];}
+ if(sx<0||sx>W||sy<0||sy>H)return [];
+ const start=idx(sx,sy);prev[start]=-1;let tail=1,front=0;queue[0]=start;
+ let nearest=start,best=Infinity;
+ while(front<tail){const cur=queue[front++],p=xy(cur),d=(p.x-to.x)**2+(p.y-to.y)**2;
+  if(d<best){best=d;nearest=cur;}if(d<.26)break;
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const x=p.x+dx,y=p.y+dy;if(x<0||x>W||y<0||y>H||!free(x,y))continue;const n=idx(x,y);if(prev[n]!==-2)continue;prev[n]=cur;queue[tail++]=n;}
+ }
+ if(nearest===start)return [];
+ const points=[];for(let id=nearest;id!==-1;id=prev[id])points.push(xy(id));points.reverse();
+ // Keep each corner and final point; movement never cuts through solid furniture.
+ return points.filter((p,i)=>i===0||i===points.length-1||((p.x-points[i-1].x)!==(points[i+1].x-p.x)||(p.y-points[i-1].y)!==(points[i+1].y-p.y))).filter((p,i)=>i!==0||Math.hypot(p.x-from.x,p.y-from.y)>.25);
+}
+export function homeActivities(room,p,t=0){
+ if(!p||!room?.dono)return [];
+ const items={sofa:['sofa','🛋️ Relaxar no sofá'],cama:['cama','🛏️ Descansar'],mesa:['mesa','☕ Sentar à mesa'],geladeira:['geladeira','🧃 Beber água'],pc:['pc','💻 Usar computador'],som:['som','🎵 Ouvir música']};
+ const out=[];
+ for(const [i,f] of room.moveis.entries()){
+  if(!items[f.tipo])continue;
+  const dx=Math.max(f.x-p.x,0,p.x-(f.x+f.w)),dy=Math.max(f.y-p.y,0,p.y-(f.y+f.h));
+  if(Math.hypot(dx,dy)<=5)out.push({tipo:'homeActivity',pontoId:'f'+i,activity:items[f.tipo][0],label:items[f.tipo][1]});
+ }
+ for(const c of houseCats(room,t))if(Math.hypot(p.x-c.x,p.y-c.y)<=11)out.push({tipo:'catPet',pontoId:c.id,cat:c,label:'🐈 Fazer carinho em '+c.nome});
+ return out;
 }

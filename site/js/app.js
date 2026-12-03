@@ -909,7 +909,7 @@ const jogoUI = {
   },
   entrou(D, fora) {
     closeSheet(); document.body.classList.add('dentro');
-    if (D.minha) return toast('🏠 Bem-vindo(a) à SUA casa! Pra sair, desce até a porta ou toca em Sair.');
+    if (D.minha) return toast('🏠 Bem-vindo(a)! Toque no chão para andar e aproxime-se dos móveis para interagir.');
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },

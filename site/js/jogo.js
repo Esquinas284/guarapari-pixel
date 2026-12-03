@@ -33,7 +33,7 @@ import { Bicos } from './bicos.js';
 import { Carreira, Quests, TRABALHOS, QID } from './quests.js';
 import { pisteiros, buracos, desenharBuraco } from './tesouro.js';
 import { gerarIlha, ILHAS, BICHOS, livreIlha, tileIlha, IT, desenharIlhaViva } from './ilhas.js';
-import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H, gerarPosto, desenharPosto } from './casa.js';
+import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H, gerarPosto, desenharPosto, indoorRoute, homeActivities } from './casa.js';
 import { Policia, QG_PORTA, desenharQG } from './policia.js';
 
 const NEAR = 14;
@@ -243,7 +243,7 @@ export class Jogo {
     const pos = this.dentro ? this.dentro.p : this.ilha ? this.ilha.p : this.p;
     if (dx || dy) { this.alvo = null; this.rota = []; }
     else if (this.alvo) {
-      if (Math.hypot(this.alvo.x - pos.x, this.alvo.y - pos.y) < 3) {
+      if (Math.hypot(this.alvo.x - pos.x, this.alvo.y - pos.y) < (this.dentro ? .45 : 3)) {
         this.alvo = this.rota?.shift() || null;
       }
       if (this.alvo) { const ax = this.alvo.x - pos.x, ay = this.alvo.y - pos.y, d = Math.hypot(ax, ay); if (d > 0.01) { dx = ax / d; dy = ay / d; } }
@@ -368,6 +368,8 @@ export class Jogo {
     }
     if (this.dentro) {
       const D = this.dentro;
+      if(D.rest){yield {tipo:'homeStand',label:'⬆ Levantar'};return;}
+      yield* homeActivities(D.room,D.p,t);
       if (D.donoPos && dist(D.donoPos, D.p) < 14) yield { tipo: 'npc', m: D.dono, label: D.dormindo ? `😴 @${D.dono.u} tá dormindo… acordar?` : `💬 Falar com @${D.dono.u}` };
       yield { tipo: 'sairCasa', label: D.minha ? '🚪 Sair da minha casa' : '🚪 Sair da casa' };return;
     }
@@ -506,6 +508,18 @@ return;}
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
+    if(a.tipo==='homeStand'&&this.dentro){this.dentro.rest=null;this.ui.prompt();return;}
+    if(a.tipo==='catPet'&&this.dentro){
+      this.dentro.homeFX={x:a.cat.x,y:a.cat.y-8,until:(this.t||0)+2,icon:'♥'};
+      this.som('oi');this.ui.toast('🐾 '+a.cat.nome+' está ronronando!');return;
+    }
+    if(a.tipo==='homeActivity'&&this.dentro){
+      const D=this.dentro;this.alvo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};
+      const messages={sofa:'🛋️ Relaxando no sofá. Mova-se para levantar.',cama:'💤 Descansando. Mova-se para levantar.',mesa:'☕ Uma pausa à mesa.',geladeira:'🧃 Água geladinha!',pc:'💻 Explorando o computador.',som:'🎵 Curtindo a música.'};
+      if(['sofa','cama','mesa'].includes(a.activity))D.rest=a.activity;
+      D.homeFX={x:D.p.x,y:D.p.y-12,until:(this.t||0)+2,icon:({sofa:'♪',cama:'Z',mesa:'♥',geladeira:'♥',pc:'✦',som:'♪'})[a.activity]||'✦'};
+      this.som('oi');this.ui.toast(messages[a.activity]);this.ui.prompt();return;
+    }
     if(a.tipo==='minhaCasa')return this.entrarCasa(a.lot,this.morador);
     if(a.tipo==='onibus')return this.ui.onibus();
     const p = this.p;
@@ -679,7 +693,9 @@ return;}
   updateDentro(dt, t) {
     const D = this.dentro, q = D.p, { dx, dy } = this.input(), v = 34;
     q.moving = !!(dx || dy);
-    const nx = q.x + dx * v * dt, ny = q.y + dy * v * dt;
+    if(q.moving)D.rest=null;
+    const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
+    const nx = q.x + dx * step, ny = q.y + dy * step;
     const lv = D.room.livre || ((x, y) => livreDentro(D.room, x, y)), np = D.room.naPorta || ((x, y) => naPorta(D.room, x, y));
     if (lv(nx, q.y)) q.x = nx; if (lv(q.x, ny)) q.y = ny;
     if (dy > 0 && t - D.desde > 0.6 && np(q.x, q.y + 1)) return this.sairDeCasa();
@@ -704,13 +720,15 @@ return;}
       else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
     } });
     if (D.room.ents) ents.push(...D.room.ents(P, ctx, t, desenharBoneco));
-    ents.push({ y: D.p.y, f: () => desenharBoneco(P, D.p.x, D.p.y + 1, this.p.look, t, { walk: D.p.moving }) });
+    ents.push({ y: D.p.y, f: () => desenharBoneco(P, D.p.x, D.p.y + 1+(D.rest?2:0), this.p.look, t, { walk: D.p.moving, corte:D.rest?D.p.y-1:null }) });
     if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
     ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
     // nomes (tela)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     const tag = (txt, x, y, cor) => { ctx.font = `600 ${Math.round(12 * dpr)}px "Pixelify Sans", sans-serif`; ctx.lineWidth = 3 * dpr; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, x, y); ctx.fillStyle = cor; ctx.fillText(txt, x, y); };
     tag('▼ ' + this.p.nome, ox + D.p.x * s, oy + (D.p.y - 16) * s, '#FFD166');
+    if(D.homeFX&&D.homeFX.until>t)tag(D.homeFX.icon,ox+D.homeFX.x*s,oy+(D.homeFX.y-(2-D.homeFX.until+t)*4)*s,'#F6A9EA');
+    if(D.rest)tag(D.rest==='cama'?'Zz':'♪',ox+(D.p.x+5)*s,oy+(D.p.y-8)*s,'#C8B9FF');
     if (D.room.tags) for (const g of D.room.tags) tag(g.txt, ox + g.x * s, oy + g.y * s, g.cor);
     if (D.donoPos) {
       const title=restoreCatGift(D.dono.u,D.dono.look||outfitOf(D.dono)).supportTitle;
@@ -722,7 +740,12 @@ return;}
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
     ctx.fillText(D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
-  tapDentro(px, py) { const tf = this.dentro?.tf; if (tf) this.alvo = { x: (px - tf.ox) / tf.s, y: (py - tf.oy) / tf.s }; }
+  tapDentro(px,py){
+    const D=this.dentro,tf=D?.tf;if(!tf)return;
+    const to={x:(px-tf.ox)/tf.s,y:(py-tf.oy)/tf.s};
+    if(to.x<0||to.y<0||to.x>(D.room.W||ROOM_W)||to.y>(D.room.H||ROOM_H))return;
+    const route=indoorRoute(D.room,D.p,to);D.rest=null;this.alvo=route.shift()||null;this.rota=route;
+  }
 
   conversar(m) {
     const st = this.gente.cur.get(m), prof = profTxt(m), b = BAIRRO[m.b];
