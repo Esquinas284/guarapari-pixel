@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
+import { initConquistas, observarTesouro, resumoTesouro } from './conquistas.mjs';
 const dir = process.env.DATA_DIR || './data';
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(dir + '/city.sqlite');
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
+initConquistas(db);
 // ---- entrar com o @ do Instagram (só moradores da cidade). Quem quiser protege o @ com um PIN de 4 a 6 números.
 const CIDADE_ARQ = process.env.CIDADE_FILE || '/srv/apps/guaraparipixel/site/data/cidade.json';
 const CIDADE_URL = process.env.CIDADE_URL || 'https://esquinas284.github.io/guarapari-pixel/data/cidade.json';
@@ -53,7 +55,7 @@ const server=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://local'),p=u.pathname,o=req.headers.origin;
     if(o&&!origins.has(o))return reply(req,res,403,{erro:'Origem não autorizada'});
     if(req.method==='OPTIONS')return reply(req,res,204,{});
-    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
+    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true,conquistas:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
     const ip=req.socket.remoteAddress;
     if(p==='/api/session'&&req.method==='POST'){
       if(!limit('new:'+ip,200,60000))return reply(req,res,429,{erro:'Aguarde'});
@@ -85,6 +87,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return reply(req,res,200,{...publicAccount(conta),token:issue(conta.id),u,temPin:!!(h&&h.pin),morador:{n:m.n,pt:m.pt,p:m.p,b:m.b}});
     }
+    if(p==='/api/conquistas/tesouro'&&req.method==='GET'){return reply(req,res,200,resumoTesouro(db,a?.id));}
     if(p==='/api/ranking'&&req.method==='GET'){
       const cat=Object.hasOwn(caps,u.searchParams.get('cat'))?u.searchParams.get('cat'):'xp';
       const rows=db.prepare(`SELECT * FROM scores WHERE ${cat}>0 ORDER BY ${cat} DESC,updated ASC LIMIT 50`).all();
@@ -104,11 +107,11 @@ const server=http.createServer(async(req,res)=>{
       if(pin&&!/^\d{4,6}$/.test(pin))return reply(req,res,400,{erro:'O PIN tem de 4 a 6 números'});
       run('UPDATE handles SET pin=? WHERE u=?',pin?hash(h.u+':'+pin):null,h.u);return reply(req,res,200,{ok:true,temPin:!!pin});
     }
+    if(p==='/api/conquistas/tesouro/autorizar'&&req.method==='POST'){const b=await body(req);if(typeof b.autorizar!=='boolean')return reply(req,res,400,{erro:'Escolha inválida'});const r=run("UPDATE conquistas SET compartilhavel=? WHERE evento='tesouro-1677' AND account=?",b.autorizar?1:0,a.id);if(!r.changes)return reply(req,res,404,{erro:'Salve sua conquista primeiro'});return reply(req,res,200,resumoTesouro(db,a.id));}
     if(p==='/api/state'&&req.method==='PUT'){
       const b=await body(req);if(b.version!==a.version)return reply(req,res,409,{erro:'Outra sessão salvou seu progresso. Recarregue para continuar.',...publicAccount(a)});
       const state=cleanState(b.state),saved=now();
-      const r=run('UPDATE accounts SET state=?,version=version+1,saved=? WHERE id=? AND version=?',JSON.stringify(state),saved,a.id,a.version);
-      if(!r.changes)return reply(req,res,409,{erro:'Conflito de versão'});
+      db.exec('BEGIN IMMEDIATE');try{const r=run('UPDATE accounts SET state=?,version=version+1,saved=? WHERE id=? AND version=?',JSON.stringify(state),saved,a.id,a.version);if(!r.changes){db.exec('ROLLBACK');return reply(req,res,409,{erro:'Conflito de versão'});}observarTesouro(db,a.id,state,saved);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
       return reply(req,res,200,{ok:true,version:a.version+1,saved});
     }
     if(p==='/api/placar'&&req.method==='POST'){
@@ -152,7 +155,7 @@ wss.on('connection',ws=>{
   const authTimeout=setTimeout(()=>{if(!id)ws.close(1008,'auth');},5000);
   ws.on('message',raw=>{try{
     if(now()-window>1000){count=0;window=now();}if(++count>20)return ws.close(1008,'rate');
-    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id,features:{chatHttp:true,cityMap:true}});for(const m of historico.slice(-20))send(ws,m);return;}
+    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id,features:{chatHttp:true,cityMap:true,conquistas:true}});for(const m of historico.slice(-20))send(ws,m);return;}
     if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws)peer.state=null;return;}
     if(b.type==='chat'){const peer=peers.get(id);if(peer?.ws===ws)falar(id,peer,b);return;}
     if(b.type==='denunciar'){denunciar(id,b);return;}

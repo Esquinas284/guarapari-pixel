@@ -807,7 +807,7 @@ export class Jogo {
       if(this.tesouro)return this.ui.toast('Tesouro já encontrado.');
       if (!(this.eco.tem('mapa') || this.eco.museu.has('mapa'))) return this.ui.toast('❌ Sem o Mapa do tesouro de 1677 você não sabe onde cavar. Procure cavando os pontos brilhando no continente!');
       if(!podeCavar(this.quests.d.ativas['tesouro-2'],this.eco.tem('mapa')||this.eco.museu.has('mapa'),this.pistaTesouro,this.tesouro))return this.ui.toast('🗼 Falta decifrar a pista no farol.');const ok=await this.ui.minigame('escavaTesouro');if(!ok||this.tesouro)return;
-      this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');
+      this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');this.ui.registrarTesouro?.();
       return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas.  +1.200 🪙');
     }
     if (a.tipo === 'poca') {
