@@ -61,6 +61,13 @@ export function criarPlantao({ db, log, E, botDir }) {
     }
     const k = tema(texto); if (!k || !podeFaq(u, k)) return null;
     log(`GOTHAM dúvida de @${u} (${k})`);
+    const meu = g.codigos.find(c => c.u === u);
+    if (meu && (k === 'zerei' || k === 'premio')) { // já mandou o código: não pede de novo
+      if (meu.motivo) return `🔎 Teu código já tá comigo, @${u}! Ele tá na conferência da equipe; assim que fechar eu te aviso por aqui 🦇`;
+      const pos = ranking().findIndex(r => r.u === u) + 1;
+      if (g.anunciado) return g.campeao?.u === u ? `🏆 Você é o campeão, @${u}! Já te mandei aqui como recebe o prêmio 💸` : `✅ Teu código já tá registrado, @${u} (zerou em ${mmss(meu.seg)}). O campeão já foi anunciado nos stories, mas os mais rápidos aparecem no próximo episódio 🎬`;
+      return `✅ Teu código já tá registrado, @${u}! Zerou em ${mmss(meu.seg)} e por enquanto você é o ${pos}º. Não precisa mandar de novo: o campeão sai nos stories assim que fechar a conferência 🦇`;
+    }
     if (Date.now() < GOTHAM_ABRE_MS && k !== 'premio') return R.antes(faltam());
     return R[k];
   }
