@@ -682,7 +682,7 @@ function ligarChat() {
   $('#chatQuick').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>submit(b.dataset.say));
   $('#chatForm').onsubmit=e=>{e.preventDefault();submit(inp.value);};
   const viewport=window.visualViewport;if(viewport){const fit=()=>box.style.setProperty('--keyboard',Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px');viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);fit();}
-  setInterval(()=>{if(!box.hidden)multiplayer.atualizarChat();},4000);controls();
+  setInterval(()=>{if(!box.hidden||jogo?.on)multiplayer.atualizarChat();},4000);controls();
 }
 
 function openJornal() {

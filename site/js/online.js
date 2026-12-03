@@ -94,7 +94,7 @@ function recebeChat(m){
   if(m.type==='chat_apagar'){for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===m.de)chatLog.splice(i,1);chatCb?.();return;}
   if(m.type==='chat_aviso'){chatCb?.(m);return;}
   if(!m.id||typeof m.texto!=='string'||(m.de!==accountId&&mudos().has(m.de)))return;if(chatLog.some(x=>x.id===m.id)){if(m.de===accountId&&m.cid)chatCb?.(m);return;}
-  chatLog.push(m);if(chatLog.length>40)chatLog.shift();const p=peers.get(m.de);if(p){p.fala=m.texto;p.falaEm=performance.now();}
+  chatLog.push(m);if(chatLog.length>40)chatLog.shift();{const idade=Math.max(0,Date.now()-(Number(m.at)||Date.now()));if(idade<15000)falas.set(m.de,{texto:m.texto,em:performance.now()-idade});}
   if(m.de===accountId){meuBalao={texto:m.texto,em:performance.now()};}
   chatCb?.(m);
 }
@@ -115,17 +115,18 @@ export function silenciar(de){const s=mudos();s.add(de);localStorage.setItem('gp
 export function souEu(de){return de===accountId;}
 export function conectadoChat(){return !!(ready&&!stopped&&(features.chatHttp||(authenticated&&ws?.readyState===1)));}
 // balão de fala (tela) em cima de quem falou: fica o tempo de ler com calma (5 a 15 s, pelo tamanho) e some devagar
-export const tempoBalao=texto=>Math.max(5000,Math.min(15000,3500+String(texto||'').length*90));
+export const tempoBalao=texto=>Math.max(7000,Math.min(16000,4000+String(texto||'').length*100));
+const falas=new Map(); // conta -> última fala {texto, em}
 export function baloes(ctx,toScreen){
   if(!game?.on||game.dentro||game.ilha)return;const agora=performance.now();
-  const desenha=(texto,wx,wy,idade)=>{const dur=tempoBalao(texto),k=idade/dur;if(k>=1)return;const alfa=k>0.9?(1-k)/0.1:1;
-    const [sx,sy]=toScreen(wx,wy-20);ctx.save();ctx.globalAlpha=alfa;ctx.font='600 13px "Pixelify Sans", sans-serif';
+  const desenha=(texto,wx,wy,idade,alto=false)=>{const dur=tempoBalao(texto),k=idade/dur;if(k>=1)return;const alfa=k>0.9?(1-k)/0.1:1;
+    const [sx,sy]=toScreen(wx,wy-11);ctx.save();ctx.globalAlpha=alfa;ctx.font='600 13px "Pixelify Sans", sans-serif';
     const palavras=String(texto).split(' '),linhas=[''];for(const p of palavras){const tt=(linhas[linhas.length-1]+' '+p).trim();if(ctx.measureText(tt).width>190&&linhas[linhas.length-1])linhas.push(p);else linhas[linhas.length-1]=tt;}
     if(linhas.length>4){linhas.length=4;linhas[3]=linhas[3].slice(0,-1)+'…';}
-    const w=Math.min(206,Math.max(...linhas.map(l=>ctx.measureText(l).width))+16),h=linhas.length*16+8,top=sy-12-h;
+    const w=Math.min(206,Math.max(...linhas.map(l=>ctx.measureText(l).width))+16),h=linhas.length*16+8,top=sy-(alto?34:22)-h;
     ctx.fillStyle='rgba(255,255,255,.97)';ctx.strokeStyle='#0B1730';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect?ctx.roundRect(sx-w/2,top,w,h,7):ctx.rect(sx-w/2,top,w,h);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(sx-5,top+h-1);ctx.lineTo(sx+5,top+h-1);ctx.lineTo(sx,top+h+6);ctx.closePath();ctx.fill();
     ctx.fillStyle='#0B1730';ctx.textAlign='center';ctx.textBaseline='middle';linhas.forEach((l,i)=>ctx.fillText(l,sx,top+12+i*16));ctx.restore();};
-  for(const p of peers.values())if(p.fala&&p.dx!=null)desenha(p.fala,p.dx,p.dy,agora-p.falaEm);
-  if(meuBalao&&game.p)desenha(meuBalao.texto,game.p.x,game.p.y,agora-meuBalao.em);
+  for(const p of peers.values()){const f=falas.get(p.id);if(f&&p.dx!=null)desenha(f.texto,p.dx,p.dy,agora-f.em);}
+  if(meuBalao&&game.p)desenha(meuBalao.texto,game.p.x,game.p.y,agora-meuBalao.em,!!(game.quests?.titulo||game.carreira?.cargo?.()));
 }
