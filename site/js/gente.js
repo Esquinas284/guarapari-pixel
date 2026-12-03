@@ -2,7 +2,7 @@
 // Cada um tem rotina pelo relógio real de Guarapari: casa -> trabalho -> almoço -> praia -> casa -> dormir.
 // A posição é função só do horário (e do @), então todo mundo que abre o site vê a mesma pessoa no mesmo lugar.
 import { TS, MAP_W, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
-import { NPCNav,seguirRota,separarNPCs } from './npc-nav.js';
+import { NPCNav,criarOcupacao,destinoCalmo,passoCalmo } from './npc-nav.js';
 import { rodoviaX, isRocky, SAND_W, T } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
 import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
@@ -128,9 +128,10 @@ export class Gente {
     // Reserve locations independently by purpose, so a profession cannot all occupy one tile.
     const slot=(p,k,beach=false)=>{const q=this.nav.reservar(p,k,beach);return {...p,...q,r:0,patrol:null,drive:false,water:false};};
     const local={x:casa.x+(h(21)-.5)*70,y:casa.y+(h(22)-.5)*100};
-    const workBeach=sp==='mar'&&!tr.patrol&&m.p!=='salva-vidas';
+    const workBeach=sp==='mar'&&!tr.patrol&&m.p!=='salva-vidas'&&h(40)<.4;
     const work=slot(tr,'trabalho',workBeach);
     if(m.p==='salva-vidas'){work.nome='Observando o mar · ronda do posto';work.act='mar';}
+    if(sp==='mar'&&!workBeach&&m.p!=='salva-vidas'){work.nome='Organizando equipamentos e atendimento na orla';work.rod=false;}
     if(m.p==='motorista'){work.nome='Aguardando corrida no bairro';work.emoji='🚕';}
     if(tr.water){work.nome='Preparando a prancha na praia';work.emoji='🏄';}
     if(tr.act==='batman')work.nome='Vigiando as ruas do Centro';
@@ -158,37 +159,55 @@ export class Gente {
   }
 
   placeOf(p, k) { return k === 'dorme' ? p.places.casa : p.places[k]; }
-  stateOf(p,s,fds,t){
+  atividade(p,s,fds){
     if(!p.sched||p.weekend!==fds){p.sched=this.schedule(p.m,fds);p.weekend=fds;}
-    const sch=p.sched,h=s/3600;let i=sch.length-1;for(let j=0;j<sch.length;j++)if(sch[j][0]<=h)i=j;
-    const [h0,k]=sch[i],prev=sch[(i-1+sch.length)%sch.length][1],to=this.placeOf(p,k),from=this.placeOf(p,prev);let dt=s-h0*3600;if(dt<0)dt+=86400;
-    // Route calculation only during commute windows; each actual route is cached.
-    if(from.k!==to.k&&dt<900){
-      const key=from.k+':'+to.k;if(p.routeKey!==key){p.routeKey=key;p.route=this.nav.rota(from,to);}
-      const speed=8+(p.seed%5),q=seguirRota(p.route,dt,speed);
-      if(q?.moving){const names={casa:'casa',dorme:'casa',praia:'a praia',almoco:'o almoço',role:'um passeio',trabalho:'o trabalho',ronda:'a próxima tarefa',compras:'as compras',praca:'a praça'};return {...q,car:false,k,act:'indo',nome:'Indo para '+names[k],emoji:'🚶'};}
-    }
-    const sleeping=k==='dorme';
-    return {x:to.x,y:to.y,moving:false,car:false,dir:1,k,act:sleeping?'dorme':to.act||k,nome:sleeping?'Dormindo':to.nome,emoji:sleeping?'😴':to.emoji,hidden:sleeping,water:false,rod:!!to.rod&&k==='trabalho',sign:!!to.sign&&k==='trabalho',num:to.num};
+    const h=s/3600,sch=p.sched;let i=sch.length-1;for(let j=0;j<sch.length;j++)if(sch[j][0]<=h)i=j;
+    return sch[i][1];
   }
-
-  update(s, fds, t) {
+  update(s,fds,t){
     this.s=s;this.fds=fds;this.t=t;
-    // Recompute crowd positions at 8 Hz instead of scanning the city every frame.
-    if(this._ultimo!=null&&Math.abs(s-this._ultimo)<.125&&this._fds===fds)return;this._ultimo=s;this._fds=fds;
-    for(const p of this.list)this.cur.set(p.m,this.stateOf(p,s,fds,t));
-    this.espalhar();
-    this.presos.forEach((m, j) => {
-      const { x, y, w } = this.jail, k = pingpong(t * 3 + j * 9, w - 12);
-      this.cur.set(m, { x: x + 3 + k, y: y + 9 + (j % 2) * 3, moving: true, act: 'preso', nome: 'Na cadeia da Ilha Rasa', emoji: '🚔' });
-    });
+    const dt=this._tick==null?0:Math.min(.08,Math.max(0,t-this._tick));this._tick=t;
+    if(!this.destinos)this.destinos=criarOcupacao(16);
+    const positions=criarOcupacao(12);let planning=0;
+    for(const p of this.list){if(p.pos&&!p.hidden&&p.m.u!==this.oculto)positions.add(p.seed,p.pos);}
+    for(const p of this.list){
+      const k=this.atividade(p,s,fds),base=this.placeOf(p,k),hidden=k==='dorme';
+      if(p.task!==k||!p.pos){
+        if(p.target)this.destinos.remove(p.seed,p.target);
+        const target=destinoCalmo(this.nav,base,p.seed,this.destinos,k==='praia'||this.nav.beachSetHas(base.k));
+        if(target){p.target=target;this.destinos.add(p.seed,target);p.task=k;p.route=null;p.ri=0;p.wait=0;p.nextWalk=t+45+(p.seed%120);
+          if(!p.pos||p.hidden){p.pos={x:target.x,y:target.y};}
+        }else if(!p.pos){continue;}
+      }
+      if(hidden&&p.task===k){p.hidden=true;this.cur.set(p.m,{...p.pos,k,hidden:true,moving:false,act:'dorme',nome:'Dormindo',emoji:'😴'});continue;}
+      p.hidden=false;let moving=false,dir=p.dir||1;
+      // A destination stays reserved until the activity changes. No radial push or reallocation every frame.
+      let target=p.target;
+      if(p.route==null&&planning<3&&Math.hypot(p.pos.x-target.x,p.pos.y-target.y)>.5){const from=this.nav.snap(p.pos,this.nav.slots.length?this.nav.neighbors(this.nav.tile(p.pos.x,p.pos.y)).filter(n=>this.nav.ok[n]).concat([this.nav.tile(p.pos.x,p.pos.y)]).filter(n=>this.nav.ok[n]):this.nav.land);p.route=this.nav.rota(from||p.pos,target)||[];p.ri=0;planning++;}
+      // Optional short round trip: only a subset of residents, with long individual pauses.
+      if((p.route?.length===0||p.ri>=p.route?.length)&&Math.hypot(p.pos.x-target.x,p.pos.y-target.y)<1&&t>=p.nextWalk){
+        p.nextWalk=t+110+(p.seed%170);
+        if(['ronda','compras','role','praca','praia','trabalho'].includes(k)&&p.seed%3===0&&planning<3&&!base.sign&&!base.rod){
+          const angle=(p.seed%360)*Math.PI/180,step=16+(p.seed%20),q=this.nav.snap({x:target.x+Math.cos(angle)*step,y:target.y+Math.sin(angle)*step},this.nav.beachSetHas(target.k)?this.nav.beach:this.nav.land);
+          if(q&&Math.hypot(q.x-target.x,q.y-target.y)<48){const route=this.nav.rota(target,q);if(route?.length>1){p.route=[...route,...route.slice(0,-1).reverse()];p.ri=0;planning++;}}
+        }
+      }
+      if(p.route&&p.ri<p.route.length){
+        const q=p.route[p.ri];positions.remove(p.seed,p.pos);
+        const next=passoCalmo(p.pos,q,dt,5.2+(p.seed%4)*.45,(x,y)=>this.nav.livre(x,y),x=>positions.free(p.seed,x,9));
+        if(next){moving=Math.hypot(next.x-p.pos.x,next.y-p.pos.y)>.015;dir=Math.sign(next.x-p.pos.x)||dir;p.pos={x:next.x,y:next.y};if(next.arrived)p.ri++;p.wait=0;}
+        else {p.wait=(p.wait||0)+dt;
+          // If a resident is in the way, wait. Replan only after a long pause, never jump.
+          if(p.wait>12){p.route=null;p.wait=0;}
+        }
+        positions.add(p.seed,p.pos);
+      }else positions.add(p.seed,p.pos);
+      p.dir=dir;const active=this.placeOf(p,p.task||k);
+      this.cur.set(p.m,{...p.pos,moving,dir,car:false,k:p.task||k,act:moving?'indo':active.act||k,nome:moving?'Indo pela cidade':active.nome,emoji:moving?'🚶':active.emoji,hidden:false,water:false,rod:!moving&&!!active.rod,sign:!moving&&!!active.sign,num:active.num});
+    }
+    this.presos.forEach((m,j)=>{const {x,y,w}=this.jail,k=pingpong(t*3+j*9,w-12);this.cur.set(m,{x:x+3+k,y:y+9+(j%2)*3,moving:true,act:'preso',nome:'Na cadeia da Ilha Rasa',emoji:'🚔'});});
   }
 
-  espalhar(){
-    // Stationary residents reserve their area first. Moving NPCs yield without changing routes or entering buildings.
-    const entries=[...this.cur].filter(([m,s])=>!s.hidden&&!s.car&&s.act!=='preso'&&m.u!==this.oculto).map(([m,s])=>({m,s,seed:hashStr(m.u)})).sort((a,b)=>Number(a.s.moving)-Number(b.s.moving)||a.seed-b.seed);
-    const result=separarNPCs(entries,(x,y)=>this.nav.livre(x,y),13);this.densidade={visiveis:entries.length,semEspaco:result.unresolved};
-  }
   // ---------- desenho (espaço do mundo) ----------
   draw(ctx, t, P, view) {
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;
@@ -217,7 +236,7 @@ export class Gente {
     const EMO = ['fala', 'fala', 'risada', 'nota', 'coracao', 'ideia', 'zzz'];
     for (const [m, st] of ord) {
       if (st.moving || st.car || st.water) continue;
-      const h = hashStr(m.u), jan = Math.floor((t + (h % 97)) / 7); if (hash2(h, jan, 9) > 0.22) continue;
+      const h = hashStr(m.u), jan = Math.floor((t + (h % 97)) / 7); if (hash2(h, jan, 9) > 0.07) continue;
       const fase = ((t + (h % 97)) % 7) / 7; if (fase > 0.4) continue;
       const e = EMO[Math.floor(hash2(h, jan, 10) * EMO.length)], bx = Math.round(st.x + 2), by = Math.round(st.y - 13 - fase * 3);
       P(bx, by, 7, 5, '#FFFFFF'); P(bx + 1, by + 5, 1, 1, '#FFFFFF'); P(bx, by - 0.5, 7, 0.5, 'rgba(0,0,0,.15)');
@@ -278,7 +297,7 @@ export class Gente {
       if (it.st.hidden && !isF) continue;
       const sub = isF || z >= 6.5 ? `${it.st.emoji} ${profTxt(it.m)}` : null;
       const novo = this.novos.has(it.m.u) && this.t - this.novos.get(it.m.u) < 20;
-      if(!isF&&!novo&&(z<4.5||boxes.length>=(W<600?9:20)))continue;
+      if(!isF&&!novo&&(z<5.5||boxes.length>=(W<600?4:8)))continue;
       tag((novo ? '✨ NOVO · @' : '@') + it.m.u, it.sx, it.sy - 6, isF || novo ? 13 : size, isF || novo ? '#FFD166' : it.m.fundador ? '#FFE08A' : '#FFFFFF', sub);
     }
     // balões de fala: uns poucos por vez, sorteados a cada 6 s (iguais pra todo mundo)

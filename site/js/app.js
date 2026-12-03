@@ -947,7 +947,7 @@ const jogoUI = {
   },
   async minigame(tipo, op = {}) {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}$('#joy i').style.transform='';
-    if(['pistaTesouro','escavaTesouro','jet'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
+    if(['pistaTesouro','escavaTesouro'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
     if (tipo === 'pescar') {
       const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), look: jogo.p?.look, ...op });
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
@@ -1347,7 +1347,7 @@ function openGoalChooser(){
 function openAdventure(){
   if(!jogo?.p)return;
   const target=destinationNow(),q=QID[jogo.quests.d.rastreada],step=q&&jogo.quests.passoAtual(q.id),daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok),lg=jogo.eco.lg;
-  const activities=[['🎣','Pescar na praia','Capture peixes e venda no mercado',jogo.beira(true)],['🏄','Surfar','Supere seu recorde na Guaibura',jogo.spotsJogo?.surf],['🏓','Frescobol','Pratique na areia',jogo.beira(false)],['🌱','Horta comunitária','Plante e colha ingredientes',{x:lg.horta.x+lg.horta.w/2,y:lg.horta.y+lg.horta.h+4}],['🏛️','Museu do Radium','Descubra e doe artefatos',lg.museu],['💼','Agência do Trabalhador','Escolha uma profissão',jogo.agencia],['🚌','Explorar bairros','Conheça novos lugares',null]];
+  const activities=[['🎣','Pescar na praia','Capture peixes e venda no mercado',jogo.beira(true)],['🌊','Jet ski','Pilote livremente no mar · nível 8',jogo.spotsJogo?.jet],['🏄','Surfar','Supere seu recorde na Guaibura',jogo.spotsJogo?.surf],['🏓','Frescobol','Pratique na areia',jogo.beira(false)],['🌱','Horta comunitária','Plante e colha ingredientes',{x:lg.horta.x+lg.horta.w/2,y:lg.horta.y+lg.horta.h+4}],['🏛️','Museu do Radium','Descubra e doe artefatos',lg.museu],['💼','Agência do Trabalhador','Escolha uma profissão',jogo.agencia],['🚌','Explorar bairros','Conheça novos lugares',null]];
   openSheet(`<h2>🧭 O que vamos fazer?</h2>${target?`<div class="rkself"><b>${esc(step?.txt||q?.titulo||daily?.txt||'Destino marcado')}</b><button class="btn primary wide" id="goActive">🧭 Traçar rota até o objetivo</button></div>`:''}<div class="acts"><button id="advQuests">📜 Histórias</button><button id="advDaily">🎯 Missões de hoje</button></div><h3>Explore no seu ritmo</h3>${activities.map(([ic,n,d,a],i)=>`<button class="activity" data-activity="${i}"><span>${ic}</span><div><b>${n}</b><small>${d}</small></div><strong>›</strong></button>`).join('')}`,'adventure');
   $('#goActive')?.addEventListener('click',()=>navigateTo(target,'missão ativa'));$('#advQuests').onclick=openQuests;$('#advDaily').onclick=()=>openMissoes();
   body.querySelectorAll('[data-activity]').forEach(b=>b.onclick=()=>{const a=activities[+b.dataset.activity];if(!a[3]){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');return openViajar();}navigateTo(a[3],a[1]);});

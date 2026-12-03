@@ -48,3 +48,18 @@ export function separarNPCs(entries,livre,min=13){
  if(!ok){unresolved++;continue;}p.x=x;p.y=y;const k=key(x,y);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(p);placed.push(e);}
  return {placed,unresolved};
 }
+
+export function criarOcupacao(min=12){
+ const buckets=new Map(),key=(x,y)=>Math.floor(x/min)+','+Math.floor(y/min);
+ return {add(id,p){const k=key(p.x,p.y);if(!buckets.has(k))buckets.set(k,new Map());buckets.get(k).set(id,p);},remove(id,p){buckets.get(key(p.x,p.y))?.delete(id);},free(id,p,r=min){const cx=Math.floor(p.x/min),cy=Math.floor(p.y/min),n=Math.ceil(r/min);for(let x=cx-n;x<=cx+n;x++)for(let y=cy-n;y<=cy+n;y++)for(const [i,q] of buckets.get(x+','+y)||[])if(i!==id&&Math.hypot(p.x-q.x,p.y-q.y)<r)return false;return true;}};
+}
+export function destinoCalmo(nav,base,id,occupancy,beach=false){
+ const pool=beach?nav.slotBeach:nav.slotLand;let best=null,score=Infinity;
+ for(const k of pool){const q=nav.point(k),d=(q.x-base.x)**2+(q.y-base.y)**2;if(d>=score||!occupancy.free(id,q,15))continue;best=q;score=d;}
+ if(!best&&beach)return destinoCalmo(nav,base,id,occupancy,false);return best;
+}
+export function passoCalmo(p,q,dt,speed,livre,free){
+ const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d<.05)return {...q,arrived:true};
+ const step=Math.min(d,Math.max(0,dt)*speed),next={x:p.x+dx/d*step,y:p.y+dy/d*step};if(!livre(next.x,next.y)||!free(next))return null;
+ return {...next,arrived:step===d};
+}

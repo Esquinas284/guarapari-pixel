@@ -1,3 +1,4 @@
+import { desenharJet } from './jet-ski.js';
 import { desenharBonecoHD } from './boneco.js';
 const localApi = new URLSearchParams(location.search).get('api');
 export const BACKEND = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && /^http:\/\/127\.0\.0\.1:\d+$/.test(localApi||'') ? localApi : 'https://207-244-243-1.sslip.io';
@@ -26,7 +27,7 @@ export async function initialize(){
 }
 export async function save(force=false){
   if(!ready||busy||conflict)return false;
-  if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify({x:game.p.x,y:game.p.y}));
+  if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify(game.p.modo==='jet'?(game.jetRetorno||game.spotsJogo.jet):{x:game.p.x,y:game.p.y}));
   const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;status('Salvando…');
   try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});version=b.version;saved=b.saved;last=raw;localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
   catch(e){if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
@@ -52,13 +53,13 @@ function connect(){
 }
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
-setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
+setInterval(()=>{if(!game||!authenticated||ws?.readyState!==1)return;if(!game.on){if(!left&&!stopped){ws.send(JSON.stringify({type:'leave'}));left=true;}return;}left=false;const p=game.p;ws.send(JSON.stringify({type:'move',x:p.x,y:p.y,ang:p.ang,moving:p.moving,modo:p.modo==='jet'?'jet':'pe',look:p.look,nome:p.nome.replace(/^@/,''),room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):game.dentro?'home:'+String(game.dentro.dono?.u||'private'):'city'}));},120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
-  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');desenharBonecoHD(ctx,p.dx,p.dy+1,p.look||{},t,{walk:p.moving});}}
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else desenharBonecoHD(ctx,p.dx,p.dy+1,p.look||{},t,{walk:p.moving});}}
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.font='600 12px "Pixelify Sans", sans-serif';
-  for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt='● '+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
+  for(const p of peers.values()){if(p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':'● ')+String(p.nome||'Visitante')+(p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle='#64e9d3';ctx.fillText(txt,sx,sy-6);}ctx.restore();}
 badge.onclick=()=>{document.dispatchEvent(new CustomEvent('gp:online'));};
 export function liveStatus(){return {online,connected:conectadoChat(),message,saved,players:[...peers.values()].map(p=>({nome:String(p.nome||'Visitante').slice(0,50),nivel:Number(p.nivel)||null}))};}
 export function openAccount(){

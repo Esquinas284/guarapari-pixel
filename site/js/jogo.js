@@ -1,3 +1,4 @@
+import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
 import { scheduleSave } from './online.js';
 import { PATRIMONIO } from './balanco.js';
@@ -198,10 +199,10 @@ export class Jogo {
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
-    this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
+    this.jetRetorno=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=false; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
   }
-  stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
+  stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
     if (!this.p) return; this.p.look = l;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
@@ -213,6 +214,7 @@ export class Jogo {
   livre(x, y, modo = this.p?.modo || 'pe') {
     if(!Number.isFinite(x)||!Number.isFinite(y))return false;
     const pr = this.pier; if (pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) return modo === 'pe' || modo === 'bike';
+    if(modo==='jet')return marJet(this.w,x,y);
     const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return false;
     if (!terreno(modo, this.w.get(tx, ty))) return false;
@@ -277,12 +279,13 @@ export class Jogo {
       if (d > 80) { q.x = alvo.x; q.y = alvo.y; }
       else if (d > 1.5) { const v = Math.min(d * 5, d > 25 ? 95 : 60) * dt; q.x += dx / d * v; q.y += dy / d * v; }
       q.moving = d > 2.5; if (Math.abs(dx) > 1) q.dir = dx > 0 ? 1 : -1; else if (!q.moving) q.dir = p.x >= q.x ? 1 : -1; }
-    p.nadando = this.tile(p.x, p.y) === T.SHALLOW;
+    p.nadando = p.modo==='pe'&&this.tile(p.x, p.y) === T.SHALLOW;
     if (p.nadando && !this.banhou) { this.banhou = true; this.evento('banho'); this.ui.toast('🌊 Que água boa! Banho de mar tomado.'); }
     if (this.corrida) this.passoCorrida(t);
     if (p.modo === 'cavalo' && !this.cavalgou) { const h = this.pt.haras; if (p.x < h.x - 10 || p.x > h.x + h.w + 10 || p.y < h.y - 10 || p.y > h.y + h.h + 10) { this.cavalgou = true; this.evento('cavalo'); } }
     if (p.modo === 'carro' && sp > 28 && !this.dirigiu) { this.dirigiu = true; this.evento('carro'); }
     if (p.modo === 'bike' && sp > 24 && !this.pedalou) { this.pedalou = true; this.evento('bike'); }
+    if(p.modo==='jet'){this.ui.prompt(this.perto());return;}
     // conchas
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || Math.abs(c.x - p.x) > 7 || Math.abs(c.y - p.y) > 7) continue;
@@ -339,6 +342,7 @@ export class Jogo {
     if (!this.on) return null;
     const p = this.p, t = this.t || 0;
     if (this.ilha) return this.pertoIlha();
+    if(p.modo==='jet')return {tipo:'descer',label:'⬇ Desembarcar na areia'};
     if (!this.dentro && !this.ilha) { const pc = this.policia.pertoCena(p); if (pc) return pc; }
     if(!this.dentro&&!this.corrida){const bus=paradaMaisProxima(this.w.paradas||[],p);if(podeEmbarcar(bus,p)&&bus.dist<8)return {tipo:'onibus',label:'🚌 Pegar ônibus'};}
     if (!this.dentro && this.npcs) { const n = this.npcs.find(n => dist(n, p) < 12); if (n) return { tipo: 'pisteiro', n, label: `💬 Falar com ${n.n}` }; }
@@ -449,7 +453,7 @@ export class Jogo {
       ['museu','🏛️','Museu','Doar artefatos',lg.museu,12,'museu'],
       ['cozinha','🍲','Cozinha','Preparar refeições',lg.cozinha,12,'cozinha'],
       ['barco','⛵','Ilhas','Embarcar',this.pier?.ponta,11,'barco'],
-      ['jet','🌊','Jet ski','Circuito aquático · nível '+JET_NIVEL,sj.jet,13,'jet'],
+      ['jet','🌊','Jet ski','Pilotar no mar · nível '+JET_NIVEL,sj.jet,13,'jet'],
       ['surf','🏄','Surf','Surfar',sj.surf,13,'surf'],
       ['carang','🦀','Caranguejos','Jogar',sj.carang,13,'carang'],
       ['corrida','🏁','Corrida','Iniciar corrida',sj.corrida,13,'corrida'],
@@ -490,7 +494,7 @@ export class Jogo {
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
     if (a.tipo === 'gotham') { this.evento('gotham'); return this.ui.gotham(); }
-    if(a.tipo==='jet'){if(!podeJet(this.prog?.nivel))return this.ui.toast('🔒 Jet ski liberado no nível '+JET_NIVEL+'.');const v=await this.ui.minigame('jet');if(Number.isInteger(v)){this.recordes.jet=Math.max(this.recordes.jet||0,v);ls.set('gp_recordes',this.recordes);this.ui.toast('🌊 Passeio concluído · '+v+'/10 boias. Recorde: '+this.recordes.jet);}return;}
+    if(a.tipo==='jet'){if(!podeJet(this.prog?.nivel))return this.ui.toast('🔒 Jet ski liberado no nível '+JET_NIVEL+'.');if(p.modo!=='pe'||dist(this.spotsJogo.jet,p)>13)return this.ui.toast('Aproxime-se do aluguel de jet ski.');const pos=pontoJet(this.w,p,(x,y)=>this.livre(x,y,'jet'));if(!pos)return this.ui.toast('Não há acesso ao mar neste ponto.');this.jetRetorno={x:p.x,y:p.y};Object.assign(p,{...pos,modo:'jet',veic:{cor:'#E95643'},vx:0,vy:0,ang:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};this.som('motor');this.ui.toast('🌊 Pilote pelo mar! Aproxime-se da areia para desembarcar.');this.ui.prompt(this.perto());return;}
     if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
     if (a.tipo === 'surf' || a.tipo === 'carang') {
       await this.ui.tutorial(a.tipo);
@@ -543,6 +547,7 @@ export class Jogo {
   }
   descer() {
     const p = this.p, modo = p.modo;
+    if(modo==='jet'){const pos=sairJet(this.w,p,(x,y)=>this.livre(x,y,'pe'));if(!pos)return this.ui.toast('Aproxime-se da areia para desembarcar.');Object.assign(p,{...pos,modo:'pe',veic:null,vx:0,vy:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.jetRetorno=null;ls.set('gp_pos',pos);this.ui.toast('🌴 Jet ski devolvido.');return;}
     // acha um lugar livre a pé do lado
     let pos = null;
     for (const [dx, dy] of [[0, 8], [8, 0], [-8, 0], [0, -8], [10, 10], [-10, 10]]) if (this.livre(p.x + dx, p.y + dy, 'pe')) { pos = { x: p.x + dx, y: p.y + dy }; break; }
@@ -911,7 +916,8 @@ export class Jogo {
     const tier=this.patrimonio().casa,home=this.morador?.home;if(tier&&home&&vis(home.x*TS+8,home.y*TS+15)){const hx=home.x*TS,hy=home.y*TS;P(hx+1,hy+15,14,1,'#FFD166');P(hx+2,hy+13,2,2,'#2EC4B6');P(hx+12,hy+13,2,2,'#2EC4B6');if(tier>=2){P(hx+1,hy+10,3,2,'#8ECAE6');P(hx+2,hy+10,1,1,'#FFFFFF');}if(tier>=3){P(hx+6,hy+13,4,2,'#FFD166');P(hx+7,hy+12,2,1,'#FFD166');}}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
-    if (this.pet && p.modo !== 'carro') {
+    if(p.modo==='jet'){desenharJet(ctx,x,y,p.ang,t,p.moving,p.look);return;}
+    if (this.pet && p.modo !== 'carro' && p.modo!=='jet') {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
       desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);
     }
@@ -1024,7 +1030,7 @@ export class Jogo {
     ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
     const tit = (this.p.look?.fantasia === 'policial' && this.policia.tag()) || this.quests.titulo || this.policia.tag() || this.carreira.cargo();
     if (tit) { ctx.font = '600 10px "Pixelify Sans", sans-serif'; ctx.lineWidth = 3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle = '#B8E0D2'; ctx.fillText('« ' + tit + ' »', sx, sy - 19); }
-    if (this.pet && this.p.modo !== 'carro') {
+    if (this.pet && this.p.modo !== 'carro' && this.p.modo!=='jet') {
       const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
     }

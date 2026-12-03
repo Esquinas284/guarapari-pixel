@@ -10,10 +10,12 @@ export const MODOS = {
   bike: { nome: 'bike', max: 78, k: 4.2 },
   carro: { nome: 'carro', max: 135, k: 2.6 },
   cavalo: { nome: 'cavalo', max: 90, k: 3.4 },
+  jet: {nome:'jet ski',max:112,k:3.6},
 };
 const AGUA = new Set([T.DEEP, T.WATER, T.LAGOON, T.RIVER, T.ROCK]);
 // multiplicador de velocidade por terreno (0 = não passa)
 export function terreno(modo, v) {
+  if(modo==='jet')return [T.DEEP,T.WATER,T.SHALLOW].includes(v)?(v===T.SHALLOW?.55:1):0;
   if (AGUA.has(v)) return 0;
   if (v === T.SHALLOW) return modo === 'pe' ? 0.55 : modo === 'cavalo' ? 0.6 : 0;
   if (modo === 'carro') return v === T.ROAD ? 1 : v === T.STREET ? 0.75 : v === T.GRASS ? 0.22 : v === T.PLAZA ? 0.18 : v === T.ORLA ? 0.22 : 0;
