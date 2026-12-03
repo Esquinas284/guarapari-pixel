@@ -19,10 +19,10 @@ export function overlay(titulo, botao = 'TOCA AQUI') {
     <canvas width="300" height="190"></canvas><p class="mgmsg"></p><button class="mgbtn">${botao}</button></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector('canvas'), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
-  const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
+  const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); }; P.c = c; // sem arredondar: desenho em alta
   // texto com contorno que contrasta com a cor da letra (letra escura ganha contorno claro)
   const escura = cor => { const m = /^#([0-9a-f]{6})$/i.exec(cor); if (!m) return false; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) < 110; };
-  const txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { c.font = `${tam}px "Press Start 2P", monospace`; c.textAlign = al; const e = escura(cor);
+  const txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { c.font = `800 ${Math.round(tam * 1.25)}px Montserrat,system-ui,sans-serif`; c.textAlign = al; const e = escura(cor);
     c.lineJoin = 'round'; c.lineWidth = e ? 2.5 : 4; c.strokeStyle = e ? 'rgba(255,255,255,.9)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); };
   const msg = t => (el.querySelector('.mgmsg').innerHTML = t);
   return { el, cv, c, P, txt, msg, close: () => el.remove() };
@@ -39,17 +39,17 @@ export function entrada(ui, { toque, segura }) {
   return () => { removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); };
 }
 const fx = []; // partículas
-export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) P(f.x, f.y, 2, 2, f.c); } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
+export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) { const c = P.c; if (c) { c.save(); c.globalAlpha = Math.min(1, f.t * 2.2); c.fillStyle = f.c; c.shadowColor = f.c; c.shadowBlur = 4; c.beginPath(); c.arc(f.x, f.y, 1.1 + f.t * 1.6, 0, 7); c.fill(); c.restore(); } else P(f.x, f.y, 2, 2, f.c); } } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
 export const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
 
 // ---- canvas HD comum aos mini-games: desenho suave, coordenadas continuam 300 x 190 ----
 const KHD = 3;
 export function hd(ui) { ui.cv.width = 300 * KHD; ui.cv.height = 190 * KHD; ui.cv.style.imageRendering = 'auto'; const c = ui.c; c.setTransform(KHD, 0, 0, KHD, 0, 0); c.imageSmoothingEnabled = true; return c; }
 const hdReset = c => c.setTransform(KHD, 0, 0, KHD, 0, 0);
-export function rotulo(c, t, x, y, cor = '#FFFFFF', tam = 12, al = 'center', borda = '#0B1730') { c.save(); c.font = `bold ${tam}px "Pixelify Sans",sans-serif`; c.textAlign = al; c.lineJoin = 'round'; c.lineWidth = Math.max(2, tam / 4); c.strokeStyle = borda; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); }
+export function rotulo(c, t, x, y, cor = '#FFFFFF', tam = 12, al = 'center', borda = '#0B1730') { c.save(); c.font = `800 ${tam}px Montserrat,system-ui,sans-serif`; c.textAlign = al; c.lineJoin = 'round'; c.lineWidth = Math.max(2, tam / 4); c.strokeStyle = borda; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); }
 export function caixa(c, x, y, w, h, r, cor) { c.fillStyle = cor; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill(); }
 // placar padrão: número grande + linha de baixo (recorde, metros, erros…)
-function placar(c, n, sub, x = 6, y = 6) { caixa(c, x, y, 74, 32, 6, 'rgba(11,23,48,.72)'); c.save(); c.textAlign = 'left'; c.font = 'bold 17px "Pixelify Sans",sans-serif'; c.fillStyle = '#FFD166'; c.fillText(String(n), x + 7, y + 19); c.font = '8px "Pixelify Sans",sans-serif'; c.fillStyle = '#B8E0D2'; c.fillText(sub, x + 7, y + 28); c.restore(); }
+function placar(c, n, sub, x = 6, y = 6) { caixa(c, x, y, 74, 32, 6, 'rgba(11,23,48,.72)'); c.save(); c.textAlign = 'left'; c.font = '800 17px Montserrat,system-ui,sans-serif'; c.fillStyle = '#FFD166'; c.fillText(String(n), x + 7, y + 19); c.font = '700 8px Montserrat,system-ui,sans-serif'; c.fillStyle = '#B8E0D2'; c.fillText(sub, x + 7, y + 28); c.restore(); }
 // textos que sobem e somem (+1, PERFEITO…)
 function pops(c, lista, now) { for (const p of lista) { const e = (now - p.t) / 750; if (e > 1) continue; c.save(); c.globalAlpha = Math.min(1, 1.8 - e * 1.8); rotulo(c, p.txt, p.x, p.y - e * 20, p.cor || '#FFD166', p.tam || 10); c.restore(); } while (lista.length && now - lista[0].t > 750) lista.shift(); }
 // céu de Guarapari: degradê, sol com brilho e nuvens andando
@@ -284,13 +284,13 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
       // você (frente)
       boneco(dVoce, VY, SV, eu, ts, Math.abs(vV) > 2); raquete(dVoce + 13, VY - 20, SV * .6, -.3 - swingV * 1.6, '#E63946');
       if (bola && bola.chao >= VY - 30) desenhaBola();
-      if (alta && vindo && !fim && (now - t0) / durAtual() < .35) { c.save(); c.font = 'bold 11px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#0B1730'; c.strokeText('⚠ BOLA ALTA!', 150, 104); c.fillStyle = '#FF5A5F'; c.fillText('⚠ BOLA ALTA!', 150, 104); c.restore(); }
+      if (alta && vindo && !fim && (now - t0) / durAtual() < .35) { c.save(); c.font = 'bold 11px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#0B1730'; c.strokeText('⚠ BOLA ALTA!', 150, 104); c.fillStyle = '#FF5A5F'; c.fillText('⚠ BOLA ALTA!', 150, 104); c.restore(); }
       if (flash > 0) { c.fillStyle = `rgba(255,236,150,${flash * .25})`; c.fillRect(0, 0, 300, 190); flash = Math.max(0, flash - dt * 3); }
-      if (aviso && now - aviso.t < 750) { const e = (now - aviso.t) / 750, sc = e < .15 ? .6 + e / .15 * .6 : 1.2 - (e - .15) * .25; c.save(); c.translate(150, 126 - e * 22); c.scale(sc, sc); c.globalAlpha = Math.min(1, 1.6 - e * 1.6); c.font = 'bold 15px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#0B1730'; c.strokeText(aviso.txt, 0, 0); c.fillStyle = aviso.cor; c.fillText(aviso.txt, 0, 0); c.restore(); }
+      if (aviso && now - aviso.t < 750) { const e = (now - aviso.t) / 750, sc = e < .15 ? .6 + e / .15 * .6 : 1.2 - (e - .15) * .25; c.save(); c.translate(150, 126 - e * 22); c.scale(sc, sc); c.globalAlpha = Math.min(1, 1.6 - e * 1.6); c.font = 'bold 15px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#0B1730'; c.strokeText(aviso.txt, 0, 0); c.fillStyle = aviso.cor; c.fillText(aviso.txt, 0, 0); c.restore(); }
       // placar
       c.save(); c.fillStyle = 'rgba(11,23,48,.72)'; c.beginPath(); c.roundRect ? c.roundRect(6, 150, 70, 34, 6) : c.rect(6, 150, 70, 34); c.fill();
-      c.fillStyle = '#FFD166'; c.font = 'bold 18px "Pixelify Sans",sans-serif'; c.textAlign = 'left'; c.fillText(String(pontos), 13, 171); c.fillStyle = '#B8E0D2'; c.font = '8px "Pixelify Sans",sans-serif'; c.fillText(recorde ? `recorde ${recorde}` : `${hits} rebatidas`, 13, 180);
-      if (combo > 1) { c.fillStyle = 'rgba(230,57,70,.85)'; c.beginPath(); c.roundRect ? c.roundRect(236, 150, 58, 34, 6) : c.rect(236, 150, 58, 34); c.fill(); c.fillStyle = '#FFFFFF'; c.font = 'bold 16px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillText(`🔥x${combo}`, 265, 172); }
+      c.fillStyle = '#FFD166'; c.font = 'bold 18px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.fillText(String(pontos), 13, 171); c.fillStyle = '#B8E0D2'; c.font = '700 8px Montserrat,system-ui,sans-serif'; c.fillText(recorde ? `recorde ${recorde}` : `${hits} rebatidas`, 13, 180);
+      if (combo > 1) { c.fillStyle = 'rgba(230,57,70,.85)'; c.beginPath(); c.roundRect ? c.roundRect(236, 150, 58, 34, 6) : c.rect(236, 150, 58, 34); c.fill(); c.fillStyle = '#FFFFFF'; c.font = 'bold 16px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(`🔥x${combo}`, 265, 172); }
       c.restore();
       c.setTransform(1, 0, 0, 1, 0, 0); c.scale(K, K); particulas(ui.P, dt);
       raf = requestAnimationFrame(draw);
@@ -379,7 +379,7 @@ export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
       pops(c, pop, now);
       // placar
       placar(c, pts(), recorde ? `recorde ${recorde}` : `${Math.round(dist / 10)} m`);
-      caixa(c, 226, 6, 68, 32, 6, 'rgba(11,23,48,.72)'); rotulo(c, `🐚 ${conchas}`, 260, 21, '#FFD1DC', 12); c.save(); c.font = '8px "Pixelify Sans",sans-serif'; c.textAlign = 'center'; c.fillStyle = '#B8E0D2'; c.fillText(`onda ${(vel / 110).toFixed(1)}x`, 260, 33); c.restore();
+      caixa(c, 226, 6, 68, 32, 6, 'rgba(11,23,48,.72)'); rotulo(c, `🐚 ${conchas}`, 260, 21, '#FFD1DC', 12); c.save(); c.font = '700 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#B8E0D2'; c.fillText(`onda ${(vel / 110).toFixed(1)}x`, 260, 33); c.restore();
       if (!fim && t < 3.2 && Math.sin(t * 6) > -.3) rotulo(c, 'TOQUE = PULAR', 170, 62, '#FFFFFF', 12);
       particulas(P, dt);
       raf = requestAnimationFrame(draw);

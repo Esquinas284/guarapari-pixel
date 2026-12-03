@@ -2,6 +2,7 @@
 // Todos devolvem { pontos, estrelas (0–3), max } ou null se a pessoa fechar. Toque no desenho (canvas) ou no botão.
 import { overlay, entrada, particulas, estoura, vib, hd, caixa } from './minigames.js';
 import { desenharBonecoHD } from './boneco.js';
+import { fundo, painelVidro, balao, barraTempo, chama, fumaca, janela, nota, alvoNota, feixes, boia, banhista, andar } from './cenarios-hd.js';
 let CTX = null; // canvas HD do jogo aberto (pros bonecos)
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -15,10 +16,10 @@ function jogo(titulo, ajuda, som, criar) {
   return new Promise(resolve => {
     const ui = overlay(titulo, 'TOQUE NO DESENHO');
     const btn = ui.el.querySelector('.mgbtn'); btn.style.display = 'none';
-    // desenho em alta: mesmas coordenadas 300 x 190, letra mais limpa (Pixelify) e bonecos HD
+    // desenho em alta: mesmas coordenadas 300 x 190, letra moderna (Montserrat) e bonecos HD
     const c = hd(ui); CTX = c;
     const escura = cor => { const m = /^#([0-9a-f]{6})$/i.exec(cor); if (!m) return false; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) < 110; };
-    ui.txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { const e = escura(cor); c.save(); c.font = `bold ${Math.round(tam * 1.5)}px "Pixelify Sans",sans-serif`; c.textAlign = al; c.lineJoin = 'round';
+    ui.txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { const e = escura(cor); c.save(); c.font = `800 ${Math.round(tam * 1.35)}px Montserrat,system-ui,sans-serif`; c.textAlign = al; c.lineJoin = 'round';
       c.lineWidth = e ? 1.6 : Math.max(2.4, tam * .45); c.strokeStyle = e ? 'rgba(255,255,255,.85)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); };
     const st = { fim: false };
     let raf, last = performance.now(), off, finalTimer, closed=false;
@@ -79,15 +80,13 @@ export function consulta(som = () => {}, nv = 1) {
       },
       draw(dt, t) {
         const { P, txt, c } = ui; entra = Math.min(1, entra + dt * 4);
-        P(0, 0, 300, 190, '#EAF6F6'); P(0, 0, 300, 18, '#C0392B'); txt('POSTO DE SAÚDE · CONSULTÓRIO', 150, 12, '#FFFFFF', 6);
-        P(0, 118, 300, 72, '#B8D8D8'); P(20, 96, 110, 10, '#FFFFFF'); P(20, 106, 110, 4, '#9AA3AD'); P(26, 110, 3, 10, '#555'); P(122, 110, 3, 10, '#555'); // maca
-        P(240, 30, 30, 40, '#FFFFFF'); P(247, 38, 16, 4, '#E63946'); P(253, 32, 4, 16, '#E63946'); // armário
-        pessoa(P, 60 - (1 - entra) * 80, 82, { camisa: '#8E6CCF' });
+        fundo(c, 'consulta'); { const g = c.createLinearGradient(0, 0, 0, 18); g.addColorStop(0, '#E5484D'); g.addColorStop(1, '#AE2530'); c.fillStyle = g; c.fillRect(0, 0, 300, 18); } txt('POSTO DE SAÚDE · CONSULTÓRIO', 150, 12, '#FFFFFF', 6);
+                        pessoa(P, 60 - (1 - entra) * 80, 82, { camisa: '#8E6CCF' });
         if (st.fim) return;
-        P(90, 34, 130, 40, '#FFFFFF'); P(90, 74, 10, 6, '#FFFFFF');
+        balao(c, 90, 34, 130, 40);
         c.font = '22px sans-serif'; c.textAlign = 'center'; c.fillText(caso.s, 112, 64);
         txt(caso.txt, 170, 58, '#0B1730', 7);
-        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); P(90, 128, 210 * k, 4, k < 0.3 ? '#E63946' : '#27AE60');
+        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); barraTempo(c, 90, 127, 200, 5, k);
         if (k <= 0) { som('erro'); aviso = { t: performance.now(), txt: 'o paciente cansou de esperar', cor: '#E63946' }; if (++i >= N) acabar(pontos, N * 20, 'Turno no Posto acabou!'); else novo(); }
         for (const r of rects()) { botao(ui, r, '', '#FFD166'); c.font = '14px sans-serif'; c.fillText(r.o.e, r.x + 14, r.y + 23); txt(r.o.cura, r.x + r.w / 2 + 8, r.y + 22, '#0B1730', r.o.cura.length > 9 ? 5 : 6); }
         txt(`PACIENTE ${Math.min(i + 1, N)}/${N}`, 8, 30, '#0B1730', 6, 'left'); txt(String(pontos), 292, 30, '#0B1730', 9, 'right');
@@ -120,12 +119,11 @@ export function suspeito(som = () => {}, nv = 1) {
       },
       draw(dt, t) {
         const { P, txt } = ui;
-        P(0, 0, 300, 190, '#F4E3B5'); P(0, 0, 300, 40, '#2EC4B6'); P(0, 40, 300, 3, '#FFFFFF');
-        for (let x = 0; x < 300; x += 20) P(x, 170, 10, 20, '#D8C08A');
+        fundo(ui.c, 'orla');
         if (st.fim) return;
-        P(4, 4, 292, 22, '#0B1730'); txt('📻 ' + desc, 150, 18, '#FFD166', 6);
+        painelVidro(ui.c, 4, 4, 292, 22, 6, .85); txt('📻 ' + desc, 150, 18, '#FFD166', 6);
         for (const q of povo) pessoa(P, q.x + Math.sin(t * 1.5 + q.ph) * 3, q.y, { camisa: q.cam[1], chapeu: q.chapeu, oculos: q.oculos }, Math.sin(t * 8 + q.ph) > 0 ? 1 : 0);
-        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); P(0, 28, 300 * k, 3, k < 0.3 ? '#E63946' : '#27AE60');
+        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); barraTempo(ui.c, 4, 28, 292, 3.4, k);
         if (k <= 0) { som('erro'); aviso = { t: performance.now(), txt: 'ele fugiu…', cor: '#E63946' }; if (++i >= N) acabar(pontos, N * 20, 'Patrulha encerrada!'); else novo(); }
         txt(String(pontos), 292, 38, '#0B1730', 8, 'right');
         if (aviso && performance.now() - aviso.t < 900) txt(aviso.txt, 150, 120 - (performance.now() - aviso.t) / 40, aviso.cor, 9);
@@ -145,9 +143,8 @@ export function resgate(som = () => {}, nv = 1) {
       },
       draw(dt, t) {
         const { P, txt } = ui, el = (performance.now() - t0) / 1000;
-        P(0, 0, 300, 190, '#1A8FA0'); for (let i = 0; i < 16; i++) P((i * 37 + t * 20) % 300, 20 + (i * 23) % 140, 8, 1, 'rgba(255,255,255,.35)');
-        P(0, 168, 300, 22, '#F4E3B5'); P(140, 160, 22, 10, '#E63946'); P(142, 152, 18, 8, '#FFFFFF'); txt('🛟', 151, 160, '#E63946', 6); // posto
-        if (!st.fim) {
+        fundo(ui.c, 'mar'); ui.c.strokeStyle = 'rgba(255,255,255,.32)'; ui.c.lineWidth = .8; ui.c.lineCap = 'round'; for (let i = 0; i < 18; i++) { const x = (i * 37 + t * 14) % 320 - 10, y = 20 + (i * 23) % 140; ui.c.beginPath(); ui.c.moveTo(x, y); ui.c.quadraticCurveTo(x + 5, y - 1.6, x + 10, y); ui.c.stroke(); }
+                if (!st.fim) {
           prox -= dt; if (prox <= 0) { nad.push({ x: rnd(30, 270), y: rnd(30, 140), t: el, salvo: false }); prox = Math.max(0.5, 1.5 - nv * 0.08) * rnd(0.7, 1.3); }
           for (const n of nad) if (!n.salvo && el - n.t > vida) { n.salvo = 'perdeu'; perdidos++; som('erro'); aviso = { t: performance.now(), txt: 'a onda levou pra outra praia…', cor: '#FFD166' }; }
           nad = nad.filter(n => n.salvo !== 'perdeu' && !(n.salvo && el - n.salvoEm > 0.6));
@@ -155,13 +152,11 @@ export function resgate(som = () => {}, nv = 1) {
         }
         for (const n of nad) {
           const pede = !n.salvo, k = Math.min(1, (el - n.t) / vida);
-          P(n.x - 5, n.y + 2, 11, 2, 'rgba(255,255,255,.7)'); P(n.x - 2, n.y - 4, 5, 5, '#E8B48F'); P(n.x - 2, n.y - 5, 5, 1, '#3B2A1E');
-          if (pede) { const w = Math.sin(t * 14) > 0 ? -2 : 2; P(n.x + 3, n.y - 8 + w, 2, 5, '#E8B48F'); P(n.x - 8, n.y - 12, 16, 2, '#0B1730'); P(n.x - 8, n.y - 12, 16 * (1 - k), 2, k > 0.7 ? '#E63946' : '#FFD166'); }
-          else { P(n.x - 6, n.y - 1, 12, 4, '#E63946'); P(n.x - 3, n.y - 1, 6, 4, '#FFFFFF'); }
+          if (pede) banhista(ui.c, n.x, n.y, t, true, k); else { boia(ui.c, n.x, n.y + 4, 7.5); banhista(ui.c, n.x, n.y - 2, t, false); }
         }
         for (const b of boias) {
           b.k = Math.min(1, b.k + dt * 2.6); const x = 150 + (b.tx - 150) * b.k, y = 176 + (b.ty - 176) * b.k - Math.sin(b.k * Math.PI) * 30;
-          P(x - 4, y - 4, 8, 8, '#E63946'); P(x - 2, y - 2, 4, 4, '#1A8FA0'); P(x - 4, y - 1, 8, 2, '#FFFFFF');
+          boia(ui.c, x, y, 5.5, b.k * 9);
           if (b.k >= 1 && !b.n.salvo) { b.n.salvo = true; b.n.salvoEm = (performance.now() - t0) / 1000; pontos += 10; som('concha'); vib(25); estoura(b.tx, b.ty, '#FFFFFF', 10); }
         }
         boias = boias.filter(b => b.k < 1);
@@ -205,13 +200,13 @@ export function quiz(som = () => {}, nv = 1) {
         segue(); },
       draw() {
         const { P, txt, c } = ui;
-        P(0, 0, 300, 190, '#1E4D2B'); P(0, 0, 300, 4, '#8A5A35'); P(0, 186, 300, 4, '#8A5A35');
+        fundo(c, 'lousa');
         if (st.fim) return;
         txt(`PERGUNTA ${i + 1}/${lista.length}`, 8, 16, '#FFD166', 6, 'left'); txt(String(pontos), 292, 16, '#FFFFFF', 8, 'right');
         // quebra a pergunta em 2 linhas
-        c.font = '7px "Press Start 2P", monospace'; const ws = lista[i][0].split(' '), ls = ['']; for (const w of ws) { const tt = (ls[ls.length - 1] + ' ' + w).trim(); if (c.measureText(tt).width > 280) ls.push(w); else ls[ls.length - 1] = tt; }
+        c.font = '700 8.5px Montserrat,system-ui,sans-serif'; const ws = lista[i][0].split(' '), ls = ['']; for (const w of ws) { const tt = (ls[ls.length - 1] + ' ' + w).trim(); if (c.measureText(tt).width > 280) ls.push(w); else ls[ls.length - 1] = tt; }
         ls.slice(0, 3).forEach((l, k) => txt(l, 150, 40 + k * 14, '#FFFFFF', 7));
-        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); P(8, 84, 284 * k, 3, k < 0.3 ? '#E63946' : '#FFD166');
+        const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / tempo); barraTempo(c, 8, 83, 284, 4, k);
         if (k <= 0) { som('erro'); aviso = { t: performance.now(), txt: `era: ${lista[i][1]}`, cor: '#E63946' }; segue(); return; }
         for (const r of rects()) botao(ui, r, r.o, '#F2E2C4', r.o.length > 14 ? 5 : 6);
         if (aviso && performance.now() - aviso.t < 1000) txt(aviso.txt, 150, 80, aviso.cor, 6);
@@ -236,8 +231,8 @@ export function receita(som = () => {}, nv = 1) {
       },
       draw(dt, t) {
         const { P, txt, c } = ui;
-        P(0, 0, 300, 190, '#5A3A22'); P(0, 0, 300, 82, '#8A5A35'); P(110, 50, 80, 26, '#2B2B2B'); P(104, 50, 92, 4, '#3B3A40'); // panela de barro
-        for (let k = 0; k < 4; k++) P(122 + k * 16, 40 - ((t * 20 + k * 7) % 14), 2, 3, 'rgba(255,255,255,.5)');
+        fundo(c, 'cozinha'); // panela de barro com vapor
+        for (let k = 0; k < 5; k++) { const e = (t * .7 + k / 5) % 1; c.fillStyle = `rgba(255,255,255,${.4 * (1 - e)})`; c.beginPath(); c.arc(126 + k * 12 + Math.sin(e * 6 + k) * 3, 46 - e * 34, 2 + e * 5, 0, 7); c.fill(); } c.fillStyle = '#FFFFFF'; // emoji herda a transparência do fillStyle
         if (st.fim) return;
         txt(`RODADA ${Math.min(r + 1, RODADAS)}/${RODADAS}`, 8, 14, '#FFD166', 6, 'left'); txt(String(pontos), 292, 14, '#FFFFFF', 8, 'right');
         c.textAlign = 'center';
@@ -265,18 +260,15 @@ export function fogo(som = () => {}, nv = 1) {
       toque(p) { const w = jan.find(w => dentro(p, { x: w.x - 4, y: w.y - 4, w: 36, h: 34 })); if (!w) return; agua.push({ x: p.x, y: p.y, t: 0 }); if (w.f > 0) { pontos += Math.ceil(w.f * 3) + 2; w.f = 0; som('concha'); vib(15); estoura(w.x + 14, w.y + 12, '#8ECAE6', 10); } },
       draw(dt, t) {
         const { P, txt } = ui, el = (performance.now() - t0) / 1000;
-        P(0, 0, 300, 190, '#2B2B3A'); P(56, 30, 188, 140, '#B5651D'); P(56, 30, 188, 4, '#8A4A15'); P(0, 170, 300, 20, '#555');
-        P(10, 150, 40, 20, '#E63946'); P(14, 142, 20, 8, '#E63946'); P(16, 144, 8, 4, '#8ECAE6'); // caminhão
+        const c = ui.c; fundo(c, 'predio'); if (Math.sin(t * 9) > 0) { c.fillStyle = '#4FC3F7'; c.beginPath(); c.arc(44, 136, 2.2, 0, 7); c.fill(); } else { c.fillStyle = '#FF3B47'; c.beginPath(); c.arc(48, 136, 2.2, 0, 7); c.fill(); } // giroflex
         if (!st.fim) {
           prox -= dt; if (prox <= 0) { const w = sorteia(jan.filter(w => w.f === 0)) || sorteia(jan); w.f = Math.max(w.f, 0.2); prox = Math.max(0.35, 1.3 - nv * 0.08) * rnd(0.7, 1.2); }
           for (const w of jan) if (w.f > 0) { w.f += dt * (0.18 + nv * 0.02); if (w.f > 1) { w.f = 0.6; const viz = jan.filter(v => v !== w && Math.abs(v.x - w.x) <= 44 && Math.abs(v.y - w.y) <= 42 && v.f === 0); const v = sorteia(viz); if (v) v.f = 0.3; pontos = Math.max(0, pontos - 3); } }
           if (el >= DUR) acabar(pontos, Math.round(DUR * 9), 'Fogo controlado!');
         }
-        for (const w of jan) {
-          P(w.x, w.y, 28, 26, '#1B1B1B'); P(w.x + 2, w.y + 2, 24, 22, w.f > 0 ? '#3B1A0A' : '#8ECAE6');
-          if (w.f > 0) { const h = 6 + w.f * 18; for (let k = 0; k < 4; k++) { const fx = w.x + 4 + k * 6, fh = h * (0.6 + 0.4 * Math.sin(t * 12 + k * 2)); P(fx, w.y + 24 - fh, 5, fh, k % 2 ? '#FF8C42' : '#FFD166'); P(fx + 1, w.y + 24 - fh * 0.5, 3, fh * 0.5, '#E63946'); } }
-        }
-        for (const a of agua) { a.t += dt; P(a.x - 3 - a.t * 10, a.y - a.t * 6, 3, 3, 'rgba(142,202,230,.8)'); P(a.x + a.t * 10, a.y - a.t * 8, 3, 3, 'rgba(142,202,230,.8)'); }
+        for (const w of jan) janela(c, w.x + 1, w.y + 1, 26, 24, w.f > 0);
+        for (const w of jan) if (w.f > 0) { if (w.f > .45) fumaca(c, w.x + 14, w.y + 2, t, w.x * .1); chama(c, w.x + 14, w.y + 25, 9, 8 + w.f * 24, t, w.x); }
+        for (const a of agua) { a.t += dt; c.fillStyle = `rgba(160,220,255,${.9 - a.t * 2})`; for (const [dx, dy] of [[-1, -.6], [1, -.8], [0, -1.2], [-.5, .4], [.6, .3]]) { c.beginPath(); c.arc(a.x + dx * a.t * 26, a.y + dy * a.t * 20 + a.t * a.t * 40, 1.6, 0, 7); c.fill(); } }
         agua = agua.filter(a => a.t < 0.4);
         txt(String(pontos), 12, 16, '#FFD166', 9, 'left'); txt(`${Math.max(0, Math.ceil(DUR - el))}s`, 288, 16, '#FFFFFF', 8, 'right');
       },
@@ -302,11 +294,11 @@ export function obra(som = () => {}, nv = 1) {
       },
       draw(dt) {
         const { P, txt } = ui;
-        P(0, 0, 300, 190, '#8ECAE6'); P(0, 176, 300, 14, '#5AA832');
+        const c = ui.c; fundo(c, 'obra');
         const base = 168, h = 12, sobe = Math.max(0, pilha.length - 9) * h;
-        pilha.forEach((b, k) => { const y = base - k * h + sobe; if (y > -h && y < 190) { P(b.x, y, b.w, h - 1, k === 0 ? '#9AA3AD' : '#E8A33D'); for (let wx = b.x + 4; wx < b.x + b.w - 6; wx += 12) P(wx, y + 3, 5, 5, '#8ECAE6'); } });
+        pilha.forEach((b, k) => { const y = base - k * h + sobe; if (y > -h && y < 190) { andar(c, b.x, y, b.w, h, k === 0); } });
         if (!st.fim) { mov.x += mov.dir * vel * dt; if (mov.x < -mov.w * 0.3) mov.dir = 1; if (mov.x > 300 - mov.w * 0.7) mov.dir = -1;
-          const y = base - pilha.length * h + sobe; P(mov.x, y, mov.w, h - 1, '#FFD166'); P(mov.x + mov.w / 2, 0, 1, y, '#555'); }
+          const y = base - pilha.length * h + sobe; c.strokeStyle = '#3A3F47'; c.lineWidth = .8; c.beginPath(); c.moveTo(mov.x + mov.w / 2, 8); c.lineTo(mov.x + mov.w / 2, y); c.stroke(); c.fillStyle = '#3A3F47'; c.fillRect(mov.x + mov.w / 2 - 2, 6, 4, 3); andar(c, mov.x, y, mov.w, h, false, true); }
         txt(`${pilha.length - 1}/${ANDARES} andares`, 8, 14, '#0B1730', 6, 'left'); txt(String(pontos), 292, 14, '#0B1730', 9, 'right');
       },
     };
@@ -331,9 +323,9 @@ export function troco(som = () => {}, nv = 1) {
           else { som('erro'); vib(80); aviso = { t: performance.now(), txt: `o troco era ${pedido.troco}`, cor: '#E63946' }; } fecha(); } },
       draw() {
         const { P, txt, c } = ui;
-        P(0, 0, 300, 190, '#2EC4B6'); P(0, 60, 300, 130, '#F4E3B5'); P(0, 56, 300, 6, '#E63946');
+        fundo(c, 'mercado'); painelVidro(c, 56, 6, 236, 40, 8, .18);
         if (st.fim) return;
-        c.font = '22px sans-serif'; c.textAlign = 'center'; c.fillText(pedido.p[0], 30, 40);
+        c.font = '22px sans-serif'; c.textAlign = 'center'; c.fillStyle = '#FFFFFF'; c.fillText(pedido.p[0], 30, 40);
         txt(`${pedido.q > 1 ? pedido.q + '× ' : ''}${pedido.p[1]}`, 170, 20, '#0B1730', 6); txt(`custa ${pedido.total} · pagou ${pedido.pago}`, 170, 36, '#0B1730', 6);
         txt(`TROCO: ${dado}`, 150, 84, dado > pedido.troco ? '#E63946' : '#0B1730', 10);
         for (const r of rects()) botao(ui, r, r.v ? `${r.v}` : r.acao === 'limpar' ? 'LIMPAR' : 'ENTREGAR', r.v ? '#FFD166' : r.acao === 'limpar' ? '#F7B2AD' : '#27AE60', 7);
@@ -348,25 +340,25 @@ export function troco(som = () => {}, nv = 1) {
 export function ritmo(som = () => {}, nv = 1) {
   return jogo('🎧 Som na orla', 'As notas descem: toque na <b>coluna certa</b> quando a nota passar na linha!', som, (ui, st, acabar) => {
     const TOTAL = 26, bpm = 96 + nv * 6, passo = 60 / bpm; let notas = [], criadas = 0, prox = 1, pontos = 0, combo = 0, t0 = performance.now(), aviso = null; const V = 90 + nv * 6, LINHA = 160;
-    const cols = [60, 150, 240];
+    const cols = [60, 150, 240], luz = [0, 0, 0];
     return {
       toque(p) { if (!p) return; const col = cols.reduce((a, c, k) => (Math.abs(p.x - c) < Math.abs(p.x - cols[a]) ? k : a), 0);
         const n = notas.filter(n => n.col === col && !n.ok).sort((a, b) => Math.abs(a.y - LINHA) - Math.abs(b.y - LINHA))[0];
-        if (n && Math.abs(n.y - LINHA) < 16) { n.ok = true; combo++; const g = (Math.abs(n.y - LINHA) < 6 ? 6 : 3) + Math.min(combo, 8); pontos += g; som('concha'); estoura(cols[col], LINHA, '#FF8C42', 6); aviso = { t: performance.now(), txt: Math.abs(n.y - LINHA) < 6 ? `PERFEITO x${combo}` : 'boa', cor: '#FFD166' }; }
+        if (n && Math.abs(n.y - LINHA) < 16) { n.ok = true; combo++; luz[col] = performance.now(); const g = (Math.abs(n.y - LINHA) < 6 ? 6 : 3) + Math.min(combo, 8); pontos += g; som('concha'); estoura(cols[col], LINHA, '#FF8C42', 6); aviso = { t: performance.now(), txt: Math.abs(n.y - LINHA) < 6 ? `PERFEITO x${combo}` : 'boa', cor: '#FFD166' }; }
         else { combo = 0; som('erro'); } },
       draw(dt, t) {
         const { P, txt } = ui;
-        P(0, 0, 300, 190, '#0B1730'); for (let k = 0; k < 20; k++) P((k * 61) % 300, (k * 37) % 120, 1, 1, '#FFFFFF');
+        const c = ui.c; fundo(c, 'palco'); feixes(c, t);
         for (const [k, x] of cols.entries()) { P(x - 22, 0, 44, 190, k === 1 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.03)'); }
-        P(0, LINHA, 300, 2, '#FFD166');
+        c.save(); c.shadowColor = '#FFD166'; c.shadowBlur = 8; c.fillStyle = '#FFD166'; c.fillRect(0, LINHA, 300, 1.6); c.restore();
         if (!st.fim) {
           prox -= dt; if (prox <= 0 && criadas < TOTAL) { notas.push({ col: Math.floor(Math.random() * 3), y: -10, ok: false }); criadas++; prox = passo * (Math.random() < 0.3 ? 0.5 : 1) * (nv < 3 ? 1.4 : 1); }
           for (const n of notas) { n.y += V * dt; if (!n.ok && n.y > LINHA + 18 && !n.perdeu) { n.perdeu = true; combo = 0; } }
           notas = notas.filter(n => n.y < 200 && !n.ok);
           if (criadas >= TOTAL && !notas.length) acabar(pontos, TOTAL * 12, 'A galera curtiu!');
         }
-        for (const n of notas) { const x = cols[n.col]; P(x - 16, n.y - 6, 32, 12, ['#E63946', '#2EC4B6', '#8E6CCF'][n.col]); P(x - 14, n.y - 4, 28, 3, 'rgba(255,255,255,.4)'); }
-        for (const [k, x] of cols.entries()) P(x - 18, LINHA + 6, 36, 18, ['#E63946', '#2EC4B6', '#8E6CCF'][k]);
+        for (const n of notas) nota(c, cols[n.col], n.y, ['#FF4D6D', '#2EE6D6', '#A06CFF'][n.col]);
+        for (const [k, x] of cols.entries()) alvoNota(c, x, LINHA + 15, ['#FF4D6D', '#2EE6D6', '#A06CFF'][k], performance.now() - luz[k] < 160);
         txt(String(pontos), 12, 16, '#FFD166', 9, 'left'); if (combo > 1) txt(`x${combo}`, 288, 16, '#FF8C42', 8, 'right');
         if (aviso && performance.now() - aviso.t < 500) txt(aviso.txt, 150, 120, aviso.cor, 8);
       },

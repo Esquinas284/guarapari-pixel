@@ -651,3 +651,13 @@ body:has(#polHud) #gTarget { visibility: hidden; }
 body:has(#polHud) #gEvento { visibility:hidden; }
 
 #gGestosPanel{position:fixed;right:8px;bottom:calc(158px + var(--bot));z-index:9;width:min(248px,70vw);background:#112B43;border:2px solid #52718A;border-radius:6px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;box-shadow:0 4px 14px #08152388}#gGestosPanel[hidden]{display:none}#gGestosPanel button{display:grid;justify-items:center;gap:2px;min-height:51px;color:white;background:#1B3A56;border:2px solid #091B2B;border-radius:4px;font:600 12px system-ui,sans-serif;padding:5px}#gGestosPanel span{font-size:23px}body.chat-open #gGestosPanel,body:has(#mg) #gGestosPanel,body:has(#tut) #gGestosPanel{display:none}#gGestos{color:#FFDA85}@media(max-height:480px){#gGestosPanel{bottom:calc(100px + var(--bot));right:110px}}
+
+/* mini-games modernos (todos, menos Gothampari e polícia, que têm o próprio tema): vidro escuro, cantos redondos, Montserrat */
+#mg:not(.gotham):not(.pol) { background: radial-gradient(ellipse at top, rgba(18,60,96,.82), rgba(4,10,24,.9)); backdrop-filter: blur(3px); }
+#mg:not(.gotham):not(.pol) .mgbox { width: min(520px, 100%); border: 1.5px solid rgba(255,209,102,.45); border-radius: 18px; background: linear-gradient(180deg, #123B63, #0B1E3A); color: #EEF3FA; box-shadow: 0 18px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); padding: 12px; }
+#mg:not(.gotham):not(.pol) .mghead b { font: 800 16px/1.15 Montserrat, system-ui, sans-serif; letter-spacing: .3px; color: #FFD166; }
+#mg:not(.gotham):not(.pol) .mgx { border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: 700 14px system-ui, sans-serif; }
+#mg:not(.gotham):not(.pol) canvas { image-rendering: auto; border: 0; border-radius: 12px; box-shadow: 0 6px 18px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.1); }
+#mg:not(.gotham):not(.pol) .mgmsg { font: 600 14px/1.4 Montserrat, system-ui, sans-serif; color: #D5E2F2; min-height: 2.8em; margin: 9px 2px; }
+#mg:not(.gotham):not(.pol) .mgbtn { font: 800 15px/1 Montserrat, system-ui, sans-serif; letter-spacing: .4px; border: 0; border-radius: 14px; padding: 16px 10px; background: linear-gradient(180deg, #FFE08A, #FFB703); color: #10233F; box-shadow: 0 6px 18px rgba(255,183,3,.3); }
+#mg:not(.gotham):not(.pol) .mgbtn:active { transform: translateY(1px) scale(.99); }
