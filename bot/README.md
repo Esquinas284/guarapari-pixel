@@ -75,3 +75,34 @@ MOCK_FILE=bot/test/comentarios.json ONCE=1 DB_FILE=data/test-db.json SITE_DATA=o
 
 ## Stories automáticos (próxima etapa)
 A API publica Stories com imagem, mas exige que a imagem esteja num **endereço público na internet**. Por isso eles entram junto com a publicação do site na VPS. Enquetes e contagens regressivas continuam manuais, porque a API não coloca figurinhas.
+
+## Stories, Reels e DMs (painel `src/insta.mjs`)
+Tudo começa **desligado**. Cada parte tem sua chave no `.env`: `PUBLICAR_IG`, `DMS` e `DMS_AUTO`.
+
+**Nada é publicado sem aprovação.**
+```bash
+node src/insta.mjs nova story arte.png            # imagem vira vídeo de 6 s (1080x1920)
+node src/insta.mjs nova reel video.mp4 "legenda"
+node src/insta.mjs listar
+node src/insta.mjs aprovar <id> 21:30             # agenda no horário de Brasília (sem horário = agora)
+node src/insta.mjs cancelar <id>
+```
+
+**DMs.** O robô lê e guarda tudo na caixa.
+
+Com `DMS_AUTO=1`, ele responde sozinho **só o cadastro padrão**, uma vez por pessoa por dia:
+- NOME + PROFISSÃO;
+- VOTO;
+- código de visual.
+
+Pergunta, conversa, foto e áudio ficam na caixa e só saem com a sua resposta. Público com muita criança: não existe conversa automática.
+```bash
+node src/insta.mjs dms 40
+node src/insta.mjs responder @usuario "texto aprovado"
+```
+A Meta só deixa responder até 24 h depois da última mensagem da pessoa. Os dados das DMs ficam em `data/`, que nunca vai pro GitHub.
+
+**Permissões.**
+- Confira com `node src/insta.mjs permissoes`.
+- Para publicar: `instagram_content_publish`.
+- Para DMs: `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata` e `business_management`.

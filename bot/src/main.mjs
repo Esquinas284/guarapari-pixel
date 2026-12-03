@@ -10,6 +10,7 @@ import { parseComment, norm } from './parse.mjs';
 import { pickReply } from './replies.mjs';
 import { DB, exportSite } from './db.mjs';
 import { criarPublicador } from './publicar.mjs';
+import { criarCanais } from './canais.mjs';
 import { lerCodigo } from '../../site/js/boneco.js';
 import { PROF, BAIRRO } from '../../site/js/config.js';
 
@@ -37,7 +38,7 @@ fs.mkdirSync(path.dirname(logFile), { recursive: true });
 const log = (...a) => { const s = `[${new Date().toISOString()}] ${a.join(' ')}`; console.log(s); fs.appendFileSync(logFile, s + '\n'); };
 
 if (E.PUBLICAR_GIT === '1') publicar = criarPublicador({ repoDir: path.resolve(botDir, '..'), arquivo: CFG.siteData, intervaloS: Number(E.PUBLICAR_INTERVALO_S || 90), log });
-const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN, { igUserId: E.IG_USER_ID, version: E.IG_API_VERSION });
+const ig = E.MOCK_FILE ? new MockIG(path.resolve(E.MOCK_FILE), fs) : new IG(fs.existsSync(CFG.tokenFile) ? fs.readFileSync(CFG.tokenFile, 'utf8').trim() : E.IG_TOKEN, { igUserId: E.IG_USER_ID, version: E.IG_API_VERSION, pageId: E.FB_PAGE_ID });
 if (!E.MOCK_FILE && !ig.token) {
   // sem token ainda: espera quieto e tenta de novo depois (o serviço reinicia sozinho)
   log('aguardando token: cole o token da Meta em bot/.token (verifico de novo em 5 min)');
@@ -168,6 +169,8 @@ async function enviar() {
   }
 }
 
+const canais = criarCanais({ ig, db, decide, log, botDir, E, dryRun: CFG.dryRun, eu: () => myUser });
+
 async function renovarToken() {
   if (E.MOCK_FILE) return;
   const last = db.d.tokenRenovadoEm || 0;
@@ -183,12 +186,15 @@ async function ciclo() {
     const n = await coletar();
     db.save();
     await enviar();
+    const dms = await canais.lerDMs(); if (dms) db.save();
+    await canais.enviarDMs();
+    await canais.publicarAprovadas();
     exportSite(db, CFG.siteData, diaAtual());
     if (publicar) publicar(`${db.d.moradores.length} moradores${n ? `, +${n} comentário(s)` : ''}`);
     if (n) log(`ciclo: ${n} comentário(s) novo(s) · ${db.d.moradores.length} moradores · ${db.d.seguidores} seguidores · fila ${db.d.fila.length}`);
   } catch (e) { log('erro no ciclo:', e.message); }
 }
 
-log(`robô iniciado (${CFG.dryRun ? 'SIMULAÇÃO: não responde de verdade' : 'AO VIVO'}) a cada ${CFG.pollS}s`);
+log(`robô iniciado (${CFG.dryRun ? 'SIMULAÇÃO: não responde de verdade' : 'AO VIVO'}) a cada ${CFG.pollS}s · ${canais.resumo()}`);
 await ciclo();
 if (!CFG.once) setInterval(ciclo, CFG.pollS * 1000);
