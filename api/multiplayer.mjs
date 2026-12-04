@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
 import {roomMove,roomVisible,homeSocial} from './salas.mjs';
-const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true});
+const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true});
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -185,7 +185,7 @@ wss.on('connection',ws=>{
     if(!peer.identity||t-peer.identity.at>5000){const h=handleOf(id),xp=one('SELECT xp FROM scores WHERE account=?',id)?.xp||0;peer.identity={h,xp,at:t};}
     let look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&(/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v)||(k==='supportTitle'&&v.length<=40)))look[k]=v;
     const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
-    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
+    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });

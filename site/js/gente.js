@@ -237,7 +237,7 @@ export class Gente {
         continue;
       }
       if (st.water) { P(x - 3, y + 6, 11, 2, '#F2F2F2'); P(x - 3, y + 7, 11, 1, '#FFD166'); }
-      if(st.pose)desenharGesto(ctx,(xx,yy)=>desenharBonecoHD(ctx,xx,yy,m.look,t),st.x,st.y+1,m.look,t,st.pose);else if(st.moving&&st.dir<0&&!st.water){ctx.save();ctx.translate(st.x,0);ctx.scale(-1,1);desenharBonecoHD(ctx,0,st.y+1,m.look,t,{walk:true});ctx.restore();}else desenharBonecoHD(ctx,st.x,st.y+1,m.look,t,{walk:st.moving&&!st.water,corte:st.water?Math.round(st.y)-1:null});
+      if(st.pose)desenharGesto(ctx,(xx,yy,pose)=>desenharBonecoHD(ctx,xx,yy,m.look,t,{pose}),st.x,st.y+1,m.look,t,st.pose);else if(st.moving&&st.dir<0&&!st.water){ctx.save();ctx.translate(st.x,0);ctx.scale(-1,1);desenharBonecoHD(ctx,0,st.y+1,m.look,t,{walk:true});ctx.restore();}else desenharBonecoHD(ctx,st.x,st.y+1,m.look,t,{walk:st.moving&&!st.water,corte:st.water?Math.round(st.y)-1:null});
       if (st.rod) { P(x + 6, y - 6, 1, 8, '#6B4423'); P(x + 7, y - 7, 1, 1, '#6B4423'); P(x + 8, y - 6, 1, 12, 'rgba(255,255,255,.6)'); }
       if (st.sign) { // plaquinha de campanha na metade do tamanho (proporcional ao boneco)
         const tx = st.num ? 'VOTE ' + st.num : 'VOTE', w = tx.length * 4 + 3; ctx.save(); ctx.translate(Math.round(st.x) + 2, Math.round(st.y) - 13); ctx.scale(0.5, 0.5);

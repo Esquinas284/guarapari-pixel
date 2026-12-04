@@ -1,4 +1,5 @@
 import { desenharNaruto } from './fundador.js';
+import {drawPoseArms} from './animacao54.js';
 import { temPresenteKiss,visualPresente,desenharKiss } from './kiss.js';
 import { drawSupportFX,drawSupportSkin,drawSupportAccessory } from './apoio-visual.js';
 import { restoreCatGift } from './apoiadores.js';
@@ -166,7 +167,7 @@ const UNIF = {
 };
 
 // p(cx, cy, w, h, cor) em pixels finos, (0,0) = canto do boneco; (x, y) = pés no espaço de quem chama
-export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, step: st = null, bob: bb = null } = {}) {
+export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, step: st = null, bob: bb = null, hideArms=false } = {}) {
   const X = Math.round(x) - 4, Y = Math.round(y) - BH;
   const ph = o.ph || 0, step = st ?? (walk ? (Math.sin(t * 12 + ph) > 0 ? 1 : -1) : 0), bob = bb ?? (walk && Math.sin(t * 24 + ph) > 0 ? 1 : 0);
   const Q = corte == null ? P : (px, py, w, h, c) => { if (py < corte) P(px, py, w, Math.min(h, corte - py), c); };
@@ -216,9 +217,9 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   }
   // braços (balançam) e mãos
   const ba = step > 0 ? 1 : 0, bb2 = step < 0 ? 1 : 0, manga = f === 'nenhuma' && o.estampa === 'regata' ? skin : shirt;
-  p(0, 6 + ba, 1, 3, manga); p(8, 6 + bb2, 1, 3, tom(manga, -0.2)); p(0, 9 + ba, 1, 1, skin); p(8, 9 + bb2, 1, 1, sk2);
+  if(!hideArms){p(0,6+ba,1,3,manga);p(8,6+bb2,1,3,tom(manga,-.2));p(0,9+ba,1,1,skin);p(8,9+bb2,1,1,sk2);}
   const mao = o.segura && o.segura !== 'nenhum' ? o.segura : o.mao;
-  if (mao) desenharMao(p, mao, ba, bb2);
+  if(mao&&!hideArms)desenharMao(p,mao,ba,bb2);
   // detalhes de uniforme/fantasia no peito
   if (f === 'batman') { p(3, 7, 3, 1, '#FFD166'); p(2, 7, 1, 1, '#FFD166'); p(6, 7, 1, 1, '#FFD166'); p(4, 8, 1, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
   if (f === 'policial') { p(2, 7, 1, 1, '#FFD166'); p(4, 6, 1, 5, '#1A2A4A'); p(2, 10, 5, 1, '#1B1B1B'); }
@@ -379,13 +380,13 @@ const PIX = 0.5; // 1 pixel fino = meio pixel do mapa
 const CACHE = new Map();
 const chave = o => ORDEM.map(k => o[k]).join('|') + '|' + (o.mao || '');
 function ajusta(r, g, b, k) { return k > 0 ? [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k] : [r * (1 + k), g * (1 + k), b * (1 + k)]; }
-function quadroHD(o, step, bob) {
-  const key=chave(o)+'|'+step+'|'+bob;
+function quadroHD(o,step,bob,hideArms=false){
+  const key=chave(o)+'|'+step+'|'+bob+'|'+Number(hideArms);
   let c=CACHE.get(key);if(c){CACHE.delete(key);CACHE.set(key,c);return c;}
   c = document.createElement('canvas'); c.width = LW * SC; c.height = LH * SC;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const Pc = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect((x + PADX) * SC, (y + PADY) * SC, w * SC, h * SC); };
-  desenharBoneco(Pc, 4, BH, o, 0, { step, bob });
+  desenharBoneco(Pc,4,BH,o,0,{step,bob,hideArms});
   const W = c.width, H = c.height, img = g.getImageData(0, 0, W, H), d = img.data, out = new Uint8ClampedArray(d);
   const A = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[(y * W + x) * 4 + 3]);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -401,13 +402,14 @@ function quadroHD(o, step, bob) {
 }
 // (x, y) = pés no mundo (px do mapa)
 export function desenharBonecoHD(ctx,x,y,o,t=0,op={}){drawSupportFX(ctx,x,y,o,t,op);if(o?.skinPresente==='naruto'||o?.fundador==='naruto')desenharNaruto(ctx,x,y,t,op);else if(o?.supportSkin&&drawSupportSkin(ctx,x,y,o.supportSkin,t,op)){}else if(o?.skinPresente==='kiss')desenharKiss(ctx,x,y,t,op);else desenharBaseHD(ctx,x,y,o,t,op);drawSupportAccessory(ctx,x,y,o,t,op);}
-function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0}={}){
-  const ph = o.ph || 0, step = walk ? (Math.sin(t * 12 + ph) > 0 ? 1 : -1) : 0, bob = walk && Math.sin(t * 24 + ph) > 0 ? 1 : 0;
+function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0,pose=null}={}){
+  const ph=o.ph||0,step=pose?.step??(walk?(Math.sin(t*12+ph)>0?1:-1):0),bob=walk&&!pose&&Math.sin(t*24+ph)>0?1:0;
   const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX;
   if(corte==null){ctx.fillStyle='rgba(19,39,48,.16)';ctx.fillRect(x-3,y-.5,6,1.5);ctx.fillStyle='rgba(19,39,48,.24)';ctx.fillRect(x-2,y,4,.5);}
-  const c = quadroHD(o, step, bob);
+  const c=quadroHD(o,step,bob,!!pose?.arms&&corte==null);
   if (corte == null) ctx.drawImage(c, X, Y, LW * PIX, LH * PIX);
   else { const hh = Math.min(LH * PIX, corte - Y); if (hh > 0) ctx.drawImage(c, 0, 0, c.width, Math.round(hh / PIX * SC), X, Y, LW * PIX, Math.round(hh / PIX * SC) / SC * PIX); }
+  if(pose?.arms&&corte==null){ctx.save();ctx.translate(x,y);drawPoseArms(ctx,o,pose);ctx.restore();}
 }
 export const ALTURA = BH * PIX; // altura do boneco em px do mapa (pra posicionar nomes e balões)
 

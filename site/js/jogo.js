@@ -10,7 +10,7 @@ import { cleanSupport,canGesture,restoreCatGift } from './apoiadores.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
-import { scheduleSave,homeOccupants,homeSupported } from './online.js';
+import { scheduleSave,homeOccupants,homeSupported,nearbyPlayers } from './online.js';
 import {cleanHomeStyle} from './salas.js';
 import { PATRIMONIO } from './balanco.js';
 import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,cleanTour,nextTour,stampTour,decorRoom,safeVisit} from './horizontes.js';
@@ -264,7 +264,14 @@ export class Jogo {
   }
 
   // ---------- passo ----------
-  gesto(id,ocupados=[]){if(this.on&&this.dentro&&!this.dentro.posto&&!this.dentro.qg&&gestoValido(id)&&id!=='sit'&&canGesture(this.morador?.u,id)){const D=this.dentro;D.rest=null;D.p.gesto=id;D.p.gestoAte=Date.now()+GESTOS[id].ms;D.p.moving=false;this.alvo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};return true;}if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo!=='pe'||this.p.nadando||!gestoValido(id)||!canGesture(this.morador?.u,id))return false;const p=this.p;if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};p.vx=p.vy=0;p.moving=false;p.gesto=id;p.gestoAte=Date.now()+GESTOS[id].ms;return true;}
+  gesto(id,ocupados=[]){
+    if(!this.on||this.ilha||this.corrida||!gestoValido(id)||!canGesture(this.morador?.u,id))return false;
+    const D=this.dentro,p=D?D.p:this.p;
+    if(D?(D.posto||D.qg||id==='sit'):(p.modo!=='pe'||p.nadando))return false;
+    if(id==='sit'){const q=bancoPerto(this.w.social,p,ocupados);if(!q)return false;p.x=q.x;p.y=q.y;}
+    if(D){D.rest=null;}this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};p.moving=false;p.gesto=id;p.gestoInicio=Date.now();p.gestoAte=p.gestoInicio+GESTOS[id].ms;p.gestoSeq=(Number(p.gestoSeq)||0)+1;return true;
+  }
+  stopGesture(){const D=this.dentro,p=D?D.p:this.p;if(!p)return;if(D)D.rest=null;p.gesto=null;p.gestoInicio=0;p.gestoAte=0;}
   update(dt, t) {
     if (!this.on) return;
     if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
@@ -442,6 +449,7 @@ return;}
         if (dist(lg[k], p) < 9) yield { tipo: k, label: lbl }; }
     // colado na porta: entrar tem prioridade (o dono costuma ficar parado ali na frente)
     const porta = (this.t || 0) > (this.portaBloq || 0) && this.portaPerto(5); if (porta) yield { tipo: 'casa', lot: porta, label: porta.moradores.length > 1 ? `🏢 Entrar no prédio (${porta.moradores.length} aptos)` : `🚪 Entrar na casa de @${porta.moradores[0].u}` };
+    if(p.modo==='pe'&&!p.nadando)for(const peer of nearbyPlayers(p,15).slice(0,3))yield {tipo:'playerHello',pontoId:peer.id,peer,label:'👋 Cumprimentar '+peer.nome};
     const pertos = [];
     for (const [m, st] of this.gente.cur) {
       if (st.hidden || st.car || st.act === 'preso' || m === this.morador) continue;
@@ -533,7 +541,7 @@ return;}
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
-    if(a.tipo==='homeHello'&&this.dentro){if(!this.gesto('wave'))return;this.journalMark('social');this.ui.toast('👋 Você acenou para '+a.peer.nome);return;}
+    if((a.tipo==='homeHello'&&this.dentro)||(a.tipo==='playerHello'&&!this.dentro)){if(!this.gesto('wave'))return;this.journalMark('social');this.som('oi');this.ui.toast('👋 Você acenou para '+a.peer.nome);return;}
     if(a.tipo==='homeStand'&&this.dentro){this.dentro.rest=null;this.ui.prompt();return;}
     if(a.tipo==='catPet'&&this.dentro){
       this.journalMark('home');
@@ -744,7 +752,7 @@ return;}
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.posto || D.qg ? 1.3 : 1.8;
     if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
-    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p))});}
+    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null,pose}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p),p.gestoInicio,P.escala)});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
     if (D.donoPos&&!ownerOnline) ents.push({ y: D.donoPos.y, f: () => {
       const lk = restoreCatGift(D.dono.u,D.dono.look || outfitOf(D.dono));
@@ -753,7 +761,7 @@ return;}
     } });
     if (D.room.ents) ents.push(...D.room.ents(P, ctx, t, desenharBoneco));
     ents.push({ y: D.p.y, f: () => {
-      if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y)=>desenharBoneco(P,x,y,this.p.look,t),D.p.x,D.p.y+1,this.p.look,t,gestoAtual(D.p));
+      if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y,pose)=>desenharBoneco(P,x,y,this.p.look,t,{pose}),D.p.x,D.p.y+1,this.p.look,t,gestoAtual(D.p),D.p.gestoInicio,P.escala);
       else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),this.p.look,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
     } });
     if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
@@ -1036,7 +1044,7 @@ return;}
     if (p.nadando) {
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
-    } else desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving,ang:p.ang}),x,y+1,p.look,t,gestoAtual(p));
+    } else desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving,ang:p.ang,pose}),x,y+1,p.look,t,gestoAtual(p),p.gestoInicio);
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {

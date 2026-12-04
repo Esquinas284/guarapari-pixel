@@ -151,3 +151,14 @@ assert.equal(Object.keys(PLANTOES).length,14);
 for(const id of Object.keys(PLANTOES)){const orders=prepareOrders(id,5,()=>.4);assert.equal(orders.length,3);assert.equal(orders[0].steps.length,4);let s=newOrderState();assert.equal(evaluateOrders(orders,s),null);const bad=orders[0].choices.find(x=>x!==orders[0].steps[0]);s=applyOrder(orders,s,bad);assert.equal(s.errors,1);for(const o of orders)for(const choice of o.steps)s=applyOrder(orders,s,choice);assert.equal(s.correct,12);assert.equal(evaluateOrders(orders,s).estrelas,3);assert.equal(applyOrder(orders,s,'bad'),s);}
 const sl=addShiftLog([],'medico','ordens',{estrelas:3},{moedas:70,xp:24},123);assert.equal(sl[0].coins,70);assert.equal(cleanShiftLog([...Array(40).fill(sl[0])]).length,30);assert.equal(cleanShiftLog([{id:'invalid'}]).length,0);
 console.log('14 professional order workflows, completion, scoring and bounded work history passed');
+
+const {DURATIONS,gestureFrame,gestureClock}=await import('../site/js/animacao54.js');
+for(const [id,dur] of Object.entries(DURATIONS)){const p=gestureFrame(id,400);assert.ok(p&&[p.x,p.y,p.rot,p.sx,p.sy,...p.left,...p.right].every(Number.isFinite));if(dur){assert.equal(gestureFrame(id,0).k,0);assert.equal(gestureFrame(id,dur).k,0);}}
+assert.notDeepEqual(gestureFrame('wave',500).right,gestureFrame('wave',750).right);
+assert.ok(gestureFrame('cheer',500).y<0);assert.equal(gestureFrame('invalid',100),null);
+const remoteGesture={gesto:'wave',gestoSeq:1,room:'city'};
+const firstGesture=gestureClock(remoteGesture,null,1000);
+assert.equal(gestureClock(remoteGesture,{...remoteGesture,...firstGesture},1200).gestoInicio,1000);
+assert.equal(gestureClock({...remoteGesture,gestoSeq:2},{...remoteGesture,...firstGesture},1200).gestoInicio,1200);
+assert.equal(gestureClock({...remoteGesture,room:'home:ana'},{...remoteGesture,...firstGesture},1300).gestoInicio,1300);
+console.log('Gesture poses, easing, repeated animation sequence and room transition passed');

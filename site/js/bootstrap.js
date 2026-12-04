@@ -1,3 +1,3 @@
 import { initialize } from './online.js';
 if (!new URLSearchParams(location.search).has('video')) await initialize();
-await import('./app.js?v=work-53');
+await import('./app.js?v=gestos-54');

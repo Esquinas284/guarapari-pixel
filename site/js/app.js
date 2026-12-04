@@ -869,9 +869,9 @@ const progUI = {
 const prog = new Progresso(progUI);
 prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
   n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
-function executarGesto(id){if(!jogando())return;const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade ou em uma casa para usar gestos.');return;}$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
+function executarGesto(id){if(!jogando())return;if(id==='stop'){jogo.stopGesture();$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');return;}const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade ou em uma casa para usar gestos.');return;}document.dispatchEvent(new Event('gp:reset-controls'));$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
 $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)renderGestos();panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
-function renderGestos(){ $('#gGestosPanel').innerHTML=Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
+function renderGestos(){const panel=$('#gGestosPanel');panel.innerHTML='<div class="gestureHeading"><b>Interagir</b><small>Escolha um gesto · mova-se para cancelar</small></div>'+Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}" aria-label="${g.nome}"><span>${g.emoji}</span>${g.nome}</button>`).join('')+'<button class="gestureStop" data-gesto="stop"><span>✕</span>Parar gesto</button>';panel.querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
   gesto:executarGesto,
   meeting:openMeetingPlace,

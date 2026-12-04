@@ -4,6 +4,7 @@ import { restoreCatGift,canGesture } from './apoiadores.js';
 import { isPublicPeer,stableSnapshot,sameSession } from './qualidade.js';
 import {homeRoom,homePeers,movementPacket} from './salas.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
+import {gestureClock} from './animacao54.js';
 import { desenharJet } from './jet-ski.js';
 import { desenharCarroHD } from './veiculos.js';
 import { desenharBonecoHD } from './boneco.js';
@@ -53,7 +54,7 @@ function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
-    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const sameRoom=old?.room===p.room;const especial=p.nome==='@o.yagoporto'&&p.fundador===true;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:sameRoom?(old?.dx??p.x):p.x,dy:sameRoom?(old?.dy??p.y):p.y});}status();}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const sameRoom=old?.room===p.room;const especial=p.nome==='@o.yagoporto'&&p.fundador===true;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,...gestureClock({...p,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null},old),dx:sameRoom?(old?.dx??p.x):p.x,dy:sameRoom?(old?.dy??p.y):p.y});}status();}
   }catch{}};
   sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
@@ -63,6 +64,7 @@ function connect(){
 }
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].filter(isPublicPeer).map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
+export function nearbyPlayers(pos,r=15){return [...peers.values()].filter(p=>isPublicPeer(p)&&Math.hypot(p.x-pos.x,p.y-pos.y)<r).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y)-Math.hypot(b.x-pos.x,b.y-pos.y));}
 export function homeSupported(){return !!features.homeRooms;}
 export function homeSocialSupported(){return !!features.homeSocial;}
 export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
@@ -77,7 +79,7 @@ setInterval(()=>{
 },120);
 export function draw(ctx,t,P,view){if(!game?.on||game.dentro||game.ilha)return;const dt=Math.min(.1,Math.max(0,t-previousTime));previousTime=t;for(const p of peers.values()){if(!isPublicPeer(p))continue;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;if(Number.isFinite(p.ang)){const prev=p.drawAng??p.ang;p.drawAng=prev+Math.atan2(Math.sin(p.ang-prev),Math.cos(p.ang-prev))*f;}if(p.dx<view.x-20||p.dy<view.y-25||p.dx>view.x+view.w+20||p.dy>view.y+view.h+20)continue;
   // mesmo tamanho do seu boneco (HD, meio pixel do mapa) e uma marquinha verde-água no chão
-  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else if(p.modo==='carro')desenharCarroHD(ctx,p.dx,p.dy,p.drawAng??p.ang,p.veic?.cor,t,null,p.moving,p.veic?.modelo);else desenharGesto(ctx,(x,y)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving,ang:p.ang}),p.dx,p.dy+1,p.look,t,gestoAtual(p));}}
+  P(Math.round(p.dx)-3,Math.round(p.dy)+1,7,1,'rgba(100,233,211,.85)');if(p.modo==='jet')desenharJet(ctx,p.dx,p.dy,p.ang,t,p.moving,p.look);else if(p.modo==='carro')desenharCarroHD(ctx,p.dx,p.dy,p.drawAng??p.ang,p.veic?.cor,t,null,p.moving,p.veic?.modelo);else desenharGesto(ctx,(x,y,pose)=>desenharBonecoHD(ctx,x,y,p.look||{},t,{walk:p.moving,ang:p.ang,pose}),p.dx,p.dy+1,p.look,t,gestoAtual(p),p.gestoInicio);}}
 // nome dos outros jogadores na tela, no mesmo estilo do seu (texto nítido, fora da escala do mapa)
 export function labels(ctx,toScreen){if(!game?.on||game.dentro||game.ilha)return;ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';const compact=typeof window!=='undefined'&&window.innerWidth<760;ctx.font='600 '+(compact?10:12)+'px "Pixelify Sans", sans-serif';
   for(const p of peers.values()){if(!isPublicPeer(p)||p.dx==null)continue;const [sx,sy]=toScreen(p.dx,p.dy-11);const txt=(p.modo==='jet'?'🌊 ':p.modo==='carro'?'🚘 ':'● ')+String(p.nome||'Visitante')+(!p.especial&&p.nivel?' · nv '+p.nivel:'');ctx.lineWidth=compact?2.5:3.5;ctx.strokeStyle='rgba(11,23,48,.95)';ctx.strokeText(txt,sx,sy-6);ctx.fillStyle=p.especial?'#FFD166':'#64e9d3';ctx.fillText(txt,sx,sy-6);if(!p.especial&&p.look?.supportTitle){ctx.font='600 9px "Pixelify Sans", sans-serif';ctx.strokeText(p.look.supportTitle,sx,sy-20);ctx.fillStyle='#FFD166';ctx.fillText(p.look.supportTitle,sx,sy-20);ctx.font='600 '+(compact?10:12)+'px "Pixelify Sans", sans-serif';}if(p.look?.skinPresente==='naruto'){ctx.font='600 10px "Pixelify Sans", sans-serif';ctx.strokeText(TITULO_FUNDADOR,sx,sy-22);ctx.fillText(TITULO_FUNDADOR,sx,sy-22);ctx.font='600 12px "Pixelify Sans", sans-serif';}}ctx.restore();}
