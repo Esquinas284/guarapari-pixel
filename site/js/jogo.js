@@ -536,7 +536,7 @@ return;}
     if (!this.dentro && p.modo === 'pe' && GOTHAM_POS && dist(GOTHAM_POS, p) < 10) yield { tipo: 'gotham', label: '🦇 Descer pelo porão do Radium · GOTHAMPARI' };
     if (!this.dentro && L_POSTO && dist({ x: (L_POSTO.x + 4.5) * TS, y: (L_POSTO.y + L_POSTO.h) * TS + 3 }, p) < 12) yield { tipo: 'posto', label: '🏥 Entrar no Posto de Saúde' };
     if (!this.dentro) { const pa = this.policia.perto(p); if (pa) yield pa; }
-    if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) yield { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
+    if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) yield { tipo: 'urna', label: '🗳️ Abrir urna da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
       const sj = this.spotsJogo, rec = this.recordes;
       if(p.modo==='pe'&&dist(sj.jet,p)<13)yield {tipo:'jet',label:podeJet(this.prog?.nivel)?'🌊 Pilotar jet ski':'🌊 Experimentar jet ski'};
@@ -631,7 +631,7 @@ return;}
       ['gotham','🦇','Gothampari','Descer pelo porão do Radium',GOTHAM_POS,10,'gotham'],
       ['qg','🚓','QG da Polícia','Carreira policial e ocorrências',QG_PORTA,12,'pol:entrar'],
       ['mirante','🔭','Mirante','Ver paisagem',this.mirante,11,'mirante'],
-      ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
+      ['urna','🗳️','Eleição','Abrir urna',this.city.eleicao?this.urna:null,12,'urna'],
       ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,this.carreira.atual==='policial'?'pol:entrar':this.carreira.atual==='aviador'?'aviacao':'turno'],
       ['casa','🏠','Minha casa','Entrar em casa',home?{x:home.x*TS+8,y:home.y*TS+15}:null,7,'casa']
     ].concat(this.w.airport?Object.entries(AIR_STATIONS).map(([id,p])=>['aero-'+id,p.emoji,p.nome,p.label,p,AIRPORT_RANGE,'aviacao']):[]).filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
@@ -1300,6 +1300,14 @@ return;}
     if (this.npcs && !this.dentro) for (const n of this.npcs) { if (n.y < view.y - 30 || n.y > view.y + view.h + 30) continue;
       if (n.agua) { P(n.x - 5, n.y + 1, 11, 1, 'rgba(255,255,255,.75)'); desenharBoneco(P, n.x, n.y + 2, n.look, t, { corte: Math.round(n.y) - 1 }); P(n.x + 3, n.y - 12, 1, 5, '#FFD166'); }
       else { desenharBoneco(P, n.x, n.y + 1, n.look, t, {}); if (n.id === 'cida') { P(n.x + 4, n.y - 8, 1, 9, '#6B4423'); P(n.x + 5, n.y - 9, 1, 14, 'rgba(255,255,255,.55)'); } } }
+    if (this.city.eleicao?.vencedor && this.w.social?.praca) {
+      const q=this.w.social.praca, x=q.cx, y=q.cy+21;
+      if(x>view.x-30&&x<view.x+view.w+30&&y>view.y-30&&y<view.y+view.h+30){
+        P(x-7,y+4,14,2,'#73503A');P(x-5,y-8,10,12,'#336B74');P(x+2,y-7,2,2,'#F6E0A2');P(x,y-5,2,2,'#F6E0A2');P(x-2,y-3,2,2,'#F6E0A2');P(x-4,y-1,2,2,'#F6E0A2');
+        P(x-5,y-11,10,3,'#F5CA48');P(x-3,y-14,2,3,'#F5CA48');P(x+1,y-14,2,3,'#F5CA48');
+        pixelText(ctx,'PREFEITO: '+this.city.eleicao.vencedor.nome.slice(0,18).toUpperCase(),x-42,y-22,'#FFE29A');
+      }
+    }
     if (this.city.eleicao) { // urna eletrônica em frente à Câmara
       const ux = (L_CAMARA.x + 2) * TS, uy = (L_CAMARA.y + L_CAMARA.h) * TS + 6;
       P(ux - 5, uy - 2, 10, 7, '#3B3A40'); P(ux - 4, uy - 1, 8, 3, '#8ECAE6'); P(ux - 4, uy + 3, 8, 1, '#1B1B1B'); P(ux - 1, uy + 5, 2, 4, '#5A3A22');

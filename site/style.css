@@ -721,3 +721,6 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .polActions55{display:flex;gap:6px;flex-wrap:wrap}.polActions55 button,#polHud .pcan{min-height:34px;padding:6px 9px}#polHud .proute{background:#1e5269;color:white;border:1px solid #72c6d9;border-radius:6px;font-weight:700}.pol .acoes button{min-height:48px}.pol .polstep{min-height:45px}.mgbox canvas{touch-action:none}
 
 .polCentral56{display:grid;gap:8px}.polCentral56 .polbtn{min-height:44px}.communityTicket56,.inspection56,.evidence56{padding:8px;background:#203a51;color:#e4f5ff;border-radius:7px;line-height:1.4}.inspection56{font-size:13px;margin:7px 0}.evidence56{display:block;font-size:12px}.communityTicket56{border:1px solid #ffd166;font-weight:700;margin:8px 0}.pol .polstep{width:100%;margin-bottom:5px}
+/* Formulário da candidatura cabe inteiro na tela do celular. */
+#formCandidatura { display:grid; gap:8px; margin:12px 0; }
+#formCandidatura input { box-sizing:border-box; width:100%; min-height:42px; padding:9px 10px; border:2px solid #52718a; border-radius:5px; background:#fff8e9; color:#10283c; font:14px system-ui,sans-serif; }

@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { WebSocketServer, WebSocket } from 'ws';
+import { initEleicao, resumoEleicao, candidatar, votar } from './eleicao.mjs';
 import { initConquistas, observarTesouro, resumoTesouro, observarGotham, resumoGotham } from './conquistas.mjs';
 const dir = process.env.DATA_DIR || './data';
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
 initConquistas(db);
+initEleicao(db);
 // registro histórico do chat da cidade (fica salvo; mensagens apagadas por denúncia saem também)
 db.exec('CREATE TABLE IF NOT EXISTS chat(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL, de TEXT NOT NULL, nome TEXT NOT NULL, texto TEXT NOT NULL, at INTEGER NOT NULL, apagada INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS chat_at ON chat(at);');
 // ---- entrar com o @ do Instagram (só moradores da cidade). Quem quiser protege o @ com um PIN de 4 a 6 números.
@@ -134,6 +136,7 @@ const server=http.createServer(async(req,res)=>{
       }
       return reply(req,res,200,{...publicAccount(conta),token:issue(conta.id),...(recovery?{recovery}:{}),u,temPin:!!(h&&h.pin),morador:{n:m.n,pt:m.pt,p:m.p,b:m.b}});
     }
+    if(p==='/api/eleicao'&&req.method==='GET')return reply(req,res,200,resumoEleicao(db,a?.id));
     if(p==='/api/conquistas/gothampari'&&req.method==='GET'){return reply(req,res,200,resumoGotham(db,a?.id));}
     if(p==='/api/conquistas/tesouro'&&req.method==='GET'){return reply(req,res,200,resumoTesouro(db,a?.id));}
     if(p==='/api/ranking'&&req.method==='GET'){
@@ -145,6 +148,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/eleicao/candidatura'&&req.method==='POST'){if(!handleOf(a.id))return reply(req,res,403,{erro:'Entre com seu @ de morador antes de se candidatar'});const r=candidatar(db,a.id,await body(req));return reply(req,res,r.status,r);}
+    if(p==='/api/eleicao/voto'&&req.method==='POST'){const b=await body(req),r=votar(db,a.id,b.candidato);return reply(req,res,r.status,r);}
     if(p==='/api/chat'&&req.method==='GET'){return reply(req,res,200,{messages:historico.slice(-30)});}
     if(p==='/api/chat'&&req.method==='POST'){const b=await body(req);const result=falar(a.id,peers.get(a.id),b);return reply(req,res,result.type==='chat'?200:400,result);}
     if(p==='/api/live-map'&&req.method==='GET'){if(!limit('map:'+a.id,30,60000))return reply(req,res,429,{erro:'Aguarde antes de atualizar'});const active=[...peers.values()].map(p=>p.state).filter(p=>p&&now()-p.at<30000);return reply(req,res,200,{online:active.length,players:active.filter(p=>p.id!==a.id&&p.room==='city').map(p=>({id:p.id,nome:p.nome,nivel:p.nivel,x:Math.min(767,Math.round(p.x/8)*8),y:Math.min(1919,Math.round(p.y/8)*8)}))});}
