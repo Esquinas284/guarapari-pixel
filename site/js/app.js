@@ -645,7 +645,7 @@ function openAgencia() {
     const id = b.dataset.trab, custo = c.atual ? preco : 0;
     if (custo && prog.moedas < custo) return toast(`Faltam ${custo - prog.moedas} 🪙 pra trocar de profissão.`);
     if (custo && !confirm(`Trocar pra ${TRABALHOS[id].nome} por ${custo} 🪙? Teu nível nas outras profissões fica guardado.`)) return;
-    if(!c.trocar(id))return;
+    if(!c.trocar(id))return;if(id!=='policial')jogo.policia.cancelarPerseguicao();
     if (custo) { prog.moedas -= custo; prog.salvar(); }campoCancelarRota();jogo.som('missao'); jogoUI.banner(`${TRABALHOS[id].emoji} Agora você é ${TRABALHOS[id].nome}!`, `Trabalho em: ${TRABALHOS[id].lugar}`); jogoUI.hud();
     navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar);
   });
@@ -979,6 +979,7 @@ const jogoUI = {
     if (r?.zerou && !localStorage.getItem('gp_gotham_premio')) { try { localStorage.setItem('gp_gotham_premio', '1'); } catch {} prog.ganhar(300, 500, '🦇 Zerou Gothampari'); jogo.quests?.ganharTitulo?.('Morcego das Ondas'); }
   },
   async minigame(tipo, op = {}) {
+    if($('#mg'))return null;
     document.dispatchEvent(new Event('gp:reset-controls'));jogo.keys.clear();jogo.joy={x:0,y:0};jogo.stopRoute(false);if(jogo.p)jogo.p.moving=false;$('#joy i').style.transform='';
     if(['pistaTesouro','escavaTesouro'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
     if (tipo === 'pescar') {
@@ -1822,7 +1823,7 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():jogo.alvoFixo?openNavigationHub():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):(jogo.policia.ativa?.fase==='ir'?jogo.policia.routeToScene():toast('🚓 Siga a seta vermelha até a ocorrência.'))):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():jogo.alvoFixo?openNavigationHub():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
     $('#gCorrer').onclick = () => { if(jogo.brakeCar()){document.dispatchEvent(new Event('gp:reset-controls'));return;} jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };

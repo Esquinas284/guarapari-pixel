@@ -162,3 +162,10 @@ assert.equal(gestureClock(remoteGesture,{...remoteGesture,...firstGesture},1200)
 assert.equal(gestureClock({...remoteGesture,gestoSeq:2},{...remoteGesture,...firstGesture},1200).gestoInicio,1200);
 assert.equal(gestureClock({...remoteGesture,room:'home:ana'},{...remoteGesture,...firstGesture},1300).gestoInicio,1300);
 console.log('Gesture poses, easing, repeated animation sequence and room transition passed');
+
+const {activeClock,normalizePolice,pursuitTuning,updateCapture,nearestTarget,hitWindow,surfSpeed}=await import('../site/js/estabilidade55.js');
+let time55=1000;const clock55=activeClock(()=>time55);time55=1500;clock55.pause(true);time55=9500;assert.equal(clock55.now(),1500);clock55.pause(false);time55=9700;assert.equal(clock55.now(),1700);
+const pd55=normalizePolice({pat:99,xp:-9,oc:null,feitas:['a','a'],celas:null},{oc:{blitz:0},perf:{},medalhas:[],feitas:[],celas:[]},13);assert.equal(pd55.pat,12);assert.equal(pd55.xp,0);assert.equal(pd55.oc.blitz,0);assert.deepEqual(pd55.feitas,['a']);
+const tune55=pursuitTuning(100,'easy');assert.ok(tune55.speed<78);assert.ok(tune55.limit>110);assert.ok(updateCapture(.5,20,.05,true,tune55.radius)>.5);assert.ok(updateCapture(.5,80,.05,false,tune55.radius)<.5);
+assert.equal(nearestTarget([{x:10,y:0},{x:2,y:0}],{x:0,y:0},20).x,2);assert.ok(hitWindow(.65,0).hit);assert.ok(!hitWindow(.65,5).hit);assert.equal(surfSpeed(209,1),210);
+console.log('Active-time minigames, nearest touch target, pursuit balancing and police state validation passed');

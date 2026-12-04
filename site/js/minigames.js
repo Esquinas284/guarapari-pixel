@@ -1,3 +1,4 @@
+import {gameNow,gameFrame,nearestTarget,hitWindow,surfSpeed} from './estabilidade55.js';
 import { peixePraia } from './praia-art.js';
 import { onceResult } from './qualidade.js';
 import { desenharBonecoHD } from './boneco.js';
@@ -18,7 +19,7 @@ export function overlay(titulo, botao = 'TOCA AQUI') {
   const el = document.createElement('div'); el.id = 'mg';
   el.innerHTML = `<div class="mgbox"><div class="mghead"><b>${titulo}</b><button class="mgx" aria-label="Fechar">✕</button></div>
     <canvas width="300" height="190"></canvas><p class="mgmsg"></p><button class="mgbtn">${botao}</button></div>`;
-  document.dispatchEvent(new Event('gp:reset-controls'));document.body.appendChild(el);
+  fx.length=0;document.dispatchEvent(new Event('gp:reset-controls'));document.body.appendChild(el);
   const cv = el.querySelector('canvas'), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); }; P.c = c; // sem arredondar: desenho em alta
   // texto com contorno que contrasta com a cor da letra (letra escura ganha contorno claro)
@@ -31,11 +32,11 @@ export function overlay(titulo, botao = 'TOCA AQUI') {
 // entrada: toque (com coordenadas no canvas) e teclado; "segurar" pra pescaria
 export function entrada(ui, { toque, segura }) {
   const pos = e => { const r = ui.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 300, y: (e.clientY - r.top) / r.height * 190 }; };
-  const dn = e => { e.preventDefault(); e.stopPropagation(); segura?.(true); toque?.(e.currentTarget === ui.cv ? pos(e) : null); };
-  const up = () => segura?.(false);
+  let active=null;const dn=e=>{e.preventDefault();e.stopPropagation();if(document.hidden||active!==null)return;active=e.pointerId;segura?.(true);toque?.(e.currentTarget===ui.cv?pos(e):null);};
+  const up=e=>{if(e?.pointerId!=null&&active!==null&&e.pointerId!==active)return;active=null;segura?.(false);};
   for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} dn(e); }); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);t.addEventListener('lostpointercapture',up); t.addEventListener('contextmenu', e => e.preventDefault()); }
-  const kd = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { segura?.(true); toque?.(null); } } };
-  const ku = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) segura?.(false); };
+  const kd = e => { if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ui.el.querySelector('.mgx')?.click();return;}if ([' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat&&!document.hidden&&active===null) { active='keyboard';segura?.(true); toque?.(null); } } };
+  const ku = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)&&active==='keyboard')up(); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
   const hidden=()=>{if(document.hidden)up();};addEventListener('blur',up);document.addEventListener('visibilitychange',hidden);
   return () => { up();removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);removeEventListener('blur',up);document.removeEventListener('visibilitychange',hidden); };
@@ -79,9 +80,9 @@ export function pescar(som = () => {}, op = {}) {
     let falhas = 0; try { falhas = Number(localStorage.getItem('gp_pesca_falhas')) || 0; } catch {}
     const sorte = falhas >= 2;
     const forca = peixe.forca * (0.85 + (cm - peixe.cm[0]) / (peixe.cm[1] - peixe.cm[0] + 1) * 0.4) * (op.vara ? 0.82 : 1) * (sorte ? 0.75 : 1);
-    let fase = 'espera', t0 = performance.now(), espera = 1000 + Math.random() * 1700, cedo = 0, puxando = false, tensao = 0.1, progresso = 0.3, fx0 = 170,
-      arrancada = 0, aviso = 0, vermelho = 0, fim = false, raf, last = performance.now();
-    const janela = peixe.id === 'marlim' ? 1300 : 1600;
+    let fase = 'espera', t0 = gameNow(), espera = 1000 + Math.random() * 1700, cedo = 0, puxando = false, tensao = 0.1, progresso = 0.3, fx0 = 170,
+      arrancada = 0, aviso = 0, vermelho = 0, fim = false, raf, last = gameNow();
+    const janela=peixe.id==='marlim'?1550:2000;
     const registra = ok => { try { localStorage.setItem('gp_pesca_falhas', ok ? '0' : String(falhas + 1)); } catch {} };
     let endTimer=null,result=null;
     const finish=onceResult(v=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve(v);});
@@ -95,7 +96,7 @@ export function pescar(som = () => {}, op = {}) {
         if (fase === 'espera') {
           cedo++; vib(30);
           if (cedo >= 3) { ui.msg('🐟 Mexeu demais e o peixe se assustou. Tenta de novo!'); som('erro'); fase = 'fim'; acaba(false); }
-          else { ui.msg(`✋ Calma! Ainda é só beliscada. Espera <b>afundar</b>.${cedo === 2 ? ' <small>(mais uma e ele foge)</small>' : ''}`); som('erro'); t0 = performance.now(); espera = 700 + Math.random() * 1200; }
+          else { ui.msg(`✋ Calma! Ainda é só beliscada. Espera <b>afundar</b>.${cedo === 2 ? ' <small>(mais uma e ele foge)</small>' : ''}`); som('erro'); t0 = gameNow(); espera = 700 + Math.random() * 1200; }
         } else if (fase === 'fisgou') fisgar();
       },
       segura: v => { segurando = v; puxando = v && fase === 'briga'; },
@@ -191,9 +192,9 @@ export function pescar(som = () => {}, op = {}) {
         if (peixe.raro !== 'comum') rotulo(c, peixe.raro.toUpperCase(), 150, 164, peixe.raro === 'LENDÁRIO' ? '#FF8CFF' : '#7FD8FF', 9);
       }
       particulas(P, dt);
-      raf = requestAnimationFrame(draw);
+      raf = gameFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    raf = gameFrame(draw);
   });
 }
 
@@ -204,7 +205,7 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
     // canvas em alta resolução: desenho suave (não pixelado), coordenadas continuam 300 x 190
     const K = 3; ui.cv.width = 300 * K; ui.cv.height = 190 * K; ui.cv.style.imageRendering = 'auto';
     const c = ui.c; c.setTransform(K, 0, 0, K, 0, 0); c.imageSmoothingEnabled = true;
-    let hits = 0, pontos = 0, combo = 0, perfeitos = 0, dur = 1100, t0 = performance.now() + 900, vindo = true, fim = false, raf, parX = 150, voceX = 140, alta = false, aviso = null, last = performance.now();
+    let hits = 0, pontos = 0, combo = 0, perfeitos = 0, dur = 1100, t0 = gameNow() + 900, vindo = true, fim = false, raf, parX = 150, voceX = 140, alta = false, aviso = null, last = gameNow();
     let dPar = parX, dVoce = voceX, swingV = 0, swingP = 0, rastro = [], flash = 0, novoRec = false;
     const eu = look || { skin: '#E8B48F', hair: '#3B2A1E', hs: 'curto', shirt: '#2EC4B6', pants: '#2C3E50', shoes: '#F2F2F2', hatT: 'bone', hatColor: '#FFD166', oculos: 'nenhum', acc: 'nenhum', fantasia: 'nenhuma', estampa: 'regata', barba: 'nenhuma' };
     const par = { skin: '#C98E66', hair: '#1B1B1B', hs: 'cacheado', shirt: '#FF8C42', estampa: 'regata', pants: '#1A5276', shoes: '#F2F2F2', hatT: 'nenhum', hatColor: '#FFFFFF', oculos: 'escuros', acc: 'nenhum', fantasia: 'nenhuma', barba: 'nenhuma' };
@@ -216,14 +217,15 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
     const off = entrada(ui, { toque: () => {
       if (fim) return; swingV = 1;
       if (!vindo) return;
-      const k = (performance.now() - t0) / durAtual();
-      if (k > 0.72 && k < 1.12) {
-        const perf = Math.abs(k - 0.97) < 0.07;
+      const k = (gameNow() - t0) / durAtual();
+      const timing=hitWindow(k,hits);
+      if(timing.hit){
+        const perf=timing.perfect;
         hits++; combo = perf ? combo + 1 : 0; if (perf) perfeitos++;
         pontos += perf ? 2 * (1 + Math.min(combo, 10)) : 1;
-        aviso = { t: performance.now(), txt: perf ? (combo > 1 ? `PERFEITO x${combo}` : 'PERFEITO!') : 'BOA!', cor: perf ? '#FFD166' : '#FFFFFF' };
+        aviso = { t: gameNow(), txt: perf ? (combo > 1 ? `PERFEITO x${combo}` : 'PERFEITO!') : 'BOA!', cor: perf ? '#FFD166' : '#FFFFFF' };
         som(perf ? 'concha' : 'oi'); vib(perf ? 35 : 15); estoura(dVoce + 10, 140, perf ? '#FFD166' : '#FFFFFF', perf ? 14 : 6); if (perf) flash = 1;
-        vindo = false; t0 = performance.now(); dur = Math.max(420, dur * 0.94); parX = 70 + Math.random() * 160; alta = Math.random() < 0.18;
+        vindo = false; t0 = gameNow(); dur = Math.max(420, dur * 0.94); parX = 70 + Math.random() * 160; alta = Math.random() < 0.18;
       } else if (k >= 0.55) acabar('😅 Afobou! Bateu no vento.');
     } });
     // ---- cenário ----
@@ -267,7 +269,7 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
       let bola = null;
       if (!fim) {
         let k = Math.max(0, (now - t0) / durAtual());
-        if (vindo && k > 1.14) acabar('Deixou cair! 😬');
+        if(vindo&&hitWindow(k,hits).late)acabar('Deixou cair! 😬');
         if (!vindo && k >= 1) { vindo = true; t0 = now; voceX = 70 + Math.random() * 160; k = 0; swingP = 1; som('oi'); }
         k = Math.min(1, k);
         const a = vindo ? { x: dPar + 9, y: PY - 14 } : { x: dVoce + 14, y: VY - 22 }, b = vindo ? { x: voceX + 14, y: VY - 22 } : { x: parX + 9, y: PY - 14 };
@@ -297,9 +299,9 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
       if (combo > 1) { c.fillStyle = 'rgba(230,57,70,.85)'; c.beginPath(); c.roundRect ? c.roundRect(236, 150, 58, 34, 6) : c.rect(236, 150, 58, 34); c.fill(); c.fillStyle = '#FFFFFF'; c.font = 'bold 16px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(`🔥x${combo}`, 265, 172); }
       c.restore();
       c.setTransform(1, 0, 0, 1, 0, 0); c.scale(K, K); particulas(ui.P, dt);
-      raf = requestAnimationFrame(draw);
+      raf = gameFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    raf = gameFrame(draw);
   });
 }
 
@@ -308,20 +310,20 @@ export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
   return new Promise(resolve => {
     const ui = overlay('🏄 Surf na Guaibura', 'PULA!');
     const c = hd(ui), eu = look || LOOK_PADRAO;
-    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, raf, last = performance.now(), t0 = performance.now(), quedaT = 0, tilt = 0;
+    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, raf, last = gameNow(), t0 = gameNow(), quedaT = 0, tilt = 0;
     const spray = [], pop = [];
     const pts = () => Math.round(dist / 10) + conchas * 5;
     const onda = (x, t) => 120 + Math.sin(x * 0.04 + t * 3) * 6;
     ui.msg('Toque pra <b>pular</b> as pedras e as boias. Conchas no ar valem pontos. A onda acelera!');
     let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos: pts(), conchas });});
-    const bater = () => { fim = true; quedaT = performance.now(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); endTimer=setTimeout(sair, 2400); };
+    const bater = () => { fim = true; quedaT = gameNow(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); endTimer=setTimeout(sair, 2400); };
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: () => { if (fim) return; if (!noAr) { vy = 230; noAr = true; som('oi'); vib(10); for (let i = 0; i < 8; i++) spray.push({ x: 66 + Math.random() * 14, y: 122, vx: -30 - Math.random() * 50, vy: -40 - Math.random() * 60, t: .5 }); } } });
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const { P } = ui, t = (now - t0) / 1000;
-      if (!fim) { vel += dt * 6; dist += vel * dt; prox -= dt;
-        if (prox <= 0) { const tipo = Math.random() < 0.28 ? 'concha' : Math.random() < 0.5 ? 'pedra' : 'boia'; obs.push({ x: 320, tipo, y: tipo === 'concha' ? 40 + Math.random() * 30 : 0, s: .85 + Math.random() * .35 }); prox = Math.max(0.55, 1.4 - t * 0.02) * (0.7 + Math.random() * 0.7); }
+      if (!fim) { vel=surfSpeed(vel,dt);dist+=vel*dt;prox-=dt;
+        if (prox <= 0) { const tipo = Math.random() < 0.28 ? 'concha' : Math.random() < 0.5 ? 'pedra' : 'boia'; obs.push({ x: 320, tipo, y: tipo === 'concha' ? 40 + Math.random() * 30 : 0, s: .85 + Math.random() * .35 }); prox = Math.max(.95,1.6-t*.012)*(0.88+Math.random()*.45); }
         vy -= 620 * dt; y += vy * dt; if (y <= 0) { y = 0; vy = 0; noAr = false; }
       }
       hdReset(c); ceu(c, 80, t);
@@ -386,9 +388,9 @@ export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
       caixa(c, 226, 6, 68, 32, 6, 'rgba(11,23,48,.72)'); rotulo(c, `🐚 ${conchas}`, 260, 21, '#FFD1DC', 12); c.save(); c.font = '700 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#B8E0D2'; c.fillText(`onda ${(vel / 110).toFixed(1)}x`, 260, 33); c.restore();
       if (!fim && t < 3.2 && Math.sin(t * 6) > -.3) rotulo(c, 'TOQUE = PULAR', 170, 62, '#FFFFFF', 12);
       particulas(P, dt);
-      raf = requestAnimationFrame(draw);
+      raf = gameFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    raf = gameFrame(draw);
   });
 }
 
@@ -398,15 +400,15 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
     const ui = overlay('🦀 Caça aos caranguejos', 'TOQUE NOS CARANGUEJOS');
     const c = hd(ui);
     const tocas = []; for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) tocas.push({ x: 45 + i * 70, y: 66 + j * 44, ate: 0, de: 0, ouro: false, pego: 0 });
-    let pontos = 0, erros = 0, combo = 0, fim = false, raf, t0 = performance.now(), last = t0, prox = 0;
+    let pontos = 0, erros = 0, combo = 0, fim = false, raf, t0 = gameNow(), last = t0, prox = 0;
     const pop = [], furos = [];
     const DUR = 25;
     ui.msg('Toque nos caranguejos antes que eles se escondam. O <b style="color:#B8860B">dourado</b> vale 5! A cada 5 sem errar: <b>+3</b>.');
     let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos });});
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: p => {
-      if (fim || !p) return; const now = performance.now();
-      const tc = tocas.find(t => Math.hypot(t.x - p.x, t.y - p.y) < 26 && t.ate > now);
+      if (fim || !p) return; const now = gameNow();
+      const tc=nearestTarget(tocas,p,28,t=>t.ate>now);
       if (tc) { const v = tc.ouro ? 5 : 1; pontos += v; combo++; tc.ate = 0; tc.pego = now; tc.foiOuro = tc.ouro; som(tc.ouro ? 'missao' : 'concha'); vib(tc.ouro ? 40 : 15); estoura(tc.x, tc.y, tc.ouro ? '#FFD166' : '#E63946', tc.ouro ? 14 : 7);
         pop.push({ x: tc.x, y: tc.y - 14, txt: '+' + v, t: now, cor: tc.ouro ? '#FFD166' : '#FFFFFF', tam: tc.ouro ? 13 : 10 });
         if (combo % 5 === 0) { pontos += 3; pop.push({ x: 150, y: 60, txt: `COMBO x${combo}  +3`, t: now, cor: '#7CF29A', tam: 13 }); } }
@@ -453,9 +455,9 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
       rotulo(c, `${Math.ceil(resta)}s`, 290, 21, resta < 5 ? '#FF5A5F' : '#FFFFFF', 12, 'right');
       if (combo >= 2) rotulo(c, `🔥 ${combo}`, 165, 34, '#FFD166', 10);
       particulas(P, dt);
-      raf = requestAnimationFrame(draw);
+      raf = gameFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    raf = gameFrame(draw);
   });
 }
 
@@ -472,13 +474,13 @@ export function roleta(som = () => {}) {
     const c = hd(ui);
     const tot = PESOS_ROLETA.reduce((a, b) => a + b, 0); let r = Math.random() * tot, alvo = 0; for (let i = 0; i < PESOS_ROLETA.length; i++) { if ((r -= PESOS_ROLETA[i]) < 0) { alvo = i; break; } }
     const N = PREMIOS_ROLETA.length, fatia = Math.PI * 2 / N, CX = 150, CY = 99, R = 72;
-    let girando = false, ang = 0, t0 = 0, fim = false, raf, tique = 0, fimT = 0, last = performance.now();
+    let girando = false, ang = 0, t0 = 0, fim = false, raf, tique = 0, fimT = 0, last = gameNow();
     const confete = [];
     const final = Math.PI * 2 * 6 + (Math.PI * 1.5 - (alvo + 0.5) * fatia);
     ui.msg('Um giro grátis por dia. Boa sorte!');
     let endTimer=null;const finish=onceResult(v=>{clearTimeout(endTimer);off();cancelAnimationFrame(raf);ui.close();resolve(v);});
     ui.el.querySelector('.mgx').onclick = () => { if (girando && !fim) return;finish(fim?PREMIOS_ROLETA[alvo]:null); };
-    const off = entrada(ui, { toque: () => { if (girando) return; girando = true; t0 = performance.now(); som('motor'); ui.el.querySelector('.mgbtn').style.visibility = 'hidden'; } });
+    const off = entrada(ui, { toque: () => { if (girando) return; girando = true; t0 = gameNow(); som('motor'); ui.el.querySelector('.mgbtn').style.visibility = 'hidden'; } });
     const clarear = (hex, f) => { const n = parseInt(hex.slice(1), 16), m = v => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; const ts = now / 1000;
@@ -516,8 +518,8 @@ export function roleta(som = () => {}) {
       for (const f of confete) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 220 * dt; f.vx *= .99; f.a += f.va * dt; f.t -= dt; if (f.t <= 0) continue; c.save(); c.translate(f.x, f.y); c.rotate(f.a); c.globalAlpha = Math.min(1, f.t); c.fillStyle = f.cor; c.fillRect(-2, -1, 4, 2); c.restore(); }
       if (fim) { const e = Math.min(1, (now - fimT) / 300); c.save(); c.globalAlpha = e; c.translate(CX, CY + 30); c.scale(.7 + e * .3, .7 + e * .3); caixa(c, -64, -13, 128, 24, 8, 'rgba(11,23,48,.88)'); rotulo(c, PREMIOS_ROLETA[alvo].n, 0, 5, '#FFD166', 15); c.restore(); }
       particulas(ui.P, dt);
-      raf = requestAnimationFrame(draw);
+      raf = gameFrame(draw);
     };
-    raf = requestAnimationFrame(draw);
+    raf = gameFrame(draw);
   });
 }
