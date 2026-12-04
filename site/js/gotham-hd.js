@@ -1,6 +1,6 @@
 // GOTHAMPARI HD — a noite em que Guarapari virou outra cidade.
 // Desenho vetorial suave (sem pixel), luz, chuva, parallax e efeitos; roda em qualquer celular (canvas 2D, sem filtros pesados).
-// 5 fases mais difíceis: enigmas de lógica, briga com finta e fúria, telhados com pulo segurado e drones, cofre que embaralha, chefão em 3 fases.
+// 5 fases: enigmas, briga com finta e fúria, telhados, cofre e chefão em 3 fases.
 // O progresso fica salvo por fase (gp_gotham: fase, tempo, inicio, fim). O servidor registra quem zera primeiro: é ele quem diz quem foi o 1º.
 import { gameNow } from './estabilidade55.js';
 import { overlay, vib } from './minigames.js';
@@ -119,9 +119,9 @@ function noite(c, t, dt, { off = 0, chuva = true, farol = true, nuvens = true } 
   const ng = c.createLinearGradient(0, H * .55, 0, H); ng.addColorStop(0, 'rgba(90,70,140,0)'); ng.addColorStop(1, 'rgba(90,70,140,.18)'); c.fillStyle = ng; c.fillRect(0, H * .55, W, H * .45);
   if (raioFlash > 0) { c.fillStyle = `rgba(200,215,255,${raioFlash * .35})`; c.fillRect(0, 0, W, H); }
 }
-function chuva(c, dt) {
+function chuva(c, dt, limite = gotas.length) {
   c.save(); c.strokeStyle = 'rgba(170,190,235,.32)'; c.lineWidth = .6; c.beginPath();
-  for (const g of gotas) { g.y += g.v * dt; g.x -= g.v * .18 * dt; if (g.y > H) { g.y = -10; g.x = Math.random() * 340; } c.moveTo(g.x, g.y); c.lineTo(g.x + g.l * .18, g.y - g.l); }
+  for (let i = 0; i < limite; i++) { const g = gotas[i]; g.y += g.v * dt; g.x -= g.v * .18 * dt; if (g.y > H) { g.y = -10; g.x = Math.random() * 340; } c.moveTo(g.x, g.y); c.lineTo(g.x + g.l * .18, g.y - g.l); }
   c.stroke(); c.restore();
 }
 
@@ -328,7 +328,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       emJogo = false; setBtn(botao); ui.msg(''); const pode = gameNow() + 450, t0 = gameNow();
       cena = {
         toque() { if (gameNow() < pode) return; som('oi'); prox(); },
-        draw(dt, t) { noite(c, t, dt, { off: t * 6 }); chuva(c, dt);
+        draw(dt, t) { noite(c, t, dt, { off: t * 6 }); chuva(c, dt, ui.light ? 24 : 70);
           const e = easeOut((gameNow() - t0) / 450);
           c.save(); c.globalAlpha = e; c.translate(0, (1 - e) * 10);
           vidro(c, 16, 22, 196, 146, 12);
@@ -344,13 +344,13 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     function venceuFase() { st.fase++; salvar(st); som('missao'); vib([40, 40, 90]); pisca(.6, '100,233,211'); proxima(); }
 
     // ---------- FASE 1: enigmas ----------
-    function enigmas() {
+    function enigmas(inicio = 0, anteriores = null) {
       emJogo = true; setBtn(null); ui.msg('Lê com calma, mas não demora: <b>errar ou estourar o tempo tira 1 coração</b>.');
-      const lista = embaralha(ENIGMAS).slice(0, 6), LIM = 13; let i = 0, vidas = 3, t0 = gameNow(), ops, aviso = null, trava = 0;
+      const lista = anteriores || embaralha(ENIGMAS).slice(0, 4), LIM = 20; let i = inicio, vidas = 3, t0 = gameNow(), ops, aviso = null, trava = 0;
       const prepara = () => { const q = lista[i]; ops = embaralha(q.slice(1)).map(o => ({ o, ok: o === q[1] })); t0 = gameNow(); };
       const rects = () => ops.map((o, k) => ({ x: 14 + (k % 2) * 138, y: 112 + Math.floor(k / 2) * 36, w: 134, h: 31, ...o }));
       const segue = () => { trava = gameNow() + 650; after(() => { if (cena !== me) return; if (++i >= lista.length) return venceuFase(); prepara(); }, 650); };
-      const erra = r => { vidas--; som('erro'); vib(60); treme(4); pisca(.35, '230,57,70'); aviso = { t: gameNow(), txt: 'ERROU! era: ' + lista[i][1], cor: '#FF6B7A', r }; if (vidas <= 0) return perdeu(enigmas, 'Errou demais nos enigmas do Dr. Maré.'); segue(); };
+      const erra = r => { vidas--; som('erro'); vib(60); treme(4); pisca(.35, '230,57,70'); aviso = { t: gameNow(), txt: 'ERROU! era: ' + lista[i][1], cor: '#FF6B7A', r }; if (vidas <= 0) return perdeu(() => enigmas(Math.max(0, i - 1), lista), 'Volte um enigma e tente de novo.'); segue(); };
       prepara();
       const me = cena = {
         get estado() { return { enigma: true, rects: rects(), i, vidas }; },
@@ -377,10 +377,10 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
 
     const fugitivos = ['Capanga Concha', 'Capanga Farol', 'Capanga Ressaca'];
     // ---------- FASE 2: briga no beco (finta, brutão, fúria) ----------
-    function beco() {
+    function beco(inicio = 0) {
       emJogo = true; setBtn(null);
       ui.msg('Toque do <b>lado</b> de quem vem (ou ← →). <b style="color:#FF6B7A">!</b> vermelho = bate JÁ. <b style="color:#B983FF">?</b> roxo = finta: <b>espera</b>. 6 acertos seguidos = <b>FÚRIA</b>.');
-      const META = 20, CHAO = 166, HX = 150, ALC = 54; let vidas = 3, derrub = 0, inim = [], prox = .9, socoT = 0, lado = 1, esfria = 0, dano = 0, fug = 0, combo = 0, furia = 0, mancha = 0;
+      const META = 12, CHAO = 166, HX = 150, ALC = 62; let vidas = 3, derrub = inicio, inim = [], prox = .9, socoT = 0, lado = 1, esfria = 0, dano = 0, fug = 0, combo = 0, furia = 0, mancha = 0;
       const chegar = () => {
         const vivos = inim.filter(e => e.fase !== 'cai').length; if (vivos >= 3) return;
         const l = Math.random() < .5 ? -1 : 1, prog = derrub / META, r = Math.random();
@@ -388,12 +388,12 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
         const hp = { normal: 1, rapido: 1, finta: 1, brutao: 3, preso: 2 }[tipo];
         inim.push({ lado: l, x: HX + l * 190, hp, tipo, nome: tipo === 'preso' ? fugitivos[fug++] : null, fase: 'anda', t: 0, v: (tipo === 'rapido' ? 72 : tipo === 'brutao' ? 30 : 42) + derrub * 1.5, pele: PELES[Math.floor(Math.random() * PELES.length)], ph: Math.random() * 6, fintou: false });
       };
-      const janela = e => Math.max(.38, (e.tipo === 'rapido' ? .55 : e.tipo === 'brutao' ? .85 : .75) - derrub * .016);
-      const leva = () => { if (dano > 0) return false; vidas--; dano = 1; combo = 0; som('erro'); vib(80); treme(7); pisca(.4, '230,57,70'); fx.faisca(HX, CHAO - 30, '#FF4D6D', 14); if (vidas <= 0) { perdeu(beco, 'Os capangas te encurralaram no beco.'); return true; } return false; };
+      const janela = e => Math.max(.65, (e.tipo === 'rapido' ? .8 : e.tipo === 'brutao' ? 1.05 : .95) - derrub * .012);
+      const leva = () => { if (dano > 0) return false; vidas--; dano = 1; combo = 0; som('erro'); vib(80); treme(7); pisca(.4, '230,57,70'); fx.faisca(HX, CHAO - 30, '#FF4D6D', 14); if (vidas <= 0) { perdeu(() => beco(Math.max(0, derrub - 3)), 'Volte três capangas e tente de novo.'); return true; } return false; };
       const me = cena = {
         get estado() { return { inim, vidas, derrub, combo, furia }; },
         lado(d) {
-          if (esfria > 0) return; lado = d; socoT = .16; som('oi');
+          if (esfria > 0 || derrub >= META) return; lado = d; socoT = .16; som('oi');
           const alvo = inim.filter(e => e.lado === d && e.fase !== 'cai' && Math.abs(e.x - HX) < ALC).sort((a, b) => Math.abs(a.x - HX) - Math.abs(b.x - HX))[0];
           if (!alvo) { esfria = .32; combo = 0; fx.pop(HX + d * 30, CHAO - 50, 'ERROU', '#8D99AE', 8); return; }
           if (alvo.fase === 'finta' && !furia) { esfria = .55; combo = 0; som('erro'); fx.pop(alvo.x, CHAO - 62, 'CAIU NA FINTA!', '#B983FF', 8); alvo.fase = 'prepara'; alvo.t = 0; alvo.fintou = true; return; }
@@ -441,16 +441,16 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           rr(c, 92, 30, 116, 6, 3); c.fillStyle = 'rgba(255,255,255,.08)'; c.fill(); rr(c, 92, 30, Math.max(6, 116 * derrub / META), 6, 3); c.fillStyle = '#64E9D3'; c.fill();
           hud(`${tituloFase()} · BECO`, vidas, `${derrub}/${META}`);
           if (furia > 0) texto(c, `FÚRIA ${furia.toFixed(1)}s`, 150, 46, { tam: 8, cor: '#FFD166', peso: 900 }); else if (combo >= 2) texto(c, `COMBO ${combo}`, 150, 46, { tam: 7.5, cor: '#FFFFFF', peso: 900, alpha: .85 });
-          chuva(c, dt0); vinheta(c);
+          chuva(c, dt0, ui.light ? 24 : 70); vinheta(c);
         },
       };
     }
 
     // ---------- FASE 3: telhados (pulo segurado, caixas d'água e drones) ----------
-    function telhados() {
+    function telhados(inicio = 0) {
       emJogo = true; setBtn('PULAR (segura = mais alto)');
       ui.msg('Toque pra <b>pular</b>, <b>segure</b> pra pular mais alto. Caixa d’água pede pulo alto; <b>drone</b> pede ficar no chão.');
-      const META = 3800, G = 760, HX = 72; let vidas = 3, dist = 0, v = 108, y = 0, vy = 0, chao = true, dano = 0, blocos = [], fimX = 0, seg = 0, poeira = 0;
+      const META = 2600, G = 760, HX = 72; let vidas = 3, dist = 0, v = 108, y = 0, vy = 0, chao = true, dano = 0, blocos = [], fimX = 0, seg = 0, poeira = 0;
       let x0 = 0, hAnt = 62;
       while (x0 < META + 400) {
         const prog = x0 / META, w = x0 ? rnd(90, 190) : 240, h = x0 < 150 ? 62 : Math.max(46, Math.min(88, hAnt + rnd(-22, 16))); hAnt = h;
@@ -461,10 +461,12 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
         blocos.push({ x: x0, w, h, obs }); x0 += w + rnd(24, 38 + prog * 26);
       }
       fimX = blocos[blocos.length - 1].x;
+      if (inicio > 0) { const b = [...blocos].reverse().find(b => b.x <= inicio) || blocos[0]; dist = b.x + 8 - HX; }
       const bloco = wx => blocos.find(b => wx >= b.x && wx <= b.x + b.w), topo = wx => { const b = bloco(wx); return b ? H - b.h : null; };
-      y = H - blocos[0].h;
-      const machuca = motivo => { if (dano > 0) return false; vidas--; dano = 1.3; som('erro'); vib(80); treme(6); pisca(.35, '230,57,70'); fx.faisca(HX, y - 20, '#FF4D6D', 14); if (vidas <= 0) { perdeu(telhados, motivo); return true; } return false; };
-      const cair = () => { if (dano <= 0) { vidas--; som('erro'); vib(80); treme(6); if (vidas <= 0) { perdeu(telhados, 'Caiu dos telhados do Centro.'); return true; } } dano = 1.3; const b = blocos.find(b => b.x > dist + HX) || blocos[blocos.length - 1]; dist = b.x - HX + 8; y = H - b.h; vy = 0; chao = true; return false; };
+      y = topo(dist + HX) ?? H - blocos[0].h;
+      const retomar = () => telhados(Math.max(0, Math.floor(dist / 700) * 700));
+      const machuca = motivo => { if (dano > 0) return false; vidas--; dano = 1.3; som('erro'); vib(80); treme(6); pisca(.35, '230,57,70'); fx.faisca(HX, y - 20, '#FF4D6D', 14); if (vidas <= 0) { perdeu(retomar, motivo); return true; } return false; };
+      const cair = () => { if (dano <= 0) { vidas--; som('erro'); vib(80); treme(6); if (vidas <= 0) { perdeu(retomar, 'Caiu dos telhados do Centro.'); return true; } } dano = 1.3; const b = blocos.find(b => b.x > dist + HX) || blocos[blocos.length - 1]; dist = b.x - HX + 8; y = H - b.h; vy = 0; chao = true; return false; };
       const me = cena = {
         get estado() { const cur = bloco(dist + HX), nb = blocos.find(b => b.x > dist + HX); return { vidas, dist, chao, y, fimBloco: cur ? cur.x + cur.w - dist - HX : null, obs: cur ? cur.obs.map(o => ({ k: o.k, dx: cur.x + o.x - dist - HX })) : [], prox: nb ? nb.x - dist - HX : null }; },
         toque() { if (chao) { vy = -235; chao = false; seg = 0; som('oi'); fx.faisca(HX, y, 'rgba(200,210,255,.8)', 6, 50); } },
@@ -499,26 +501,26 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           heroiHD(c, HX, y, 1.05, { pose: chao ? 'corre' : 'pulo', dano: dano > 0, t });
           const k = Math.min(1, dist / (fimX - HX)); rr(c, 92, 30, 160, 6, 3); c.fillStyle = 'rgba(255,255,255,.08)'; c.fill(); rr(c, 92, 30, Math.max(6, 160 * k), 6, 3); c.fillStyle = '#64E9D3'; c.fill(); texto(c, 'FAROL', 262, 33.5, { tam: 6.5, cor: '#FFD166', al: 'left' });
           hud(`${tituloFase()} · TELHADOS`, vidas, `${Math.round(k * 100)}%`);
-          chuva(c, dt0); vinheta(c);
+          chuva(c, dt0, ui.light ? 24 : 70); vinheta(c);
           if (dist + HX >= fimX + 12) { emJogo = false; cena = null; venceuFase(); }
         },
       };
     }
 
     // ---------- FASE 4: cofre (memória que embaralha) ----------
-    function cofre() {
+    function cofre(inicio = 0) {
       emJogo = true; setBtn(null);
       ui.msg('Decore a <b>ordem dos bichos</b> e repita. Da 3ª senha em diante <b>o cofre embaralha</b>: siga os bichos, não o lugar!');
       const S = [['🦀', '#FF4D6D'], ['🐟', '#3A86FF'], ['🐢', '#52B788'], ['⚓', '#FFD166']];
       const SLOT = [{ x: 74, y: 50 }, { x: 156, y: 50 }, { x: 74, y: 118 }, { x: 156, y: 118 }], PW = 70, PH = 60;
-      const RODADAS = [4, 5, 6, 7]; let r = 0, vidas = 3, seq = [], i = 0, modo = 'mostra', tm = 0, aceso = -1, acesoAte = 0, onde = [0, 1, 2, 3], de = [0, 1, 2, 3], troca = 0, trocas = 0;
+      const RODADAS = [3, 4, 5]; let r = inicio, vidas = 3, seq = [], i = 0, modo = 'mostra', tm = 0, aceso = -1, acesoAte = 0, onde = [0, 1, 2, 3], de = [0, 1, 2, 3], troca = 0, trocas = 0;
       const nova = (mesma = false) => { if (!mesma) seq = Array.from({ length: RODADAS[r] }, () => Math.floor(Math.random() * 4)); i = 0; modo = 'mostra'; tm = -.7; onde = [0, 1, 2, 3]; de = [...onde]; };
       const embaralhar = () => { de = [...onde]; let novo; do novo = embaralha(onde); while (novo.every((v, k) => v === onde[k])); onde = novo; troca = 0; modo = 'troca'; som('oi'); };
       nova();
       const posDo = (simb, kk = 1) => { const a = SLOT[de[simb]], b = SLOT[onde[simb]], e = easeOut(kk); return { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * 10 }; };
       const escolhe = k => {
         if (modo !== 'vez') return; aceso = k; acesoAte = gameNow() + 220; som('concha'); const p = posDo(k);
-        if (k !== seq[i]) { vidas--; som('erro'); vib(70); treme(5); pisca(.35, '230,57,70'); if (vidas <= 0) return perdeu(cofre, 'O cofre travou: senha errada demais.'); fx.pop(150, 108, 'ERROU! OLHA DE NOVO', '#FF6B7A', 9); return nova(true); }
+        if (k !== seq[i]) { vidas--; som('erro'); vib(70); treme(5); pisca(.35, '230,57,70'); if (vidas <= 0) return perdeu(() => cofre(r), 'Repita só a senha atual.'); fx.pop(150, 108, 'ERROU! OLHA DE NOVO', '#FF6B7A', 9); return nova(true); }
         fx.faisca(p.x + PW / 2, p.y + PH / 2, S[k][1], 10); fx.anel(p.x + PW / 2, p.y + PH / 2, S[k][1], 24);
         if (++i >= seq.length) { fx.pop(150, 108, 'SENHA CERTA!', '#64E9D3', 11); if (++r >= RODADAS.length) { modo = 'fim'; emJogo = false; return after(() => cena === me && venceuFase(), 700); } modo = 'espera'; after(() => cena === me && nova(), 800); }
       };
@@ -547,19 +549,20 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     }
 
     // ---------- FASE 5: chefão em 3 fases ----------
-    function chefe() {
+    function chefe(inicio = 9) {
       emJogo = true; setBtn('TOCA! (segura = pulo alto)');
       ui.msg('<b>Ataque:</b> toque com a agulha no <b>verde</b> (no centro = CRÍTICO). <b>Defesa:</b> pule as ondas (onda gigante = <b>segura</b>) e esteja <b>no ar</b> quando o raio cair.');
-      const HPMAX = 12, CHAO = 166, HX = 78, BX = 228; let hp = HPMAX, vidas = 3, modo = 'ataque', cur = 0, dir = 1, zona = 90, larg = 44, zdir = 1, golpes = 0, dano = 0, danoBoss = 0, ataques = [], y = CHAO, vy = 0, chao = true, espera = 0, socoT = 0, fase = 0, seg = 0, aviso = 0;
-      const faseBoss = () => hp > 8 ? 0 : hp > 4 ? 1 : 2;
-      const novaZona = () => { larg = [44, 32, 22][fase]; zona = rnd(8, 200 - larg - 8); };
-      const leva = () => { if (dano > 0) return false; vidas--; dano = 1.1; som('erro'); vib(80); treme(7); pisca(.4, '230,57,70'); fx.faisca(HX, y - 22, '#FF4D6D', 14); if (vidas <= 0) { perdeu(chefe, 'O Dr. Maré venceu essa. Ele tá rindo no farol.'); return true; } return false; };
+      const HPMAX = 9, CHAO = 166, HX = 78, BX = 228; let hp = inicio, vidas = 3, modo = 'ataque', cur = 0, dir = 1, zona = 90, larg = 52, zdir = 1, golpes = 0, dano = 0, danoBoss = 0, ataques = [], y = CHAO, vy = 0, chao = true, espera = 0, socoT = 0, fase = 0, seg = 0, aviso = 0;
+      const faseBoss = () => hp > 6 ? 0 : hp > 3 ? 1 : 2;
+      const novaZona = () => { larg = [52, 42, 32][fase]; zona = rnd(8, 200 - larg - 8); };
+      fase = faseBoss(); novaZona();
+      const leva = () => { if (dano > 0) return false; vidas--; dano = 1.1; som('erro'); vib(80); treme(7); pisca(.4, '230,57,70'); fx.faisca(HX, y - 22, '#FF4D6D', 14); if (vidas <= 0) { perdeu(() => chefe(Math.min(HPMAX, hp + 2)), 'Volte só dois pontos de vida do chefe.'); return true; } return false; };
       const defesa = () => { modo = 'defesa'; ataques = []; const n = 2 + fase; let x = 240;
         for (let k = 0; k < n; k++) { const r = Math.random(); if (fase >= 2 && r < .35) ataques.push({ k: 'raio', t: -(k * .9) - .2, feito: false }); else { ataques.push({ k: fase >= 1 && r < .55 ? 'gigante' : 'onda', x, passou: false }); x += rnd(80, 110); } } };
-      cena = {
+      const me = cena = {
         get estado() { return { modo, cur, zona, larg, hp, vidas, ataques, chao, fase }; },
         toque() {
-          if (espera > 0) return;
+          if (espera > 0 || modo === 'fim') return;
           if (modo === 'ataque') {
             if (cur >= zona && cur <= zona + larg) { const crit = Math.abs(cur - (zona + larg / 2)) < 3.5, d = crit ? 2 : 1; hp = Math.max(0, hp - d); danoBoss = .5; socoT = .28; som('concha'); vib(30); congela(crit ? .12 : .06); treme(crit ? 6 : 3);
               fx.faisca(BX - 8, CHAO - 40, crit ? '#FFD166' : '#FFFFFF', crit ? 26 : 14, 150); fx.anel(BX - 8, CHAO - 40, crit ? '#FFD166' : '#64E9D3', 30); fx.pop(BX - 8, CHAO - 70, crit ? 'CRÍTICO! -2' : '-1', crit ? '#FFD166' : '#FFFFFF', crit ? 12 : 10); golpes++;
@@ -582,10 +585,10 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           drMareHD(c, BX, CHAO, 1.75, t, { dano: danoBoss, furia: fase, ataque: modo === 'defesa' ? 1 : 0 });
           // vida do chefe
           vidro(c, 150, 26, 142, 20, 8); texto(c, 'DR. MARÉ', 157, 32.5, { tam: 6, cor: '#52FFB8', al: 'left', borda: null }); texto(c, ['FASE 1', 'FASE 2 · FURIOSO', 'FASE 3 · DESESPERADO'][fase], 285, 32.5, { tam: 5.5, cor: ['#C9D1D9', '#FFB703', '#FF4D6D'][fase], al: 'right', borda: null });
-          rr(c, 157, 37, 128, 5, 2.5); c.fillStyle = 'rgba(255,255,255,.1)'; c.fill(); rr(c, 157, 37, Math.max(5, 128 * hp / HPMAX), 5, 2.5); c.fillStyle = hp > 8 ? '#52FFB8' : hp > 4 ? '#FFB703' : '#FF4D6D'; c.fill();
+          rr(c, 157, 37, 128, 5, 2.5); c.fillStyle = 'rgba(255,255,255,.1)'; c.fill(); rr(c, 157, 37, Math.max(5, 128 * hp / HPMAX), 5, 2.5); c.fillStyle = hp > 6 ? '#52FFB8' : hp > 3 ? '#FFB703' : '#FF4D6D'; c.fill();
           if (modo === 'ataque') {
             if (fase >= 1) { zona += zdir * (fase === 1 ? 26 : 44) * dt; if (zona < 6) { zona = 6; zdir = 1; } if (zona + larg > 194) { zona = 194 - larg; zdir = -1; } }
-            cur += dir * (125 + (HPMAX - hp) * 13) * dt; if (cur > 200) { cur = 200; dir = -1; } if (cur < 0) { cur = 0; dir = 1; }
+            cur += dir * (115 + (HPMAX - hp) * 9) * dt; if (cur > 200) { cur = 200; dir = -1; } if (cur < 0) { cur = 0; dir = 1; }
             vidro(c, 46, 58, 208, 18, 9); rr(c, 50 + zona, 61, larg, 12, 5); c.fillStyle = '#2E9E6E'; c.fill(); c.fillStyle = '#FFD166'; c.fillRect(50 + zona + larg / 2 - 1.2, 61, 2.4, 12);
             c.fillStyle = '#FFFFFF'; rr(c, 50 + cur - 1.3, 55, 2.6, 24, 1.3); c.fill(); brilho(c, 50 + cur, 67, 10, 'rgba(255,255,255,.5)');
             texto(c, 'ATACA NO VERDE!', 150, 88, { tam: 8, cor: '#FFD166', peso: 900 });
@@ -608,7 +611,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           heroiHD(c, modo === 'ataque' && socoT > 0 ? BX - 30 : HX, modo === 'ataque' ? CHAO : y, 1.35, { pose: socoT > 0 ? 'soco' : !chao ? 'pulo' : 'parado', dano: dano > 0, t });
           if (aviso > 0) { c.fillStyle = `rgba(120,10,30,${aviso * .2})`; c.fillRect(0, 0, W, H); texto(c, fase === 1 ? 'ELE FICOU FURIOSO!' : 'ÚLTIMA FASE: TUDO OU NADA', 150, 112, { tam: 12, cor: '#FF4D6D', peso: 900 }); }
           hud(`${tituloFase()} · CHEFÃO`, vidas);
-          chuva(c, dt0); vinheta(c);
+          chuva(c, dt0, ui.light ? 24 : 70); vinheta(c);
         },
       };
     }
@@ -682,11 +685,11 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       if (f >= 6 || st.fim) return final();
       if (f === 0) return cartao('GOTHAMPARI', ['Você desceu pelo porão do Radium… e saiu numa Guarapari que ninguém conhece.', 'O Dr. Maré roubou a luz do farol da Escalvada: à meia-noite a maré engole a cidade.', 'Só o Morcego das Ondas pode impedir. 5 fases. Bora?'], 'COMEÇAR', () => { st.fase = 1; salvar(st); proxima(); });
       const intros = [null,
-        ['Na porta do Radium, o Dr. Maré deixou 6 enigmas de lógica.', 'Cada erro ou tempo estourado custa 1 coração. São 3.'],
-        fugitivos.length ? ['O Dr. Maré soltou os presos da Ilha Rasa! Eles e os capangas fecharam o beco.', `Derrube 20. Laranja (${fugitivos.slice(0, 5).join(', ')}) aguenta 2 socos, vermelho aguenta 3. Roxo finge: espera o ! vermelho.`] : ['Os capangas fecharam o beco.', 'Derrube 20. Vermelho aguenta 3 socos. Roxo finge: espera o ! vermelho.'],
+        ['Na porta do Radium, o Dr. Maré deixou 4 enigmas de lógica.', 'Você tem 20 segundos por pergunta e 3 corações. Se cair, volta só um enigma.'],
+        fugitivos.length ? ['O Dr. Maré soltou os presos da Ilha Rasa! Eles e os capangas fecharam o beco.', `Derrube 12. Toque no lado do inimigo (ou ← →). Laranja (${fugitivos.slice(0, 5).join(', ')}) aguenta 2 socos, vermelho 3. Roxo finge: espere o ! vermelho.`] : ['Os capangas fecharam o beco.', 'Derrube 12. Toque no lado do inimigo. Roxo finge: espere o ! vermelho.'],
         ['O Dr. Maré fugiu pelos telhados do Centro.', 'Pule os vãos e as antenas, segure o pulo nas caixas d’água e fique no chão quando passar drone.'],
-        ['A luz do farol tá trancada num cofre.', '4 senhas de bichos. Da 3ª em diante o cofre embaralha os botões.'],
-        ['Ele tá no farol. É agora ou nunca.', '3 fases de chefão: ataque no verde, pule as ondas e o raio. 12 de vida.'],
+        ['A luz do farol tá trancada num cofre.', '3 senhas de bichos. Na 3ª o cofre embaralha os botões. Teclas 1–4 escolhem a posição na tela.'],
+        ['Ele tá no farol. É agora ou nunca.', '3 fases de chefão: toque no verde para atacar; na defesa, pule as ondas e o raio. 9 de vida.'],
       ];
       const jogos = [null, enigmas, beco, telhados, cofre, chefe];
       cartao(`FASE ${f}/5 · ${FASES[f - 1].toUpperCase()}`, intros[f], 'BORA', jogos[f], { heroiOn: f !== 1, vilao: f === 1 || f === 5 });
