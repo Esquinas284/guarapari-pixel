@@ -4,6 +4,7 @@
 - Funcionou (Ep02): gancho "Ontem: zero. Hoje: N" teve 23,7% de pulo e 92% das views de não-seguidores.
 - Falhou (Caraguá, referência): formato repetido com lista de @ derruba views a cada episódio; evitar.
 - Lacuna: não há métricas por episódio registradas no repositório; o Duda deve anotar aqui o resultado dos ganchos A/B/C de cada episódio.
+- Ep. 01 (04/12/2026): roteiro, storyboard, capa, Stories e kit de publicação já estão prontos; produção/publicação parou por falta de ElevenLabs, Virality Predictor e Instagram acessíveis nesta sessão. Não inventar nota prevista nem resultados; retomar após habilitar as conexões.
 
 ## Oferta Apoiador (Rafa) — GUA-6
 - **Setup (04-Dec-2026)**: Mapeado 3 tiers (R$10/R$25/R$50) ao sistema manual. Texto de oferta criado em docs/OFERTA-APOIADOR.md. Fluxo: DM → Pix → Léo registra → cosmética ativa.
@@ -20,9 +21,10 @@
 - **Criado (04-Dec-2026)**: Guia tom de voz em `docs/GUIA-TOM-VOZ.md`. Princípios: pessoa real (sem "olá!", sem robô), local, simpático. Exemplos para jogo/bugs/vídeo/apoio. Checklists para levar pro jogo e pro vídeo. Regra: máx 3 linhas.
 - **Próximo**: aplicar no respondedor de comentários/DMs; medir taxa de conversão (comentário → jogar / → DM / → vídeo) após 2 semanas.
 
+## Gestão de directs e comentários (Rafa) — GUA-13
+- **Status (04-Dec-2026 16:27)**: Bot 100% pronto em `bot/src/`, bloqueado por credenciais Meta API externas (token + IG_USER_ID). BLOCKER-GUA-13.md documenta exatamente o que Marina/Léo precisam fazer.
+- **Hand-back trigger**: assim que credenciais chegarem em `bot/.env` e `bot/.token`, Rafa desbloqueia: `node src/main.mjs` responde comentários/DMs como @guaraparipixel.
+
 ## Melhorias do jogo (Caio) — GUA-3
 - 2026-12-04: priorização baseada em `docs/MULTIPLAYER_STATUS.md` e `docs/ARQUITETURA-JOGO.md`; não há funil de desistência nem feedback real arquivado. `bot/test/comentarios.json` é fixture de testes e não conta como voz de jogador.
 - Maior alavanca de receita: validar recompensas/economia no servidor antes de ativar comércio/benefícios pagos; maior alavanca de retenção: medir e suavizar entrada/recuperação entre dispositivos; instrumentar erros e quedas para validar impacto.
-
-## Bíblia + Ep04–06 (Bia) — GUA-11
-- 2026-12-04: bíblia em `episodios/serie/BIBLIA.md`, roteiros com falas e 3 Reels cada em `episodios/serie/ep04-05-06.md`. @ de vencedor/Top 3 são placeholders: preencher só com dado real do servidor. Duda: registrar aqui qual gancho A/B/C venceu.
