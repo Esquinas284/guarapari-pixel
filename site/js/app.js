@@ -353,7 +353,7 @@ function seguirJogador() {
   cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; clampCam();
 }
 let ultimoQuadro = 0;
-function loop(now) { requestAnimationFrame(loop); if (LEVE && now - ultimoQuadro < 31) return; ultimoQuadro = now; stepFly(now); render(now); }
+function loop(now){requestAnimationFrame(loop);if(document.hidden){lastT=null;return;}if(LEVE&&now-ultimoQuadro<31)return;ultimoQuadro=now;stepFly(now);render(now);}
 
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
@@ -399,7 +399,7 @@ function avatarImg(m, s = 4) {
   const k = m.u + s; if (avCache.has(k)) return avCache.get(k);
   const c = document.createElement('canvas'); c.width = Math.round(s * 1.5) * 11; c.height = Math.round(s * 1.5) * 16;
   const x = c.getContext('2d'); x.imageSmoothingEnabled = false; avatarFantasia(drawAvatar, x, 0, 0, s, m);
-  const url = c.toDataURL(); avCache.set(k, url); return url;
+  const url=c.toDataURL();if(avCache.size>=250)avCache.delete(avCache.keys().next().value);avCache.set(k,url);return url;
 }
 function linhaMorador(m, prefix = '') {
   const p = profOf(m);
@@ -918,7 +918,7 @@ const jogoUI = {
   },
   entrou(D, fora) {
     closeSheet(); document.body.classList.add('dentro');
-    if (D.minha) return toast('🏠 Bem-vindo(a)! Toque no chão para andar e aproxime-se dos móveis para interagir.');
+    if(D.minha)return toast(multiplayer.homeSupported()?'🏠 Bem-vindo(a)! Outros jogadores na casa aparecem em tempo real.':'🏠 Bem-vindo(a)! Toque no chão para andar e aproxime-se dos móveis para interagir.');
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
@@ -1151,7 +1151,7 @@ function openFavoritos(){
 }
 function openOnline(){
   const st=multiplayer.liveStatus();
-  openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>Jogadores na sua área</h3><div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button><button class="btn wide" id="onlineFav">⭐ Moradores favoritos</button>${jogando()?'<button class="btn wide" id="onlineMap">🗺️ Ver jogadores no mapa</button>':''}${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
+  openSheet(`<h2>👥 Cidade online</h2><div class="rkself"><b>${st.connected?'🟢 Conectado à cidade':'⚪ Conexão indisponível'}</b><small>${esc(st.message)}</small></div><p class="big">${st.online}<small>Jogadores online</small></p><h3>${jogo?.dentro&&!jogo.dentro.qg&&!jogo.dentro.posto?'Jogadores nesta casa':'Jogadores na sua área'}</h3>${jogo?.dentro&&!jogo.dentro.qg&&!jogo.dentro.posto&&!multiplayer.homeSupported()?'<p class="hint">Multiplayer interno aguarda atualização do servidor.</p>':''}<div id="onlinePlayers"></div><button class="btn wide" id="onlineRefresh">↻ Atualizar</button><button class="btn wide" id="onlineFav">⭐ Moradores favoritos</button>${jogando()?'<button class="btn wide" id="onlineMap">🗺️ Ver jogadores no mapa</button>':''}${jogando()?'<button class="btn primary wide" id="onlineChat">💬 Abrir chat da cidade</button>':''}<button class="btn wide" id="onlineAccount">⚙️ Conta e recuperação</button>`,'onlinepanel');
   function refresh(){const live=multiplayer.liveStatus(),el=$('#onlinePlayers');if(!el)return;el.innerHTML=(live.players.length?live.players.map((p,i)=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.nivel?'Nível '+p.nivel:'Online agora'}</small></div>${/^@[a-z0-9_.]{1,30}$/i.test(p.nome)?`<button class="tag" data-fav="${i}" aria-label="Alternar favorito">${favoritosCidade().includes(p.nome)?'★':'☆'}</button><button class="tag" data-profile="${i}" aria-label="Ver perfil">›</button>`:''}</div>`).join(''):'<p class="hint">Nenhum outro jogador visível nesta área agora. Os moradores do mapa que não estão jogando são personagens da cidade.</p>');el.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>{const p=live.players[+b.dataset.fav];if(p)alternarFavorito(p.nome);refresh();});el.querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>{const p=live.players[+b.dataset.profile],m=p&&byU.get(p.nome.replace(/^@/,''));if(m)openPerfil(m);else toast('Perfil ainda não cadastrado no mapa.');});}
   refresh();$('#onlineFav').onclick=openFavoritos;$('#onlineRefresh').onclick=openOnline;$('#onlineMap')?.addEventListener('click',openWorldMap);$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
 }

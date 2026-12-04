@@ -1,5 +1,7 @@
 import http from 'node:http';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
+import {roomMove,roomVisible} from './salas.mjs';
+const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true});
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -42,7 +44,7 @@ const peers = new Map(), buckets = new Map();
 function limit(key, n, ms) { const t=now(); let b=buckets.get(key); if (!b || t>b.until) {b={n:0,until:t+ms};buckets.set(key,b);} return ++b.n<=n; }
 function session(token) { if(typeof token!=='string'||token.length>100)return null; return one('SELECT a.* FROM accounts a JOIN sessions s ON s.account=a.id WHERE s.hash=? AND s.expires>?',hash(token),now()); }
 function issue(id) { const token=secret();run('INSERT INTO sessions VALUES(?,?,?)',hash(token),id,now()+180*86400000); return token; }
-function publicAccount(a) {return {id:a.id,version:a.version,state:JSON.parse(a.state),saved:a.saved};}
+function publicAccount(a) {const h=handleOf(a.id);return {id:a.id,version:a.version,state:JSON.parse(a.state),saved:a.saved,u:h?.u||null,temPin:!!h?.pin};}
 function reply(req,res,status,data) { const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};if(origins.has(req.headers.origin)){h['Access-Control-Allow-Origin']=req.headers.origin;h.Vary='Origin';h['Access-Control-Allow-Headers']='content-type,authorization';h['Access-Control-Allow-Methods']='GET,POST,PUT,OPTIONS';}res.writeHead(status,h);res.end(status===204?'':JSON.stringify(data)); }
 async function body(req) { let s='';for await(const c of req){s+=c;if(Buffer.byteLength(s)>262144)throw Object.assign(new Error('Dados muito grandes'),{status:413});}try{return JSON.parse(s||'{}');}catch{throw Object.assign(new Error('JSON inválido'),{status:400});} }
 function cleanState(s) { if(!s||typeof s!=='object'||Array.isArray(s))throw new Error('Estado inválido');const out=Object.create(null);for(const [k,v] of Object.entries(s)){if(!/^gp_[a-z0-9_]{1,48}$/.test(k)||/token|recovery|online|transfer/.test(k))throw new Error('Chave inválida');if(typeof v!=='string'||v.length>100000)throw new Error('Valor inválido');out[k]=v;}if(Object.keys(out).length>150)throw new Error('Estado inválido');return out; }
@@ -59,7 +61,7 @@ const server=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://local'),p=u.pathname,o=req.headers.origin;
     if(o&&!origins.has(o))return reply(req,res,403,{erro:'Origem não autorizada'});
     if(req.method==='OPTIONS')return reply(req,res,204,{});
-    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-2',features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true},online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
+    if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-3-homes',features:FEATURES,online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
     const ip=req.socket.remoteAddress;
     // aviso oficial no chat (📢 Guarapari Pixel): só de dentro da própria VPS, sem passar pelo proxy, e com a chave de data/admin-chat.token
     if(p==='/api/admin/aviso'&&req.method==='POST'){
@@ -118,7 +120,7 @@ const server=http.createServer(async(req,res)=>{
       const h=handleOf(a.id);if(!h)return reply(req,res,400,{erro:'Entre com seu @ primeiro'});
       const b=await body(req);const pin=String(b.pin??'');
       if(pin&&!/^\d{4,6}$/.test(pin))return reply(req,res,400,{erro:'O PIN tem de 4 a 6 números'});
-      run('UPDATE handles SET pin=? WHERE u=?',pin?hash(h.u+':'+pin):null,h.u);return reply(req,res,200,{ok:true,temPin:!!pin});
+      run('UPDATE handles SET pin=? WHERE u=?',pin?hash(h.u+':'+pin):null,h.u);const peer=peers.get(a.id);if(peer)peer.identity=null;return reply(req,res,200,{ok:true,temPin:!!pin});
     }
     if(p==='/api/conquistas/tesouro/autorizar'&&req.method==='POST'){const b=await body(req);if(typeof b.autorizar!=='boolean')return reply(req,res,400,{erro:'Escolha inválida'});const r=run("UPDATE conquistas SET compartilhavel=? WHERE evento='tesouro-1677' AND account=?",b.autorizar?1:0,a.id);if(!r.changes)return reply(req,res,404,{erro:'Salve sua conquista primeiro'});return reply(req,res,200,resumoTesouro(db,a.id));}
     if(p==='/api/state'&&req.method==='PUT'){
@@ -129,7 +131,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/placar'&&req.method==='POST'){
       if(!limit('score:'+a.id,1,4000))return reply(req,res,429,{erro:'Aguarde'});
-      const b=await body(req);if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});score(a,b);return reply(req,res,200,{ok:true});
+      const b=await body(req);if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});score(a,b);const peer=peers.get(a.id);if(peer)peer.identity=null;return reply(req,res,200,{ok:true});
     }
     if(p==='/api/transfer'&&req.method==='POST'){const code=secret();run('INSERT INTO transfers VALUES(?,?,?)',hash(code),a.id,now()+300000);return reply(req,res,200,{code,expires:300});}
     if(p==='/api/transfer/redeem'&&req.method==='POST'){
@@ -167,27 +169,36 @@ function denunciar(id,b){
 }
 const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
 server.on('upgrade',(req,socket,head)=>{if(new URL(req.url,'http://x').pathname!=='/api/live'||!origins.has(req.headers.origin)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));});
-const send=(ws,m)=>{if(ws.readyState===WebSocket.OPEN&&ws.bufferedAmount<65536)ws.send(JSON.stringify(m));};
+const send=(ws,m)=>{if(ws.readyState!==WebSocket.OPEN||ws.bufferedAmount>=65536)return false;try{ws.send(JSON.stringify(m));return true;}catch{return false;}};
 wss.on('connection',ws=>{
   let id=null,last=0,count=0,window=now();ws.alive=true;ws.on('pong',()=>ws.alive=true);
   const authTimeout=setTimeout(()=>{if(!id)ws.close(1008,'auth');},5000);
   ws.on('message',raw=>{try{
     if(now()-window>1000){count=0;window=now();}if(++count>20)return ws.close(1008,'rate');
-    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map()});send(ws,{type:'ready',id,features:{chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true}});for(const m of historico.slice(-20))send(ws,m);return;}
-    if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws)peer.state=null;return;}
+    const b=JSON.parse(raw);if(!id){const a=b.type==='auth'&&session(b.token);if(!a)return ws.close(1008,'auth');id=a.id;clearTimeout(authTimeout);const previous=peers.get(id);if(previous)previous.ws.close(4001,'Outra sessão conectada');peers.set(id,{ws,state:null,seen:new Map(),identity:null,lastWorld:0,lastCount:-1});send(ws,{type:'ready',id,features:FEATURES});for(const m of historico.slice(-20))send(ws,m);return;}
+    if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws){peer.state=null;peer.seen.clear();peer.lastWorld=0;}return;}
     if(b.type==='chat'){const peer=peers.get(id);if(peer?.ws===ws)falar(id,peer,b);return;}
     if(b.type==='denunciar'){denunciar(id,b);return;}
     if(b.type!=='move'||now()-last<80)return;last=now();
-    if(!Number.isFinite(b.x)||!Number.isFinite(b.y)||b.x<0||b.x>768||b.y<0||b.y>1920)return;
-    const peer=peers.get(id);if(peer?.ws!==ws)return;
-    const old=peer.state;const t=now();if(old&&old.room===b.room&&Math.hypot(old.x-b.x,old.y-b.y)>Math.max(100,(t-old.at)/1000*160))return;
+    const peer=peers.get(id);if(peer?.ws!==ws)return;const pos=roomMove(b,id);if(!pos)return;
+    const old=peer.state,t=now();if(old&&old.room===pos.room&&Math.hypot(old.x-pos.x,old.y-pos.y)>Math.max(100,(t-old.at)/1000*160))return;
+    if(!peer.identity||t-peer.identity.at>5000){const h=handleOf(id),xp=one('SELECT xp FROM scores WHERE account=?',id)?.xp||0;peer.identity={h,xp,at:t};}
     let look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&(/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v)||(k==='supportTitle'&&v.length<=40)))look[k]=v;
-    const h=handleOf(id),fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;look=cleanSupport(h?.u,look);const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
-    peer.state={id,x:b.x,y:b.y,fundador,modo:b.room==='city'&&['jet','carro'].includes(b.modo)?b.modo:'pe',veic:b.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:b.room==='city'&&!['jet','carro'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin'].includes(b.gesto)&&canGesture(h?.u,b.gesto)?b.gesto:null,look,nome:(h=>h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24))(handleOf(id)),nivel:Math.floor((1+Math.sqrt(1+(one('SELECT xp FROM scores WHERE account=?',id)?.xp||0)/7.5))/2),room:String(b.room||'city').slice(0,60),at:t};
+    const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
+    peer.state={id,...pos,fundador,modo:pos.room==='city'&&['jet','carro'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });
-setInterval(()=>{const states=[...peers.values()].map(p=>p.state).filter(Boolean);for(const p of peers.values()){if(!p.state)continue;const next=new Map(),changed=[];for(const q of states){if(q.id===p.state.id||q.room!==p.state.room||Math.abs(q.x-p.state.x)>=600||Math.abs(q.y-p.state.y)>=600)continue;const {at,...pub}=q,encoded=JSON.stringify(pub);next.set(q.id,encoded);if(p.seen.get(q.id)!==encoded)changed.push(pub);}const removed=[...p.seen.keys()].filter(id=>!next.has(id));p.seen=next;send(p.ws,{type:'world',online:states.length,players:changed,removed});}},150).unref();
+setInterval(()=>{
+ const t=now(),groups=new Map();let total=0;
+ for(const p of peers.values()){if(p.state&&t-p.state.at>30000){p.state=null;p.seen.clear();}if(!p.state)continue;total++;const {at,...pub}=p.state;const list=groups.get(pub.room)||[];list.push({pub,encoded:JSON.stringify(pub)});groups.set(pub.room,list);}
+ for(const p of peers.values()){if(!p.state)continue;const next=new Map(),changed=[];
+  for(const {pub,encoded} of groups.get(p.state.room)||[]){if(!roomVisible(p.state,pub))continue;next.set(pub.id,encoded);if(p.seen.get(pub.id)!==encoded)changed.push(pub);}
+  const removed=[...p.seen.keys()].filter(id=>!next.has(id));
+  if(!changed.length&&!removed.length&&p.lastCount===total&&t-p.lastWorld<1000)continue;
+  if(send(p.ws,{type:'world',online:total,players:changed,removed})){p.seen=next;p.lastWorld=t;p.lastCount=total;}
+ }
+},150).unref();
 setInterval(()=>{for(const ws of wss.clients){if(!ws.alive){ws.terminate();continue;}ws.alive=false;ws.ping();}for(const [k,b]of buckets)if(b.until<now())buckets.delete(k);run('DELETE FROM sessions WHERE expires<?',now());run('DELETE FROM transfers WHERE expires<?',now());},30000).unref();
 const port=Number(process.env.PORT||5191);server.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Guarapari Pixel multiplayer listening',port));
 function stop(){for(const ws of wss.clients)ws.close(1001,'reiniciando');server.close(()=>{db.close();process.exit(0);});setTimeout(()=>process.exit(0),4000).unref();}process.on('SIGTERM',stop);process.on('SIGINT',stop);

@@ -10,7 +10,7 @@ import { cleanSupport,canGesture,restoreCatGift } from './apoiadores.js';
 import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,desenharGesto } from './social.js';
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
-import { scheduleSave } from './online.js';
+import { scheduleSave,homeOccupants,homeSupported } from './online.js';
 import { PATRIMONIO } from './balanco.js';
 import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,cleanTour,nextTour,stampTour,decorRoom,safeVisit} from './horizontes.js';
 import { repararTesouro,podeCavar,podeJet,JET_NIVEL } from './aventura.js';
@@ -391,7 +391,8 @@ export class Jogo {
       const D = this.dentro;
       if(D.rest){yield {tipo:'homeStand',label:'⬆ Levantar'};return;}
       yield* homeActivities(D.room,D.p,t);
-      if (D.donoPos && dist(D.donoPos, D.p) < 14) yield { tipo: 'npc', m: D.dono, label: D.dormindo ? `😴 @${D.dono.u} tá dormindo… acordar?` : `💬 Falar com @${D.dono.u}` };
+      const liveOwner=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u);const ownerPos=liveOwner||D.donoPos;
+      if (ownerPos && dist(ownerPos, D.p) < 14) yield { tipo: 'npc', m: D.dono, label: D.dormindo&&!liveOwner ? `😴 @${D.dono.u} tá dormindo… acordar?` : `💬 Falar com @${D.dono.u}` };
       yield { tipo: 'sairCasa', label: D.minha ? '🚪 Sair da minha casa' : '🚪 Sair da casa' };return;
     }
 
@@ -682,7 +683,7 @@ return;}
     const minha = this.morador && dono.u === this.morador.u;
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
-    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
+    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.stopRoute();this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
     this.journalMark('home');if(minha)this.ui.marcoInicial?.('casa');this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   // conversa com quem dá pista: quest, pista do passo atual ou uma dica da cidade
@@ -708,7 +709,7 @@ return;}
     this.ui.entrouPosto(this.dentro); this.ui.tutorial('posto');
   }
   sairDeCasa() {
-    const f = this.dentro.fora; this.dentro = null; this.alvo = null;this.rota=[]; this.p.vx = this.p.vy = 0;
+    if(!this.dentro)return;const f=this.dentro.fora;this.dentro=null;this.stopRoute();this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
     // sai pra calçada, um passo pra fora da porta
     let pos = { x: f.x, y: f.y };
     for (const dy of [7, 9, 5, 3]) if (this.livre(f.x, f.y + dy, 'pe')) { pos = { x: f.x, y: f.y + dy }; break; }
@@ -736,9 +737,10 @@ return;}
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.posto || D.qg ? 1.3 : 1.8;
     if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else desenharInterior(P, ctx, D.room, t);
-    const ents = [];
+    const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
+    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving}),x,y+1,p.look,t,gestoAtual(p))});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
-    if (D.donoPos) ents.push({ y: D.donoPos.y, f: () => {
+    if (D.donoPos&&!ownerOnline) ents.push({ y: D.donoPos.y, f: () => {
       const lk = restoreCatGift(D.dono.u,D.dono.look || outfitOf(D.dono));
       if (D.dormindo) { desenharBoneco(P, D.donoPos.x, D.donoPos.y, lk, t, { corte: D.donoPos.y - 7 }); const cama = D.room.moveis.find(f => f.tipo === 'cama'); P(cama.x + 1, D.donoPos.y - 7, cama.w - 2, 8, cama.cor); const zy = D.donoPos.y - 18 - ((t * 5) % 6); pixelText(ctx, 'Z', D.donoPos.x + 4, zy, '#0B2545'); }
       else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
@@ -757,13 +759,15 @@ return;}
     if(D.homeFX&&D.homeFX.until>t)tag(D.homeFX.icon,ox+D.homeFX.x*s,oy+(D.homeFX.y-(2-D.homeFX.until+t)*4)*s,'#F6A9EA');
     if(D.rest)tag(D.rest==='cama'?'Zz':'♪',ox+(D.p.x+5)*s,oy+(D.p.y-8)*s,'#C8B9FF');
     if (D.room.tags) for (const g of D.room.tags) tag(g.txt, ox + g.x * s, oy + g.y * s, g.cor);
-    if (D.donoPos) {
+    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;tag('● '+p.nome,ox+x*s,oy+(y-16)*s,'#64E9D3');if(p.look?.supportTitle)tag(p.look.supportTitle,ox+x*s,oy+(y-20)*s,'#FFD166');}
+    if (D.donoPos&&!ownerOnline) {
       const title=restoreCatGift(D.dono.u,D.dono.look||outfitOf(D.dono)).supportTitle;
       tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');
       if(title)tag(title,ox+D.donoPos.x*s,oy+(D.donoPos.y-19)*s,'#FFD166');
     }
     if(this.p.look?.supportTitle)tag(this.p.look.supportTitle,ox+D.p.x*s,oy+(D.p.y-20)*s,'#FFD166');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
+    if(!D.qg&&!D.posto&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
     ctx.fillText(D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }

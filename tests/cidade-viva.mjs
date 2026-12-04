@@ -115,3 +115,14 @@ assert.deepEqual(objectRecord(null),{});assert.deepEqual(validList({}),[]);asser
 const cityA={populacao:1,moradores:[{u:'ana',n:'Ana',p:'dj'}]},cityB={...cityA,moradores:[{u:'ana',n:'Ana',p:'ti'}]};
 assert.notEqual(citySignature(cityA),citySignature(cityB));assert.equal(citySignature(cityA),citySignature({...cityA}));
 console.log('One-shot game completion, corrupted state helpers and city update detection passed');
+
+const {homeRoom,roomMove,roomVisible,homePeers,movementPacket}=await import('../site/js/salas.js');
+assert.equal(homeRoom('@Ana.Teste'),'home:ana.teste');assert.equal(homeRoom('bad/room'),null);
+assert.deepEqual(roomMove({room:'home:ana',roomV:1,x:48,y:56},'a'),{room:'home:ana',x:48,y:56,roomV:1});
+assert.equal(roomMove({room:'home:ana',roomV:1,x:500,y:800},'a').room,'private:a');
+assert.equal(roomMove({room:'city',x:-1,y:20},'a'),null);
+const mockHomeGame={p:{x:400,y:800,modo:'pe'},dentro:{dono:{u:'ana'},p:{x:48,y:56,gesto:'wave'}}};
+assert.equal(movementPacket(mockHomeGame,true,p=>p.gesto).x,48);assert.equal(movementPacket(mockHomeGame,true,p=>p.gesto).gesto,'wave');assert.equal(movementPacket(mockHomeGame,false,()=>null).x,400);
+const peersRoom=[{id:'a',room:'home:ana',roomV:1,x:48,y:56},{id:'b',room:'home:ana',roomV:1,x:40,y:50},{id:'c',room:'home:bia',roomV:1,x:40,y:50},{id:'d',room:'city',x:40,y:50}];
+assert.deepEqual(homePeers(peersRoom,'home:ana','a').map(p=>p.id),['b']);assert.ok(roomVisible(peersRoom[0],peersRoom[1]));assert.ok(!roomVisible(peersRoom[0],peersRoom[2]));
+console.log('Home movement protocol, legacy fallback and room isolation passed');

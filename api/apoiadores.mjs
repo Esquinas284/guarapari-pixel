@@ -1,9 +1,11 @@
 // Public grants, edited by operator only. No payment information here.
 export const APOIADORES=Object.freeze({
+ lucianasandrinin:{tier:'apoiador',skins:['catwoman'],titles:['Rainha das Sete Sombras'],mural:false},
  // 'arroba': {tier:'premium',skins:['solar'],titles:['Guardião Solar'],aura:'solar',accessory:'estrela',mural:true}
 });
 export const TIERS=Object.freeze({apoiador:{name:'Apoiador',skins:1,aura:false,trail:false},premium:{name:'Premium',skins:1,aura:true,trail:false},lendario:{name:'Lendário',skins:2,aura:true,trail:true}});
 export const SKINS=Object.freeze({
+ catwoman:{name:'Mulher-Gato — Rainha das Sombras',hair:'#11131B',skin:'#E6B69A',coat:'#292B38',dark:'#11121A',accent:'#B5A0E9',motif:'catwoman'},
  solar:{name:'Guardião Solar',hair:'#FFD65C',skin:'#F2C398',coat:'#F6AD35',dark:'#443236',accent:'#FFF1A1',motif:'crown'},
  sombra:{name:'Ninja da Sombra',hair:'#29334A',skin:'#D5AD90',coat:'#6653A3',dark:'#232438',accent:'#B7A5FF',motif:'mask'},
  cristal:{name:'Cavaleiro de Cristal',hair:'#D8F2F5',skin:'#E3BA98',coat:'#379EBA',dark:'#183E58',accent:'#9CF7FF',motif:'armor'},
