@@ -1,3 +1,4 @@
+import { TRAFFIC_SHIFTS, TRAFFIC_EQUIPMENT, availableTrafficEquipment, recordTrafficShift } from './trafego-aereo.js';
 import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, AIR_LIVERIES, AIR_SPOT_IDS, airAvailable, airStage, airComplete, airLiveries, airBoard, airDay, dailyFlight, recordAirDay } from './aviacao.js';
 import { towerSchedule } from './torre.js';
 import { paintAircraft } from './aeroporto-art.js';
@@ -727,7 +728,10 @@ function openAirport(station=null,result=null) {
     ${state.records.voo>=70?`<p class="hint">Voo do dia · ${AIR_JOBS[daily.id].title} · ${daily.name}${state.days[day]?' · '+state.days[day]+'/100':''}</p><button class="btn wide" id="airDaily">Voar no circuito do dia</button>`:'<p class="hint">A licença de cadete libera o circuito do dia.</p>'}
     </section>`;
   const operations=`<section class="airCard"><h3>📡 Torre Costa do Sol</h3><p>${state.tower?'Recorde '+state.tower+'/100':state.records.solo>=70?'Organize quatro pousos e partidas em uma pista.':'A credencial de solo libera a operação de pista.'}</p>
-    <button class="btn wide" id="airTower" ${state.records.solo>=70?'':'disabled'}>Operar a pista</button></section>`;
+    <div class="airActions">
+      <button class="btn" id="airTower" ${state.records.solo>=70?'':'disabled'}>Escala de pista</button>
+      <button class="btn primary" id="airTraffic" ${state.records.solo>=70?'':'disabled'}>Rádio Costa do Sol</button>
+    </div></section>`;
   const paint=`<div class="airFlightProfile"><canvas id="airLiveryPreview" width="96" height="58" aria-label="Prévia do avião"></canvas><div><label for="airLivery">Pintura do avião</label><br><select id="airLivery">${Object.entries(AIR_LIVERIES).map(([id,item])=>`<option value="${id}" ${state.livery===id?'selected':''} ${airLiveries(state).includes(id)?'':'disabled'}>${item.name}</option>`).join('')}</select></div></div>`;
   openSheet(`<h2>✈️ ${esc(title)}</h2><div class="airHero"><b>Linha do horizonte</b><small>${done}/${AIR_STAGES.length} certificações · ${esc(rank)}</small></div>
     <div class="airBoard"><b data-air-traffic></b><time data-air-time></time></div>${summary}
@@ -779,6 +783,7 @@ function openAirport(station=null,result=null) {
     });
     return report;
   }));
+  $('#airTraffic').onclick=()=>use('torre',openTrafficDesk);
   $('#airTour').onclick=()=>use('cabine',()=>runAirActivity('cabine',async ({airTour})=>airTour(staticCv)));
   $('#airWorkLog')?.addEventListener('click',openWorkDesk);
   $('#airUniform')?.addEventListener('click',()=>{jogo.salvarAviacao({...state,uniform:!state.uniform});openAirport(station);});
@@ -799,6 +804,53 @@ function openAirport(station=null,result=null) {
     jogo.som('missao');
     openAirport('solo');
   }));
+}
+
+function openTrafficDesk() {
+  if(!atAirport('torre')||jogo.aviacao.records.solo<70)return;
+  const records=jogo.aviacao.traffic?.records||{};
+  const equipment=availableTrafficEquipment(jogo.aviacao.traffic);
+  openSheet(`<h2>📡 Rádio Costa do Sol</h2>
+    <p>Escolha a ordem dos voos em uma única pista. Um voo que passa da sua janela segue para outro destino. Voos prioritários contam em dobro na pontuação.</p>
+    <label for="trafficGear">Equipamento</label>
+    <select id="trafficGear">${Object.entries(TRAFFIC_EQUIPMENT).map(([id,item])=>`<option value="${id}" ${equipment.includes(id)?'':'disabled'}>${item.name}</option>`).join('')}</select>
+    <p class="hint" id="trafficGearHint"></p>
+    <p class="hint">80 pontos em um turno liberam as luzes da cabeceira. A mesma nota em dois turnos diferentes libera uma janela reserva.</p>
+    <label class="trafficPractice"><input type="checkbox" id="trafficPractice"> Treino com relógio mais lento</label>
+    ${Object.entries(TRAFFIC_SHIFTS).map(([id,shift])=>`<section class="airCard"><h3>${shift.name}</h3><p>${shift.briefing}</p>
+      <p class="hint">${shift.schedule.length} voos · ${records[id]?'Recorde '+records[id]+'/100':'Primeiro turno'}</p>
+      <button class="btn wide" data-traffic-shift="${id}">Iniciar ${shift.name}</button></section>`).join('')}
+    <button class="btn wide" id="trafficBack">Voltar à torre</button>`,'aeroporto');
+  const gear=$('#trafficGear');
+  const showGear=()=>$('#trafficGearHint').textContent=TRAFFIC_EQUIPMENT[gear.value]?.description||'Operação com os tempos normais da pista.';
+  gear.onchange=showGear;
+  showGear();
+  $('#trafficBack').onclick=()=>openAirport('torre');
+  for(const b of body.querySelectorAll('[data-traffic-shift]'))b.onclick=()=>{
+    const id=b.dataset.trafficShift, practice=$('#trafficPractice').checked;
+    const chosen=gear.value;
+    if(!equipment.includes(chosen))return;
+    void runAirActivity('torre',async (_games,active)=>{
+      const {trafficGame}=await import('./trafego-ui.js');
+      if(!active())return;
+      let report,replay;
+      do {
+        replay=false;report=undefined;
+        await trafficGame(staticCv,{id,seed:++airAttempts,equipment:chosen,practice},t=>jogo.som(t),{
+          onReplay:()=>{replay=true;},
+          onFinish:res=>{
+            if(!active())return;
+            const saved=jogo.aviacao.traffic;
+            if(!practice&&res.points>(saved?.records?.[id]||0)){
+              jogo.salvarAviacao({...jogo.aviacao,traffic:recordTrafficShift(saved,id,res.points)});
+            }
+            report={label:practice?'Treino encerrado':'Turno de tráfego concluído',points:res.points};
+          }
+        });
+      }while(replay&&active());
+      return report;
+    });
+  };
 }
 
 let airAttempts=0;
