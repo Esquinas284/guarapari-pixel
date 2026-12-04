@@ -24,6 +24,7 @@
 ## Gestão de directs e comentários (Rafa) — GUA-13
 - **Status (04-Dec-2026 16:27)**: Bot 100% pronto em `bot/src/`, bloqueado por credenciais Meta API externas (token + IG_USER_ID). BLOCKER-GUA-13.md documenta exatamente o que Marina/Léo precisam fazer.
 - **Hand-back trigger**: assim que credenciais chegarem em `bot/.env` e `bot/.token`, Rafa desbloqueia: `node src/main.mjs` responde comentários/DMs como @guaraparipixel.
+- **Connections (04-Dec-2026 16:36)**: Composio habilitado (Instagram, ElevenLabs, Higgsfield) mas MCP falhou → ferramentas não acessíveis via tool. Aguardando Marina carregar credenciais em bot/.env / bot/.token ou via Secrets.
 
 ## Melhorias do jogo (Caio) — GUA-3
 - 2026-12-04: priorização baseada em `docs/MULTIPLAYER_STATUS.md` e `docs/ARQUITETURA-JOGO.md`; não há funil de desistência nem feedback real arquivado. `bot/test/comentarios.json` é fixture de testes e não conta como voz de jogador.
