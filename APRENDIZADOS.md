@@ -18,8 +18,9 @@
 - Próximo passo: auditar a primeira execução e comparar médias por dia/hora somente após cobertura suficiente; manter recomendações em aberto até lá.
 
 ## Padrão de respostas da comunidade (Rafa) — GUA-5
-- **Criado (04-Dec-2026)**: Guia tom de voz em `docs/GUIA-TOM-VOZ.md`. Princípios: pessoa real (sem "olá!", sem robô), local, simpático. Exemplos para jogo/bugs/vídeo/apoio. Checklists para levar pro jogo e pro vídeo. Regra: máx 3 linhas.
-- **Próximo**: aplicar no respondedor de comentários/DMs; medir taxa de conversão (comentário → jogar / → DM / → vídeo) após 2 semanas.
+- **Status (04-Dec-2026 16:39)**: ✅ PRONTO. Guia tone of voice em `docs/GUIA-TOM-VOZ.md` (118 linhas): pessoa real, local, simpático, curto. 6 tipos de resposta (jogo/bugs/vídeo/apoio/crítica/elogio) com exemplos e checklists.
+- **Hand-back**: Rafa pode **começar aplicar agora** na rotina de comentários/directs (manual ou bot quando GUA-13 ativa). Medir taxa de conversão (comentário → jogar / → DM / → vídeo) após 2 semanas.
+- **Dependência**: Bot (GUA-13) ativará quando Marina libera credenciais; enquanto isso, Rafa usa o guia manualmente.
 
 ## Gestão de directs e comentários (Rafa) — GUA-13
 - **Status (04-Dec-2026 16:27)**: Bot 100% pronto em `bot/src/`, bloqueado por credenciais Meta API externas (token + IG_USER_ID). BLOCKER-GUA-13.md documenta exatamente o que Marina/Léo precisam fazer.
