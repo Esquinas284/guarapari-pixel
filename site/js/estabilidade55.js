@@ -28,9 +28,9 @@ export function pursuitTuning(max,style='easy',highway=false){
  const available=Math.max(30,(Number(max)||100)*(style==='easy'?.78:1));
  return {speed:Math.min(highway?110:88,available*(highway?.76:.69)),radius:style==='easy'?35:30,limit:style==='easy'?150:125,loss:style==='easy'?14:10};
 }
-export function updateCapture(capture,d,dt,driving,radius){
+export function updateCapture(capture,d,dt,driving,radius,minRadius=0){
  const c=Math.max(0,Math.min(1,Number(capture)||0)),step=Math.max(0,Math.min(.05,Number(dt)||0));
- return Math.max(0,Math.min(1,c+(driving&&d<radius?step/3:driving&&d<radius*1.7?-step*.025:-step*.1)));
+ return Math.max(0,Math.min(1,c+(driving&&d>=minRadius&&d<radius?step/3:driving&&d>=minRadius&&d<radius*1.7?-step*.025:-step*.1)));
 }
 export function nearestTarget(items,p,r,eligible=()=>true){return items.filter(x=>eligible(x)&&Math.hypot(x.x-p.x,x.y-p.y)<=r).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0]||null;}
 export function hitWindow(progress,hits){const start=hits<3?.63:.72,end=hits<3?1.2:1.13;return {hit:progress>=start&&progress<=end,perfect:Math.abs(progress-.97)<(hits<3?.10:.07),late:progress>end};}

@@ -1,3 +1,4 @@
+import { drawAirTraffic } from './aeroporto-art.js';
 import { CityTraffic } from './cidade-viva.js';
 import {windowIndex,visibleWindows} from './visual52.js';
 import { palmeira,carroAmbiente,barcoVivo,ondas } from './visual.js';
@@ -41,6 +42,8 @@ export class Live {
     const pop = opts.crowd || city.populacao || 0;
     this.scene = { vanishAt: null, vanishDur: 0.9 };
     this.extra = null;
+    this.airSample = {};
+    this.small = !!opts.small;
     this.umbrellas = [];
     if (opts.crowd) {
       const cols = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#FF8C42', '#FFFFFF'];
@@ -202,6 +205,7 @@ export class Live {
 
     // cenas do diretor (vídeos) desenham aqui, no espaço do mundo, antes da luz
     if (this.extra) this.extra(ctx, t, P, view);
+    if (w.airport) drawAirTraffic(ctx,view,t,light,this.small,this.airSample);
 
     // sombras de nuvens passando devagar (de dia)
     if (this.nuvens !== false && light.night < 0.85) {

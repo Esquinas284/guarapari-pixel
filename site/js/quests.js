@@ -1,3 +1,4 @@
+import { AIR_STATIONS } from './aviacao.js';
 import { SPECIALTIES, specialtyBonus } from './mare58.js';
 // Carreira (profissões do jogador, turnos e salário) e Quests (aceitar, cumprir, entregar, títulos) de Guarapari Pixel.
 // Tudo fica no aparelho (e na conta online, que salva as chaves gp_*).
@@ -19,6 +20,7 @@ const frente = id => { const l = L[id]; return l ? { x: (l.x + l.w / 2) * TS, y:
 // ================= PROFISSÕES DO JOGADOR =================
 // jogo: qual jogo de trabalho; onde(ctx): lugar do turno; setor: profissões dos moradores que caem nela
 export const TRABALHOS = {
+  aviador:{ nome:'Aviação', emoji:'✈️', jogo:'aviacao', salario:55, lugar:AIR_STATIONS.solo.nome, onde:()=>AIR_STATIONS.solo },
   medico: { nome: 'Médico(a)', emoji: '🩺', jogo: 'consulta', salario: 70, lugar: 'Posto de Saúde', onde: () => frente('posto-saude'), setores: ['saude'] },
   policial: { nome: 'Policial', emoji: '👮', jogo: 'suspeito', salario: 60, lugar: 'QG da Polícia (ao lado da Câmara)', onde: c => c.qg?.() || c.orla(120), setores: ['ordem'] },
   salvavidas: { nome: 'Salva-vidas', emoji: '🛟', jogo: 'resgate', salario: 55, lugar: 'Posto de salva-vidas', onde: c => c.w.posto ? { x: c.w.posto.x + 4, y: c.w.posto.y + 20 } : c.orla(117), profs: ['salva-vidas'] },

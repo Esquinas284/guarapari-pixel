@@ -66,7 +66,7 @@ try {
   await closeActivity();
   assert.equal(await result(), null);
 
-  const careers = await page.evaluate(async () => Object.entries((await import('./js/quests.js')).TRABALHOS).map(([id, job]) => [id, job.jogo]));
+  const careers = await page.evaluate(async () => Object.entries((await import('./js/quests.js')).TRABALHOS).filter(([id])=>id!=='aviador').map(([id, job]) => [id, job.jogo]));
   assert.equal(careers.length, 14);
   for (const [career, id] of careers) {
     await page.evaluate(id => GP.state().jogo.carreira.trocar(id), career);

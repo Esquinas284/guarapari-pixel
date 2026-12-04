@@ -21,7 +21,7 @@ export function festivalState(value) {
 
 export function festivalAdvance(value, event) {
  const state = festivalState(value), task = FESTIVAL.find(item => item.id === state.active);
- if (task?.event !== event) return null;
+ if (!task || task.event !== event || task.id==='entrega' && !state.carrying) return null;
  const count = Math.min(state.count + 1, task.goal);
  const complete = count === task.goal;
  return { state: { ...state, count, active: complete ? null : state.active, carrying: false, done: complete ? [...state.done, task.id] : state.done }, complete, task };

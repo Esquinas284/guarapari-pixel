@@ -13,7 +13,8 @@ export const ROTEIROS=Object.freeze({
  surfista:['Circuito esportivo','trabalho','carang','corrida'],
  mecanico:['Circuito automotivo','showroom','agencia','mercado'],
  bartender:['Roteiro dos sabores','trabalho','lavoura','cozinha'],
- entregador:['Circuito logístico','quadro','mercado','agencia']
+ entregador:['Circuito logístico','quadro','mercado','agencia'],
+ aviador:['Visita às instalações','aero-solo','aero-cabine','aero-voo']
 });
 export function construirRoteiro(id,points,livre){
  const r=ROTEIROS[id];if(!r)return null;const seen=new Set(),stops=[];
@@ -32,17 +33,29 @@ export function filtrarPontos(list,q){const n=normalizarBusca(q);return list.fil
 const DELIVERY_STOPS = {
  mercado: { name: 'Mercado do Peixe', parcel: 'Envelope verde', choices: ['Envelope verde', 'Caixa azul', 'Sacola laranja'] },
  cozinha: { name: 'Panela de Meaípe', parcel: 'Caixa azul', choices: ['Sacola laranja', 'Caixa azul', 'Envelope verde'] },
- residencia: { name: 'Residência na Praia do Morro', parcel: 'Sacola laranja', choices: ['Caixa azul', 'Envelope verde', 'Sacola laranja'] }
+ residencia: { name: 'Residência na Praia do Morro', parcel: 'Sacola laranja', choices: ['Caixa azul', 'Envelope verde', 'Sacola laranja'] },
+ 'aero-solo': { name: 'Terminal Costa do Sol', parcel: 'Envelope verde', choices: ['Caixa azul','Envelope verde','Sacola laranja'] },
+ museu: { name: 'Museu da cidade', parcel: 'Caixa azul', choices: ['Caixa azul','Sacola laranja','Envelope verde'] },
+ lavoura: { name: 'Casa da Lavoura', parcel: 'Sacola laranja', choices: ['Envelope verde','Sacola laranja','Caixa azul'] }
 };
 
-export function deliveryRun(points, allowed) {
- const stops = ['mercado', 'cozinha', 'residencia'].map(id => {
-  const point = points.find(p => p.id === id);
-  if (!point) return null;
-  const actual = allowed(point);
-  return actual ? { id, x: actual.x, y: actual.y } : null;
- });
- return stops.every(Boolean) ? { stops, index: 0, errors: 0 } : null;
+const DELIVERY_ROUTES = [
+ ['mercado','cozinha','residencia'],
+ ['museu','aero-solo','lavoura'],
+ ['aero-solo','mercado','museu']
+];
+export function deliveryRun(points, allowed, rotation=0) {
+ const first=(Number.isSafeInteger(rotation)&&rotation>=0?rotation:0)%DELIVERY_ROUTES.length;
+ for(let i=0;i<DELIVERY_ROUTES.length;i++){
+  const route=DELIVERY_ROUTES[(first+i)%DELIVERY_ROUTES.length];
+  const stops=route.map(id=>{
+   const point=points.find(p=>p.id===id);
+   const actual=point&&allowed(point);
+   return actual ? {id,x:actual.x,y:actual.y} : null;
+  });
+  if(stops.every(Boolean))return {stops,index:0,errors:0};
+ }
+ return null;
 }
 
 export function deliveryStop(run) {

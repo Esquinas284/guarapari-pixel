@@ -163,3 +163,31 @@ body.chat-open #gInteractions,body:has(#sheet:not(.hidden)) #gInteractions { vis
 #mg:not([data-phase="ready"]) .mgMode { display:none; }
 #mg .mgRetry { margin-bottom:6px; }
 @media (orientation:landscape) and (max-height:460px) { #mg .mgMode { grid-column:2; } }
+
+/* Aviação. Os comandos físicos acompanham o placar em retrato e paisagem. */
+#mg.aviationActivity .mgbox { border-color:#66999d; background:#102d45; }
+#mg.aviationActivity .mgmsg { min-height: 2.8em; }
+#mg.aviationActivity .airControls { display:flex; gap:5px; width:100%; }
+#mg.aviationActivity .airControls:empty,
+#mg.aviationActivity:not([data-phase="play"]) .airControls,
+#mg.aviationActivity:not([data-phase="result"]) .mgbtn { display:none; }
+.airControls button {
+  flex:1; min-width:0; min-height:50px; padding:4px 3px;
+  border:2px solid var(--air-key); border-radius:8px; background:#14364e; color:#f7f3e4;
+  font:700 13px system-ui,sans-serif; touch-action:none;
+}
+.airControls button:active { background:var(--air-key); color:#102837; }
+@media (orientation:landscape) and (max-height:460px) {
+  #mg.aviationActivity .airControls { grid-column:2; }
+}
+#sheet.aeroporto .airHero {
+  padding:14px; border:1px solid #678b9c; border-radius:10px; margin-bottom:12px;
+  background:linear-gradient(152deg,#186b72,#152e4a 68%); color:#fff1d1;
+}
+.airHero small { display:block; margin-top:5px; color:#bce6dc; }
+.airCard { padding:9px 0; border-top:1px solid #71899f55; }
+.airCard h3 { margin:3px 0; }
+.airCard p { margin:5px 0 8px; }
+.airCard button { min-height:44px; }
+
+body.video #onlineStatus { display:none; }

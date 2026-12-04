@@ -1,3 +1,4 @@
+import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, airAvailable, airStage, airComplete, AIR_CYCLE, trafficAt } from './aviacao.js';
 import { FESTIVAL, SPECIALTIES, matchesActivity, joystickVector } from './mare58.js';
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import {GRAPHICS,graphicMode,graphicSettings,cameraTarget,smoothCamera} from './visual52.js';
@@ -617,6 +618,7 @@ function openQuests() {
   const at = jogo.quests.ativas(), disp = jogo.quests.disponiveis(city.moradores), rast = jogo.quests.d.rastreada;
   const onde = m => { const b = BAIRRO[m.b]; return b && m.b !== 'outros' ? b.nome : 'na cidade'; };
   openSheet(`<h2>📜 Diário de missões</h2>
+    <button class="btn wide" id="airStory">✈️ Linha do horizonte · ${AIR_STAGES.filter(id=>(jogo.aviacao.records[id]||0)>=70).length}/5 etapas</button>
     <h3>Em andamento (${at.length})</h3>
     ${at.length ? at.map(({ q, st }) => { const pronta = jogo.quests.pronta(q.id), m = jogo.quests.doador(q, city.moradores);
       return `<div class="quest ${rast === q.id ? 'foco' : ''}"><b>${esc(q.titulo)}</b>
@@ -628,6 +630,7 @@ function openQuests() {
     ${disp.map(({ q, m }) => { const npc = jogo.npcs?.find(n => n.u === m.u), quem = npc ? npc.n : '@' + m.u;
       return `<div class="row" ${npc ? '' : `data-u="${esc(m.u)}"`}><img src="${avatarImg(npc ? { u: npc.u, look: npc.look } : m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com ${esc(quem)}${npc ? '' : ' · ' + esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`; }).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
     <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
+  $('#airStory').onclick=()=>openAirport();
   body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; if(jogo.quests.d.rastreada){jogo.dia.foco=null;jogo.salvarDia();} closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
   body.querySelectorAll('[data-larga]').forEach(b => b.onclick = () => { if (confirm('Desistir dessa quest? Dá pra pegar de novo depois.')) { jogo.quests.abandonar(b.dataset.larga); openQuests(); } });
   body.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation();
@@ -637,6 +640,7 @@ function openQuests() {
 }
 async function previewCareer(id) {
   if (!jogando() || shiftBusy || !Object.hasOwn(TRABALHOS,id)) return;
+  if (id==='aviador') return openAirport();
   shiftBusy=true;
   try {
     const job=TRABALHOS[id];
@@ -677,9 +681,106 @@ function escolherTurno(id,nv){
  });
 }
 let shiftBusy=false;
+function openAirport(station=null,result=null) {
+  if (!jogando()) return;
+  const state=jogo.aviacao, career=jogo.carreira, employed=career.atual==='aviador';
+  const next=airStage(state);
+  const done=AIR_STAGES.filter(id=>(state.records[id]||0)>=70).length;
+  const rank=AIR_JOBS[AIR_STAGES[Math.min(done,AIR_STAGES.length-1)]].name;
+  const at=id=>!!jogo.acaoPonto('aero-'+id);
+  const traffic=trafficAt(jogo.t||0);
+  const phaseNames={aproximacao:'Em aproximação',pouso:'Aterrissando',taxi:'No pátio',portao:'No portão',decolagem:'Decolando',sobrevoo:'Sobrevoando a cidade'};
+  const untilLanding=Math.ceil((16-((jogo.t||0)%AIR_CYCLE)+AIR_CYCLE)%AIR_CYCLE);
+  const trafficStatus=phaseNames[traffic?.phase]||'Aguardando próxima chegada';
+  const routes=AIR_STAGES.map(id=>{
+    const job=AIR_JOBS[id], points=state.records[id]||0;
+    const available=airAvailable(state,id), here=at(job.station);
+    return `<section class="airCard"><small>${esc(job.name)}</small><h3>${esc(job.title)}</h3><p>${esc(job.coach)} · ${esc(job.briefing)}</p>
+    <p class="hint small">${points>=70?'✓ '+esc(job.badge)+' · ':''}${points?'Recorde '+points+'/100':'Meta: 70/100'}${!available?' · etapa anterior necessária':''}</p>
+    <button class="btn ${id===next?'primary ':''}wide" data-air="${id}" ${available?'':'disabled'}>${here?'Iniciar missão':'🧭 Ir a '+AIR_STATIONS[job.station].nome}</button></section>`;
+  }).join('');
+  function choose(id) {
+    const loc=AIR_JOBS[id].station;
+    if (!at(loc)) return navigateTo(AIR_STATIONS[loc],AIR_STATIONS[loc].nome,'aero-'+loc);
+    startAirMission(id);
+  }
+  const summary=result?`<div class="guideAsset" role="status"><b>${result.points>=70?'✓ Missão aprovada':'Treino registrado'} · ${result.points}/100</b><p>${result.pay?'+'+result.pay.moedas+' moedas · +'+result.pay.xp+' XP':result.points>=70?'Certificação registrada no seu diário.':'Para avançar, tente chegar a 70 pontos.'}</p></div>`:'';
+  const uniform=employed&&state.records.solo>=70?'<button class="btn wide" id="airUniform" aria-pressed="'+state.uniform+'">'+(state.uniform?'Guardar uniforme':'Vestir uniforme no aeroporto')+'</button>':'';
+  const employment=employed?`<p class="hint">Nível profissional ${career.nivel('aviador')} · ${career.turnosHoje()} turnos hoje · pagamento de ${career.estimativa('aviador',1,12)} a ${career.estimativa('aviador',3,12)} moedas em turnos aprovados.</p><button class="btn wide" id="airWorkLog">Ver histórico profissional</button>`:'<p class="hint">Qualquer visitante pode treinar e obter as certificações. Contrate-se na Agência para receber pagamento por turno.</p><button class="btn wide" id="airHire">💼 Agência do Trabalhador</button>';
+  openSheet(`<h2>✈️ ${station?esc(AIR_STATIONS[station].nome):AIRPORT.name}</h2><div class="airHero"><b>Linha do horizonte</b><small>${done}/5 certificações · ${esc(rank)}</small></div>${summary}
+    ${next&&station!=='mirante'?'<button class="btn primary wide" id="airNext">'+(at(AIR_JOBS[next].station)?'Iniciar ':'🧭 Próxima missão · ')+AIR_JOBS[next].title+'</button>':''}
+    <p>Religue a cidade pelo céu com Bia, Luísa e Raul.</p>
+    ${station==='mirante'?'<p><b>Rádio da pista</b> · '+trafficStatus+'. Próxima chegada em cerca de '+untilLanding+' s.</p><button class="btn primary wide" id="airObserve">Voltar ao mirante</button>':''}
+    ${station==='mirante'?'':'<button class="btn wide" id="airLook">🔭 Ir ao mirante da pista</button>'}
+    <button class="btn wide" id="airTour">${at('solo')?'🛩️ Embarcar no passeio panorâmico':'🧭 Ir ao terminal para o passeio panorâmico'}</button>
+    ${routes}${!next&&!state.story?`<button class="btn primary wide" id="airClaim">${at('solo')?'Receber prêmio de formatura · 180 moedas e 120 XP':'🧭 Voltar ao terminal para a formatura'}</button>`:state.story?'<p>🏅 Linha do horizonte concluída. Todas as rotas continuam abertas.</p>':''}
+    ${employment}${uniform}
+    <button class="btn wide" id="airBus">🚌 Ônibus para o aeroporto</button>`, 'aeroporto');
+  body.querySelectorAll('[data-air]').forEach(button=>button.onclick=()=>choose(button.dataset.air));
+  $('#airNext')?.addEventListener('click',()=>choose(next));
+  $('#airLook')?.addEventListener('click',()=>navigateTo(AIR_STATIONS.mirante,AIR_STATIONS.mirante.nome,'aero-mirante'));
+  $('#airObserve')?.addEventListener('click',closeSheet);
+  $('#airTour').onclick=async()=>{
+    if(!at('solo'))return navigateTo(AIR_STATIONS.solo,AIRPORT.name,'aero-solo');
+    if(shiftBusy||$('#mg'))return;
+    shiftBusy=true;
+    const player=jogo.p;
+    jogo.stopRoute(false);
+    closeSheet();
+    try {
+      const { airTour }=await import('./aviacao-jogos.js');
+      if(jogando()&&jogo.p===player&&at('solo')&&!$('#mg'))await airTour(staticCv);
+    } catch {
+      toast('Passeio indisponível. Tente novamente no terminal.');
+    } finally {
+      shiftBusy=false;
+    }
+  };
+  $('#airWorkLog')?.addEventListener('click',openWorkDesk);
+  $('#airUniform')?.addEventListener('click',()=>{jogo.salvarAviacao({...state,uniform:!state.uniform});openAirport(station);});
+  $('#airHire')?.addEventListener('click',()=>{openAgencia();body.querySelector('[data-trab="aviador"]')?.scrollIntoView({block:'nearest'});});
+  $('#airBus').onclick=()=>{
+    if (jogo.dentro||jogo.ilha||jogo.corrida) return toast('Volte à cidade para pegar o ônibus.');
+    destinoOnibus='bus-aeroporto';
+    openBusMap();
+  };
+  $('#airClaim')?.addEventListener('click',()=>{
+    if (!at('solo')) return navigateTo(AIR_STATIONS.solo,AIRPORT.name,'aero-solo');
+    if (airStage(jogo.aviacao)||jogo.aviacao.story) return;
+    jogo.salvarAviacao({ ...jogo.aviacao, story:true });
+    prog.ganhar(120,180,'✈️ Linha do horizonte concluída');
+    jogo.som('missao');
+    openAirport('solo');
+  });
+}
+
+let airAttempts=0;
+async function startAirMission(id) {
+  const job=AIR_JOBS[id];
+  if (!job||shiftBusy||$('#mg')||!airAvailable(jogo.aviacao,id)||!jogo.acaoPonto('aero-'+job.station)) return;
+  const player=jogo.p, career=jogo.carreira, active=()=>jogando()&&jogo.p===player&&jogo.carreira===career;
+  shiftBusy=true;
+  jogo.stopRoute(false);
+  closeSheet();
+  try {
+    const { aviationGame } = await import('./aviacao-jogos.js');
+    if (!active()||!jogo.acaoPonto('aero-'+job.station)||$('#mg')) return;
+    const res=await aviationGame(id,t=>jogo.som(t),++airAttempts);
+    if (!res||!active()) return;
+    const before=jogo.aviacao, after=airComplete(before,id,res.pontos);
+    if (after!==before) jogo.salvarAviacao(after);
+    const pay=career.atual==='aviador'&&res.estrelas>0&&res.pontos>=70?finalizarTurno('aviador','aviacao',res):null;
+    openAirport(job.station,{ points:res.pontos,pay });
+  } catch {
+    toast('Não foi possível abrir a atividade. Tente novamente no aeroporto.');
+  } finally { shiftBusy=false; }
+}
+
+
 async function fazerTurno(como = null) {
   if(!jogando()||shiftBusy)return;
   const c=jogo.carreira,id=como||c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
+  if(id==='aviador')return openAirport('solo');
   const player=jogo.p,still=()=>jogando()&&jogo.p===player&&jogo.carreira===c;shiftBusy=true;try{
   await tutorial('turno');if(!still())return;
   const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo||!still())return;
@@ -701,8 +802,8 @@ function finalizarTurno(id, modo, res, como = null) {
   if (pg.visita) setTimeout(()=>{if(still())toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`);},2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if(id==='dj'&&res.pontos>0)jogo.evento('festival:dj');
-  if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
-  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();showShiftResult(tr,pg,res);
+  if (pg.subiu && id!=='aviador') { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
+  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();if(id==='aviador')return pg;showShiftResult(tr,pg,res);
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -956,6 +1057,7 @@ const jogoUI = {
   posto: () => openPosto(),
   agencia: () => openAgencia(),
   turno: como => fazerTurno(como),
+  aviacao: station => openAirport(station),
   delivery: () => openDelivery(),
   async festivalDJ() {
     const result = await this.minigame('ritmo', { nv: 1 });
@@ -1035,7 +1137,7 @@ const jogoUI = {
   async minigame(tipo, op = {}) {
     if($('#mg'))return null;
     document.dispatchEvent(new Event('gp:reset-controls'));jogo.keys.clear();jogo.joy={x:0,y:0};jogo.stopRoute(false);if(jogo.p)jogo.p.moving=false;$('#joy i').style.transform='';
-    if(['pistaTesouro','escavaTesouro'].includes(tipo))return aventura(tipo,t=>jogo.som(t));
+    if(['pistaTesouro','escavaTesouro'].includes(tipo))return aventura(tipo,t=>jogo.som(t),op);
     if (tipo === 'pescar') {
       const pe = await pescar(t => jogo.som(t), { vara: jogo.eco.upg.has('vara'), look: jogo.p?.look, ...op });
       if (pe) toast(`🐟 ${pe.nome} de ${pe.cm} cm pro balde!`);
@@ -1650,18 +1752,18 @@ function searchableActivities() {
     { id: 'pescar', icon: '🎣', label: 'Pesca na praia', terms: 'peixe pescar pescaria vara', pos: jogo.beira(true), tipo: 'pescar' },
     { id: 'pier', icon: '🎣', label: 'Pesca no Píer de Perocão', terms: 'peixe pescar pescaria barco', pos: jogo.pier?.ponta, tipo: 'pescar' },
     { id: 'fresco', icon: '🏓', label: 'Frescobol', terms: 'rally raquete praia esporte', pos: jogo.beira(false), tipo: 'fresco' },
-    ...points.filter(p => ['surf','jet','carang','corrida','barco','gotham','mirante','museu'].includes(p.id)).map(p => ({ id: p.id, icon: p.emoji, label: p.nome, terms: p.label, pos: p, tipo: p.tipo, pointId: p.id }))
+    ...points.filter(p => ['surf','jet','carang','corrida','barco','gotham','mirante','museu','aero-solo','aero-cabine','aero-voo','aero-mirante'].includes(p.id)).map(p => ({ id: p.id, icon: p.emoji, label: p.nome, terms: p.tipo==='aviacao'?p.label+' aeroporto avião piloto comissário aeromoça avião pouso':p.label, pos: p, tipo: p.tipo, pointId: p.id }))
   ];
   return named.filter(a => a.pos).map(a => ({ ...a, distance: Math.ceil(Math.hypot(a.pos.x-jogo.p.x,a.pos.y-jogo.p.y)/TS) }));
 }
 function goToActivity(activity) {
-  const action = jogo.acoesPerto().find(a => a.tipo === activity.tipo && (activity.id !== 'pier' || a.pier));
+  const action = jogo.acoesPerto().find(a => a.tipo === activity.tipo && (activity.tipo !== 'aviacao' || a.pontoId === activity.pointId) && (activity.id !== 'pier' || a.pier));
   if (action) { closeSheet(); return interagir(null, chaveAcao(action)); }
   navigateTo(activity.pos, activity.label, activity.pointId);
 }
 function openGameMenu(){
  const groups=[
- ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival]]],
+ ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['🚓','Central policial',()=>{closeSheet();jogo.policia.central();}],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
@@ -1717,7 +1819,7 @@ function openDelivery(start = false) {
         }
       }
       return null;
-    });
+    }, Number(c.d.contratos?.entregador?.turnos)||0);
     if (!run) return toast('O roteiro está indisponível agora. Você pode fazer uma atividade prática no balcão.');
     c.d.entrega = run;
     c.salvar();
@@ -1767,11 +1869,12 @@ function openDelivery(start = false) {
 function openWorkDesk(){
  if(!jogando())return;const c=jogo.carreira,id=c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
  const n=c.turnosHoje(),log=cleanShiftLog(c.d.log),today=new Date(Date.now()-3*3600000).toISOString().slice(0,10),todayLog=log.filter(v=>new Date(v.at-3*3600000).toISOString().slice(0,10)===today);
- openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button>${id==='entregador'&&deliveryStop(c.d.entrega)?'<button class="btn wide" id="workDelivery">📦 Retomar entregas</button>':''}<button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens',entregas:'Entregas na cidade',comandas:'Comandas de Meaípe'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
+ openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button>${id==='entregador'&&deliveryStop(c.d.entrega)?'<button class="btn wide" id="workDelivery">📦 Retomar entregas</button>':''}<button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens',entregas:'Entregas na cidade',comandas:'Comandas de Meaípe',aviacao:'Aviação'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
  $('#workDelivery')?.addEventListener('click', () => openDelivery());
  $('#workGo').onclick=()=>navigateTo(jogo.localTrabalho(),tr.lugar);$('#workGoals').onclick=()=>openCareerGoals();
 }
 function openCareerGoals(id=jogo.carreira.atual){
+  if (id==='aviador') return openAirport();
   const c=jogo.carreira;if(!TRABALHOS[id])return openAgencia();const t=TRABALHOS[id],goals=c.contratos(id);
   const focus = c.especializacao(id), specs=SPECIALTIES[id];
   const specialization = c.nivel(id)<3 ? '<p class="hint">Especialização disponível no nível profissional 3.</p>' : `<h3>Especialização</h3><p class="hint">A especialização rende 4 XP profissional extra em turnos com pelo menos uma estrela.</p><button class="btn wide" data-specialty="pratica" aria-pressed="${focus==='pratica'}">${focus==='pratica'?'✓ ':''}${specs[0]} · prática</button><button class="btn wide" data-specialty="apoio" aria-pressed="${focus==='apoio'}">${focus==='apoio'?'✓ ':''}${specs[1]} · atendimentos e ordens</button>`;
@@ -1934,7 +2037,19 @@ function updBicoChip() {
     el.textContent = '🌊 Boia ' + (run.index + 1) + '/' + run.gates.length + ' · ' + Math.ceil(60 - run.elapsed) + ' s';
     return;
   }
-  if (jogo.corrida) { const c = jogo.corrida, s = Math.max(0, c.elapsed) / 1000; el.hidden = false; el.innerHTML = c.elapsed < 0 ? '🏁 Largada em '+Math.ceil(-c.elapsed/1000)+'…' : `🚴 Arco ${c.i + 1}/${jogo.cps.length} · <b>${s.toFixed(1)}s</b>${jogo.recordes.corrida ? ` · recorde ${(jogo.recordes.corrida / 1000).toFixed(1)}s` : ''}`; return; }
+  if(jogo.jetTrial) {
+    el.hidden=false;
+    el.textContent='🌊 Passeio de jet ski · '+Math.max(0,Math.ceil(jogo.jetTrial.remaining))+' s';
+    return;
+  }
+  if (jogo.corrida) {
+    const c=jogo.corrida,last=c.splits.at(-1),best=jogo.recordes.corridaSplits?.[c.i-1];
+    const partial=!c.treino&&Number.isFinite(last)&&Number.isFinite(best)&&c.elapsed-last<4200 ? (last-best)/1000 : null;
+    const text=partial!==null?' · parcial '+(partial>=0?'+':'')+partial.toFixed(1)+' s':'';
+    el.hidden=false;
+    el.textContent=c.elapsed<0?'🏁 Largada em '+Math.ceil(-c.elapsed/1000)+'…':`🚴 Arco ${c.i+1}/${c.limit} · ${(c.elapsed/1000).toFixed(1)} s${text}`;
+    return;
+  }
   const al = jogo.ilha || jogo.dentro ? null : jogo.alvoBico();
   if (!al) { el.hidden = !jogo.bicos.lista.length; if (!el.hidden) el.innerHTML = `📜 ${jogo.bicos.lista.length} bico(s)`; return; }
   el.hidden = false; const m = Math.round(Math.hypot(al.x - jogo.p.x, al.y - jogo.p.y) / TS * 4);

@@ -32,6 +32,7 @@ export const PATENTES = [
   { n: 'Tenente-Coronel', s: 'Ten.-Cel.', xp: 6800, req: { presos: 40 }, reqTxt: 'fazer 40 prisões' },
   { n: 'Coronel', s: 'Cel.', xp: 8800, req: { perseguicao: 25 }, reqTxt: 'vencer 25 perseguições' },
 ];
+const ESPACO_ACOMPANHAMENTO = 12;
 const NOME_OC = { perseguicao: 'Perseguição', investigacao: 'Investigação', blitz: 'Blitz', reforco: 'Reforço 190', comunidade:'Achados e perdidos' };
 const EMOJI_OC = { perseguicao: '🚨', investigacao: '🔎', blitz: '🚧', reforco: '📻', comunidade:'🤝' };
 const MEDALHAS = {
@@ -524,8 +525,8 @@ export class Policia {
     if (modo === 'chase') {
       const resta=(A.tuning?.limit||150)-(A.elapsed||0), cerco = Math.round(this.sus.cerco * 100), lon = this.sus.longe > .5;
       el.className = 'chase' + (lon ? ' perde' : '') + (cerco > 60 ? ' quase' : '');
-      q('.pt').textContent = mmss(resta); q('.pbar i').style.width = cerco + '%'; q('.pbar em').textContent = `CERCO ${cerco}%`;
-      q('.pf').textContent = lon ? `⚠️ Perdendo o suspeito! ${Math.max(0,(A.tuning?.loss||14)-this.sus.longe).toFixed(0)} s` : this.sus.fala || '';
+      q('.pt').textContent = mmss(resta); q('.pbar i').style.width = cerco + '%'; q('.pbar em').textContent = `ACOMPANHAMENTO ${cerco}%`;
+      q('.pf').textContent = lon ? `⚠️ Perdendo o suspeito! ${Math.max(0,(A.tuning?.loss||14)-this.sus.longe).toFixed(0)} s` : m < ESPACO_ACOMPANHAMENTO / TS * 4 ? 'Abra espaço e acompanhe o veículo.' : this.sus.fala || '';
       q('.pd').textContent = `📍 ${m} m · ${this.carro?.mod || ''} ${fmtPlaca(this.carro?.placa || '')}`;
     } else {
       el.className = 'ir'; q('.pt').textContent = `${m} m`;
@@ -573,8 +574,8 @@ export class Policia {
       if (s.dx || s.dy) { const alvo = Math.atan2(s.dy, s.dx); let da = alvo - s.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; s.ang += da * Math.min(1, dt * 12); }
     }
     const d = dist(s, p);
-    s.cerco=updateCapture(s.cerco,d,dt,p.modo==='carro',tuning.radius);
-    if(d<tuning.radius&&p.modo==='carro'&&t-s.bat>2){s.bat=t;s.fala='📻 Mantenha a distância e acompanhe o veículo para completar o cerco.';}
+    s.cerco=updateCapture(s.cerco,d,dt,p.modo==='carro',tuning.radius,ESPACO_ACOMPANHAMENTO);
+    if(d>=ESPACO_ACOMPANHAMENTO&&d<tuning.radius&&p.modo==='carro'&&t-s.bat>2){s.bat=t;s.fala='📻 Mantenha a distância e acompanhe o veículo para completar o cerco.';}
     if (d > 220) s.longe += dt; else s.longe = Math.max(0, s.longe - dt * 2);
     if (t - s.falaT > 7) { s.falaT = t; const b = this.bairroEm(s.x, s.y)?.nome || 'a Rodovia do Sol', sent = Math.abs(s.dy) > Math.abs(s.dx) ? (s.dy > 0 ? 'sentido sul' : 'sentido norte') : (s.dx > 0 ? 'sentido praia' : 'sentido rodovia');
       s.fala = pick(Math.random, [`📻 Central: suspeito passando por ${b}, ${sent}.`, `📻 Câmera da prefeitura viu o ${this.carro.mod} em ${b}!`, `📻 Atenção, ${this.pat.s} ${this.nome()}: ele tá ${sent}, cuidado com pedestre!`, `📻 Testemunha diz que ele furou o sinal em ${b}.`]); }

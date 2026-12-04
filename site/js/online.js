@@ -35,7 +35,7 @@ export function markHydrated() { stateHydrated = true; }
 export function initialRestoreChoice(cloud, meta, local, hydrated) {
   if (!hydrated) return 'apply';
   if (meta?.id === cloud.id && meta.version === cloud.version) return 'keep';
-  if (!Object.keys(cloud.state || {}).length) return meta?.id && meta.id !== cloud.id && cloud.identity ? 'choose' : 'keep';
+  if (!Object.keys(cloud.state || {}).length) return meta?.id && meta.id !== cloud.id && cloud.u ? 'choose' : 'keep';
   const state = cloud.state;
   return Object.keys(state).length === Object.keys(local).length &&
     Object.entries(state).every(([key, value]) => local[key] === value) ? 'keep' : 'choose';

@@ -34,7 +34,7 @@ export function evaluateOrders(orders,state){
  return {pontos,max:40,estrelas:ratio>=.85?3:ratio>=.6?2:ratio>=.3?1:0,errors:state.errors,orders:orders.length};
 }
 export function cleanShiftLog(raw){
- return (Array.isArray(raw)?raw:[]).filter(v=>v&&Object.hasOwn(PLANTOES,v.id)&&['classico','casos','ordens','entregas','comandas'].includes(v.mode)&&Number.isFinite(v.at)&&Number.isFinite(v.stars)&&Number.isFinite(v.coins)&&Number.isFinite(v.xp)).slice(0,30).map(v=>({id:v.id,mode:v.mode,at:v.at,stars:Math.max(0,Math.min(3,Math.floor(v.stars))),coins:Math.max(0,Math.floor(v.coins)),xp:Math.max(0,Math.floor(v.xp))}));
+ return (Array.isArray(raw)?raw:[]).filter(v=>v&&(Object.hasOwn(PLANTOES,v.id)||v.id==='aviador')&&['classico','casos','ordens','entregas','comandas','aviacao'].includes(v.mode)&&Number.isFinite(v.at)&&Number.isFinite(v.stars)&&Number.isFinite(v.coins)&&Number.isFinite(v.xp)).slice(0,30).map(v=>({id:v.id,mode:v.mode,at:v.at,stars:Math.max(0,Math.min(3,Math.floor(v.stars))),coins:Math.max(0,Math.floor(v.coins)),xp:Math.max(0,Math.floor(v.xp))}));
 }
 export function addShiftLog(raw,id,mode,res,pay,at=Date.now()){return cleanShiftLog([{id,mode,at,stars:Number(res.estrelas)||0,coins:pay.moedas,xp:pay.xp},...cleanShiftLog(raw)]);}
 export function serviceOrders(id,nv,som=()=>{}){

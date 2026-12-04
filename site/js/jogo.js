@@ -1,3 +1,4 @@
+import { AIR_STATIONS, AIRPORT_RANGE, airState, airportBlocked, inAirport } from './aviacao.js';
 import { eventoAgora } from './eventos.js';
 import { FESTIVAL, festivalState, festivalAdvance, selectReplacement } from './mare58.js';
 import { deliveryStop } from './campo.js';
@@ -43,6 +44,11 @@ import { gerarIlha, ILHAS, BICHOS, livreIlha, tileIlha, IT, desenharIlhaViva } f
 import { gerarInterior, desenharInterior, livreDentro, naPorta, posCama, posSofa, ROOM_W, ROOM_H, gerarPosto, desenharPosto, indoorRoute, homeActivities } from './casa.js';
 import { Policia, QG_PORTA, desenharQG } from './policia.js';
 
+const AIR_CREW = {
+  solo:{...lookPadrao(),skin:'#C98E66',hair:'#352A28',shirt:'#2E86C1',pants:'#202833'},
+  cabine:{...lookPadrao(),skin:'#A56B45',shirt:'#2EC4B6',pants:'#202833',hs:'rabo'},
+  voo:{...lookPadrao(),skin:'#E8B48F',shirt:'#FFFFFF',pants:'#202833',hatT:'bone',hatColor:'#2E86C1'}
+};
 const NEAR = 14;
 const L_CAMARA = LANDMARKS.find(l => l.id === 'camara');
 const PRAIAS = [...LANDMARKS, ...AREAS_INFO].filter(l => l.praia).map(l => l.id);
@@ -121,7 +127,7 @@ const dist = (a,b) => a&&b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
 
 export class Jogo {
   constructor(refs, ui) {
-    this.ui = ui; this.festival = festivalState(ls.get('gp_festival', {})); this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.carreira = new Carreira(); this.quests = new Quests(ui); this.policia = new Policia(this); this.setRefs(refs);
+    this.ui = ui; this.aviacao = airState(ls.get('gp_aviacao', {})); this.festival = festivalState(ls.get('gp_festival', {})); this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.carreira = new Carreira(); this.quests = new Quests(ui); this.policia = new Policia(this); this.setRefs(refs);
     this.questAlvo = () => this.quests.alvo(this.ctxQuest(), this.city.moradores, this.gente);
     this.on = false; this.p = null; this.alvo = null; this.keys = new Set(); this.joy = { x: 0, y: 0 }; this.run = false;
     this.album = new Set(ls.get('gp_album', []));
@@ -277,7 +283,10 @@ export class Jogo {
     if(skinLegada(m?.u)||look?.catGiftV===1){salvos[chave]=look;ls.set('gp_looks',salvos);}
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
+    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+      if (this.livre(pos.x,pos.y,'pe')) { x = pos.x; y = pos.y; }
+      else if (this.w.airport && airportBlocked(pos.x,pos.y)) ({ x,y } = AIR_STATIONS.solo);
+    }
     this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.driveStyle=driveMode(ls.get('gp_drive_style','easy'));this.dentro = null; this.policia.restaurar(); this.ui.hud();
   }
@@ -287,6 +296,8 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
+  salvarAviacao(value) { this.aviacao = airState(value); ls.set('gp_aviacao',this.aviacao); }
+
   viajarOnibus(origem,destino){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
@@ -294,7 +305,7 @@ export class Jogo {
     if(!Number.isFinite(x)||!Number.isFinite(y))return false;
     const pr = this.pier; if (pr && x >= pr.x0 && x <= pr.x1 && y >= pr.y0 && y <= pr.y1) return modo === 'pe' || modo === 'bike';
     if(modo==='jet')return marJet(this.w,x,y);
-    if(bloqueioSocial(this.w.social,x,y))return false;
+    if(bloqueioSocial(this.w.social,x,y)||(this.w.airport&&airportBlocked(x,y)))return false;
     const tx = Math.floor(x / TS), ty = Math.floor(y / TS);
     if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return false;
     if (!terreno(modo, this.w.get(tx, ty))) return false;
@@ -500,7 +511,12 @@ return;}
       const job=passo?.ev?.startsWith('turno:')&&passo.ev.split(':')[1];
       if(job&&job!=='policial'&&TRABALHOS[job]) {const loc=this.localTrabalho(job);if(loc&&dist(loc,p)<18)yield {tipo:'turno',como:job===this.carreira.atual?null:job,missao:true,label:TRABALHOS[job].emoji+' Trabalhar de '+TRABALHOS[job].nome+' (missão)'};}
     }
-    if (!this.dentro && p.modo === 'pe' && this.carreira.atual && this.carreira.atual !== 'policial') { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); yield { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
+    if (this.w.airport && p.modo==='pe') {
+      for (const [id,loc] of Object.entries(AIR_STATIONS)) if (dist(loc,p)<=AIRPORT_RANGE) {
+        yield { tipo:'aviacao', pontoId:'aero-'+id, label:loc.emoji+' '+loc.label };
+      }
+    }
+    if (!this.dentro && p.modo === 'pe' && this.carreira.atual && !['policial','aviador'].includes(this.carreira.atual)) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); yield { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
     if (!this.dentro && p.modo === 'pe') for (const id of this.quests.turnosPedidos()) { if (id === this.carreira.atual || id === 'policial') continue; const lt = this.localTrabalho(id); if (lt && dist(lt, p) < 16) yield { tipo: 'turno', como: id, missao:true,label: `${TRABALHOS[id].emoji} Fazer o turno de ${TRABALHOS[id].nome} (quest)` }; }
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) yield { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) yield { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
@@ -604,16 +620,16 @@ return;}
       ['qg','🚓','QG da Polícia','Carreira policial e ocorrências',QG_PORTA,12,'pol:entrar'],
       ['mirante','🔭','Mirante','Ver paisagem',this.mirante,11,'mirante'],
       ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
-      ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,this.carreira.atual==='policial'?'pol:entrar':'turno'],
+      ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,this.carreira.atual==='policial'?'pol:entrar':this.carreira.atual==='aviador'?'aviacao':'turno'],
       ['casa','🏠','Minha casa','Entrar em casa',home?{x:home.x*TS+8,y:home.y*TS+15}:null,7,'casa']
-    ].filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
+    ].concat(this.w.airport?Object.entries(AIR_STATIONS).map(([id,p])=>['aero-'+id,p.emoji,p.nome,p.label,p,AIRPORT_RANGE,'aviacao']):[]).filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
   }
   acaoPonto(id){
     if(!this.on||this.dentro||this.ilha||this.corrida||this.p.gesto==='sit'||this.p.modo!=='pe')return null;
     const p=this.pontosGuia().find(x=>x.id===id);
     if(!p||!podeInteragir(p,this.p,this.p.modo,p.limite))return null;
     if(id==='casa'){const lot=this.portaPerto(7);if(!lot?.moradores?.some(m=>m.u===this.morador?.u))return null;return {tipo:'minhaCasa',lot,label:p.label};}
-    return {tipo:p.tipo,label:p.label};
+    return {tipo:p.tipo,label:p.label,...(p.tipo==='aviacao'?{pontoId:id==='trabalho'?'aero-solo':id}:{})};
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
@@ -660,6 +676,7 @@ return;}
       try { localStorage.setItem('gp_vacina', '1'); } catch {} this.som('missao'); this.prog?.ganhar(50, 0, '💉 Vacina da gripe'); this.quests.ganharTitulo('Vacinado(a)'); this.evento('vacina'); return this.ui.toast('💉 Picadinha rápida! Ganhou o título «Vacinado(a)»'); }
     if (a.tipo === 'farmacia') return this.ui.farmacia();
     if (a.tipo === 'deliverParcel') return this.ui.delivery();
+    if (a.tipo === 'aviacao') return this.ui.aviacao(a.pontoId?.slice(5)||'solo');
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
     if (a.tipo === 'gotham') { this.evento('gotham'); return this.ui.gotham(); }
@@ -752,7 +769,7 @@ return;}
       this.recordePeixe(result);
       if (options.pier) this.evento('pier');
       this.eco.add(result.id);
-      const xp = { comum: 10, bom: 20, raro: 40, 'LENDÁRIO': 90 }[result.raro] || 10;
+      const xp = { comum: 10, bom: 20, raro: options.ilha ? 45 : 40, 'LENDÁRIO': 90 }[result.raro] || 10;
       this.prog?.ganharRepetivel('pesca', xp, 0, '🎣 ' + result.nome);
       this.peixes[result.id] = (this.peixes[result.id] || 0) + 1;
       ls.set('gp_peixes', this.peixes);
@@ -1172,8 +1189,13 @@ return;}
     if (a.tipo === 'tesouro') {
       if(this.tesouro)return this.ui.toast('Tesouro já encontrado.');
       if (!(this.eco.tem('mapa') || this.eco.museu.has('mapa'))) return this.ui.toast('❌ Sem o Mapa do tesouro de 1677 você não sabe onde cavar. Procure cavando os pontos brilhando no continente!');
-      if(!podeCavar(this.quests.d.ativas['tesouro-2'],this.eco.tem('mapa')||this.eco.museu.has('mapa'),this.pistaTesouro,this.tesouro))return this.ui.toast('🗼 Falta decifrar a pista no farol.');const ok=await this.ui.minigame('escavaTesouro');if(!ok||this.tesouro)return;
-      this.tesouro = true; ls.set('gp_tesouro', true); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');this.ui.registrarTesouro?.();
+      if(!podeCavar(this.quests.d.ativas['tesouro-2'],this.eco.tem('mapa')||this.eco.museu.has('mapa'),this.pistaTesouro,this.tesouro))return this.ui.toast('🗼 Falta decifrar a pista no farol.');
+      const ilha=this.ilha;
+      const ok=await this.ui.minigame('escavaTesouro',{
+        camada:ls.get('gp_camadas_tesouro',0), guardarCamada:n=>ls.set('gp_camadas_tesouro',n)
+      });
+      if(!ok||this.tesouro||this.ilha!==ilha||!this.on)return;
+      this.tesouro = true; ls.set('gp_tesouro', true); ls.set('gp_camadas_tesouro',0); this.som('missao'); G(400, 1200, '💰 TESOURO DE 1677'); this.evento('tesouro');this.ui.registrarTesouro?.();
       return this.ui.banner('💰 Você achou o tesouro de 1677!', 'Um baú cheio de moedas antigas.  +1.200 🪙');
     }
     if (a.tipo === 'poca') {
@@ -1222,6 +1244,13 @@ return;}
       P(ag.x - 1, ag.y - 12, 1, 12, '#555'); P(ag.x - 9, ag.y - 19, 18, 8, '#0B2545'); P(ag.x - 9, ag.y - 19, 18, 1, '#2E86C1'); pixelText(ctx, 'VAGAS', ag.x - 9 + 0.5, ag.y - 18, '#FFD166'); } }
     if (this.on && this.carreira.atual && !this.dentro) { const lt = this.localTrabalho(); if (lt && lt.y > view.y - 20 && lt.y < view.y + view.h + 20) { // marca do teu lugar de trabalho
       const b = Math.abs(Math.sin(t * 3)) * 2; P(lt.x - 4, lt.y + 2, 9, 1, 'rgba(255,209,102,.7)'); P(lt.x - 3, lt.y - 9 - b, 7, 5, '#8A5A35'); P(lt.x - 1, lt.y - 10 - b, 3, 1, '#5A3A22'); P(lt.x - 3, lt.y - 7 - b, 7, 1, '#FFD166'); } }
+    if (this.w.airport) for (const [id,pos] of Object.entries(AIR_STATIONS)) {
+      if (pos.x < view.x-18 || pos.x > view.x+view.w+18 || pos.y < view.y-20 || pos.y > view.y+view.h+20) continue;
+      const x=pos.x, y=pos.y, coach=AIR_CREW[id];
+      P(x-4,y+2,9,1,'#d5e6d1');
+      if (coach) desenharBoneco(P,x+5,y-4,coach,t,{ front:true });
+      else { P(x+4,y-7,1,9,'#3b5961');P(x+2,y-7,6,2,'#226173');P(x+7,y-7,1,1,'#a2beb9'); }
+    }
     if (this.buracos && !this.dentro) { const at = this.quests.buracosAtivos(); for (const b of this.buracos) { if (b.y < view.y - 20 || b.y > view.y + view.h + 20) continue; if (at.has(b.id)) desenharBuraco(P, b, t, false); else if (this.cavados.has(b.id)) desenharBuraco(P, b, t, true); } }
     if (this.npcs && !this.dentro) for (const n of this.npcs) { if (n.y < view.y - 30 || n.y > view.y + view.h + 30) continue;
       if (n.agua) { P(n.x - 5, n.y + 1, 11, 1, 'rgba(255,255,255,.75)'); desenharBoneco(P, n.x, n.y + 2, n.look, t, { corte: Math.round(n.y) - 1 }); P(n.x + 3, n.y - 12, 1, 5, '#FFD166'); }
@@ -1293,7 +1322,12 @@ return;}
     if (p.nadando) {
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
-    } else desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look,t,{walk:p.moving,ang:p.ang,pose,stride:p.stride}),x,y+1,p.look,t,gestoAtual(p),p.gestoInicio);
+    } else {
+      const uniform = this.carreira.atual==='aviador' && this.aviacao.uniform && this.aviacao.records.solo>=70 && inAirport(x/TS,y/TS) &&
+        !p.look.supportSkin && !['naruto','kiss'].includes(p.look.skinPresente);
+      const look = uniform ? {...p.look, fantasia:'nenhuma',shirt:'#FFFFFF',pants:'#223A52',hatT:'bone',hatColor:'#246C79',estampa:'lisa'} : p.look;
+      desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,look,t,{walk:p.moving,ang:p.ang,pose,stride:p.stride}),x,y+1,look,t,gestoAtual(p),p.gestoInicio);
+    }
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {

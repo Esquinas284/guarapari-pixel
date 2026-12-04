@@ -1,3 +1,4 @@
+import { paintAirport } from './aeroporto-art.js';
 import {facadeStyle} from './visual52.js';
 import { desenharEspacos } from './social.js';
 import { copa,quiosque } from './visual.js';
@@ -664,6 +665,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);
   for (const lot of occupied) drawHouse(ctx, lot.x * TS, lot.y * TS, lot.moradores.length, hashStr('lot' + lot.id), info.windows, lot.b);
   drawLandmarks(ctx, info);
+  if(world.airport) paintAirport(ctx);
   desenharEspacos(ctx,world.social,(x,y,w,h,c)=>P(ctx,x,y,w,h,c),pixelText);
   if(ctx.hd){for(const l of LANDMARKS){if(!['radium','igreja','camara','posto-saude','qg-policia'].includes(l.id))continue;const x=l.x*TS,y=l.y*TS,w=l.w*TS,h=l.h*TS;P(ctx,x+1,y+h,w-1,1,'#B9B9AD');P(ctx,x+2,y+h+1,w-3,1,'rgba(24,46,57,.2)');for(let k=3;k<w-3;k+=9){P(ctx,x+k,y+h-2,3,.5,'rgba(250,245,219,.6)');} } }
   if (opts.fences) for (const [i, b] of BAIRROS.entries()) if (unfounded.has(i)) drawFence(ctx, b, stats[b.id].count);

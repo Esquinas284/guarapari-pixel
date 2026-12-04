@@ -28,6 +28,7 @@ jobs:
         run: |
           find site/js -name '*.js' -print0 | xargs -0 -n1 node --experimental-default-type=module --check
           node --experimental-default-type=module tests/cidade-viva.mjs
+          node --experimental-default-type=module tests/aviacao.mjs
       - name: Testes do servidor (banco isolado e WebSocket)
         run: |
           npm ci --prefix api

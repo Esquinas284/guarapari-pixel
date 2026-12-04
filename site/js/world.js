@@ -1,3 +1,4 @@
+import { AIRPORT, inAirport } from './aviacao.js';
 import { criarEspacos } from './social.js';
 import { gerarParadas } from './onibus.js';
 // Geografia estilizada de Guarapari (norte no topo, mar a leste).
@@ -178,6 +179,16 @@ export function buildWorld() {
   // Cada rua tem um bloco válido para os veículos estacionados já existentes.
   for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++)if(get(x,y)===T.STREET)streetBlock[y*MAP_W+x]=0;
 
+  // O aeroporto ocupa terras públicas fora dos bairros. Os lotes e seus IDs ficam intactos.
+  const { terrain:bounds, accessY } = AIRPORT;
+  for (let y=bounds.y;y<bounds.y+bounds.h;y++) for (let x=bounds.x;x<bounds.x+bounds.w;x++) {
+    if (inAirport(x,y)) set(x,y,T.PLAZA);
+  }
+  for (let y=accessY-1;y<=accessY+1;y++) for (let x=21;x<rodoviaInicio(y);x++) {
+    set(x,y,T.STREET);
+    const i=y*MAP_W+x;vias[i]=3;eixo[i]=1;streetBlock[i]=0;
+  }
+
   // Coqueiros: na primeira faixa de areia, espaçados de forma determinística
   const palms = [];
   for (let y = 2; y < MAP_H - 2; y++) {
@@ -186,5 +197,5 @@ export function buildWorld() {
     if (y % 3 === 0 && hash2(y, 1, 77) < 0.7) palms.push({ x: coast[y], y, s: hash2(y, 2, 78) });
   }
 
-  const world={g,get,coast,sandW,lots,lotMap,owner,streetBlock,bairroLots,palms,vias,eixo,equipamentos};world.social=criarEspacos(world,T,MAP_W,MAP_H,8);world.paradas=gerarParadas(world,BAIRROS,LANDMARKS,8,T,MAP_W,MAP_H);return world;
+  const world={airport:AIRPORT,g,get,coast,sandW,lots,lotMap,owner,streetBlock,bairroLots,palms,vias,eixo,equipamentos};world.social=criarEspacos(world,T,MAP_W,MAP_H,8);world.paradas=gerarParadas(world,BAIRROS,LANDMARKS,8,T,MAP_W,MAP_H);return world;
 }
