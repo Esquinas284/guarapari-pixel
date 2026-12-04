@@ -23,12 +23,17 @@ test('login com @ e PIN', async () => {
     r = await req('/api/login', { u: '@Ana.Teste' });
     assert.equal(r.status, 200); assert.equal(r.b.u, 'ana.teste'); assert.equal(r.b.morador.n, 'Ana');
     const t1 = r.b.token, conta = r.b.id;
+    const code = r.b.recovery;
+    assert.ok(typeof code === 'string' && code.length >= 32);
+    const recovery = await req('/api/session', { recovery: code });
+    assert.equal(recovery.status, 200);
+    assert.equal(recovery.b.id, conta);
     // salva progresso
     const st = await req('/api/state', null, t1, 'GET'); assert.equal(st.b.u, 'ana.teste');
     const put = await req('/api/state', { version: st.b.version, state: { gp_xp: '120' } }, t1, 'PUT'); assert.equal(put.status, 200);
     // outro aparelho, sem PIN: mesma conta, mesmo progresso
     r = await req('/api/login', { u: 'ana.teste' });
-    assert.equal(r.status, 200); assert.equal(r.b.id, conta); assert.equal(r.b.state.gp_xp, '120');
+    assert.equal(r.status, 200); assert.equal(r.b.id, conta); assert.equal(r.b.state.gp_xp, '120'); assert.equal(r.b.recovery, undefined);
     // protege com PIN
     assert.equal((await req('/api/pin', { pin: '12a4' }, t1)).status, 400);
     assert.equal((await req('/api/pin', { pin: '2468' }, t1)).status, 200);

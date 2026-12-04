@@ -53,6 +53,10 @@ function connect(){
   sock.onmessage=e=>{if(ws!==sock)return;try{
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
+    if (m.type === 'police_assist' || m.type === 'police_assist_done') {
+      game?.policia?.ouvirRadio(m);
+      return;
+    }
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
     if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const sameRoom=old?.room===p.room;const especial=p.nome==='@o.yagoporto'&&p.fundador===true;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,...gestureClock({...p,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null},old),dx:sameRoom?(old?.dx??p.x):p.x,dy:sameRoom?(old?.dy??p.y):p.y});}status();}
   }catch{}};
@@ -62,6 +66,11 @@ function connect(){
     chatCb?.();
   };sock.onerror=()=>{if(ws===sock)sock.close();};
 }
+export function sendPolice(type, ref) {
+  if (!features.policeAssist || !authenticated || ws?.readyState !== 1) return false;
+  ws.send(JSON.stringify({type, ref}));
+  return true;
+}
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].filter(isPublicPeer).map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
 export function nearbyPlayers(pos,r=15){return [...peers.values()].filter(p=>isPublicPeer(p)&&Math.hypot(p.x-pos.x,p.y-pos.y)<r).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y)-Math.hypot(b.x-pos.x,b.y-pos.y));}
@@ -69,7 +78,7 @@ export function homeSupported(){return !!features.homeRooms;}
 export function homeSocialSupported(){return !!features.homeSocial;}
 export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
 setInterval(()=>{
- if(!game||!authenticated||ws?.readyState!==1)return;
+ if(document.hidden||!game||!authenticated||ws?.readyState!==1)return;
  if(!game.on){if(!left&&!stopped){try{ws.send(JSON.stringify({type:'leave'}));left=true;peers.clear();sentMove='';}catch{}}return;}
  const p=game.p;if(!p||ws.bufferedAmount>32768)return;
  const packet=movementPacket(game,homeSupported(),gestoAtual);if(!packet)return;
@@ -98,14 +107,17 @@ export function openAccount(){
 };
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(ready&&!stopped&&!authenticated)connect();});window.addEventListener('pagehide',()=>save());
 
-setInterval(()=>{if(ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});},15000);
+setInterval(()=>{if(!document.hidden&&ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});},15000);
 // ---- entrar com o @ do Instagram (moradores). Guarda o @ confirmado pelo servidor; o PIN é opcional.
 export function meuArroba(){try{return JSON.parse(localStorage.getItem('gp_arroba')||'null');}catch{return null;}}
 export async function entrarComArroba(u,pin){
   const b=await request('/api/login',{method:'POST',body:JSON.stringify({u,pin:pin||undefined})});
   ready=false;stopped=true;try{ws?.close();}catch{}
   localStorage.setItem('guarapari_backup_before_login',JSON.stringify(snapshot()));
-  token=b.token;localStorage.setItem(KEY,token);localStorage.removeItem(REC);apply(b);identidadeConfirmada={u:b.u,temPin:!!b.temPin};
+  token=b.token;localStorage.setItem(KEY,token);
+  if (b.recovery) localStorage.setItem(REC,b.recovery);
+  else if (b.id !== accountId) localStorage.removeItem(REC);
+  apply(b);identidadeConfirmada={u:b.u,temPin:!!b.temPin};
   localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));localStorage.setItem('gp_eu',JSON.stringify({u:b.u}));
   return b;
 }

@@ -3,7 +3,7 @@
   "type": "module",
   "scripts": {
     "start": "node multiplayer.mjs",
-    "test": "node --test multiplayer.test.mjs login.test.mjs chat.test.mjs conquistas.test.mjs homes.test.mjs",
+    "test": "node --test multiplayer.test.mjs login.test.mjs chat.test.mjs conquistas.test.mjs homes.test.mjs aviso.test.mjs",
     "relatorio:tesouro": "node relatorio-tesouro.mjs"
   },
   "dependencies": {
