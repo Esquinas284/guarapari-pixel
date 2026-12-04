@@ -91,3 +91,5 @@
  body.jogando #polRadio,body.jogando #polHud{top:calc(var(--gp-top) + 45px)!important;max-width:320px}
  #sheet:not(.hidden){max-height:calc(var(--gp-visible-h,100vh) - 16px)}
 }
+
+body.jogando #gCorrer[data-driving="true"]{touch-action:manipulation;min-height:44px}

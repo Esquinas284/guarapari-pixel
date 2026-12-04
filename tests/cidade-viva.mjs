@@ -81,3 +81,17 @@ assert.equal(segmentFree({x:0,y:0},{x:10,y:0},()=>true),true);
 assert.equal(segmentFree({x:NaN,y:0},{x:10,y:0},()=>true),false);
 assert.equal(ordenarAcoes([{tipo:'onibus'},{tipo:'homeStand'}])[0].tipo,'homeStand');
 console.log('GPS saved places, path distance, collision and priority regressions passed');
+
+const {driveVelocity,moveCar,steeringAngle,driveMode}=await import('../site/js/direcao.js');
+const model=perfilCarro('popular'),openRoad=()=>true;
+let carState={x:0,y:0,vx:0,vy:0};
+for(let k=0;k<120;k++)Object.assign(carState,driveVelocity(carState,{dx:1,dy:0},model,.05,{mode:'easy',terrain:1,free:openRoad}));
+assert.ok(carState.vx>model.max*.7&&carState.vx<model.max*.8);
+const beforeTurn=carState.vx;Object.assign(carState,driveVelocity(carState,{dx:0,dy:1},model,.05,{mode:'easy',terrain:1,free:openRoad}));assert.ok(carState.vx<beforeTurn*.6&&carState.vy>0);
+for(let k=0;k<15;k++)Object.assign(carState,driveVelocity(carState,{dx:0,dy:0},model,.05,{mode:'easy',terrain:1,free:openRoad}));assert.equal(Math.hypot(carState.vx,carState.vy),0);
+const wall=moveCar({x:3,y:0,vx:100,vy:40},.05,(x,y)=>x<5,'easy');assert.ok(wall.x<5&&wall.y>0&&wall.vx===0);
+const clear=moveCar({x:0,y:0,vx:100,vy:0},.05,openRoad,'easy');assert.equal(clear.x,5);assert.equal(clear.blocked,false);
+assert.ok(steeringAngle(0,0,40,.05,'easy')>steeringAngle(0,0,40,.05,'sport'));
+assert.equal(driveMode('invalid'),'easy');
+let slow={x:0,y:0,vx:0,vy:0};for(let k=0;k<100;k++)Object.assign(slow,driveVelocity(slow,{dx:.25,dy:0},model,.05,{mode:'easy',terrain:1,free:openRoad}));assert.ok(slow.vx>0&&slow.vx<model.max*.25);
+console.log('Car steering, braking, speed modes, precise throttle and swept collision tests passed');

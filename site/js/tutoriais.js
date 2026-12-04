@@ -14,7 +14,7 @@ const TUT = {
   quadro: ['📋', 'Quadro de Pedidos', ['Moradores de verdade pedem coisas todo dia.', 'Tendo o item na mochila, toque em <b>Entregar</b>.', 'Paga bem e aumenta a amizade.']],
   cozinha: ['🍲', 'Panela de Meaípe', ['Junte os ingredientes e cozinhe.', 'Consulte o preço atual no mercado. Os moradores gostam de ganhar pratos.']],
   museu: ['🏛️', 'Museu do Radium', ['Doe os artefatos que você cavar.', 'Cada doação dá XP e moedas. A coleção completa dá um prêmio enorme.']],
-  carro: ['🚗', 'Dirigindo', ['Use o joystick/setas: o carro acelera e freia aos poucos.', 'Rende mais na Rodovia do Sol e nas ruas; no gramado fica lento.', 'Bateu? Ele quica. Tecla <b>H</b> buzina. Toque em Descer quando quiser.']],
+  carro: ['🚗', 'Dirigindo', ['Aponte o joystick ou as setas para onde quer ir. Movimentos pequenos ajudam a manobrar.', 'Solte para frear ou use 🛑 / Espaço para parar. A direção assistida facilita curvas e colisões.', 'Quer mais velocidade? Escolha a direção esportiva na Garagem. Tecla <b>H</b> buzina.']],
   bike: ['🚲', 'Bike', ['Bem mais rápida que a pé. Na areia fica pesada.', 'Desça quando quiser: ela volta pro bicicletário.']],
   cavalo: ['🐴', 'Cavalo', ['Corre muito na areia e entra no raso.', 'Desça em qualquer lugar: ele fica esperando ali.']],
   casa: ['🏠', 'Casa dos moradores', ['Cada casa é única e tem a cara da profissão do dono.', 'Se o dono estiver, dá pra conversar. Pra sair, desça até a porta.']],

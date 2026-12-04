@@ -1,6 +1,7 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import { DAILY_ACTIVITIES } from './diario.js';
 import { findResidents,photoCrop,cleanPlaces,togglePlace,routeDistance } from './qualidade.js';
+import { DRIVE_MODES,driveMode } from './direcao.js';
 import { chaveAcao } from './interacoes.js';
 import { PAINTS } from './cidade-viva.js';
 import { natalStatus } from './natal.js';
@@ -376,6 +377,7 @@ addEventListener('keydown', e => {
   if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
+  if(k===' '&&jogo.p.modo==='carro'){e.preventDefault();if(!e.repeat)jogo.brakeCar();jogo.keys.add(' ');return;}
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
   if (k === 'f') tirarFoto();
   if (k === 'h' && jogo.p.modo === 'carro') jogo.som('buzina');
@@ -1481,7 +1483,7 @@ function openGameMenu(){
  const groups=[
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
- ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
+ ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
@@ -1519,22 +1521,30 @@ function openEconomyGuide(){
 }
 let painelCarro=null;
 function atualizarPainelCarro(){
- const ativo=jogando()&&jogo?.p?.modo==='carro'&&!jogo.dentro&&!jogo.ilha&&!sheetOpen();
+ const driving=jogando()&&jogo?.p?.modo==='carro'&&!jogo.dentro&&!jogo.ilha;
+ const ctl=$('#gCorrer');if(ctl&&ctl.dataset.driving!==String(driving)){ctl.dataset.driving=String(driving);ctl.textContent=driving?'🛑':'🏃';ctl.title=driving?'Frear':'Correr';ctl.setAttribute('aria-label',ctl.title);ctl.classList.toggle('on',!driving&&!!jogo?.run);}
+ const ativo=driving&&!sheetOpen();
  if(!ativo){if(painelCarro)painelCarro.hidden=true;return;}
  if(!painelCarro){painelCarro=document.createElement('div');painelCarro.id='gpCarPanel';painelCarro.setAttribute('aria-label','Painel do veículo');Object.assign(painelCarro.style,{position:'fixed',bottom:matchMedia('(pointer: coarse)').matches?'calc(150px + env(safe-area-inset-bottom, 0px))':'16px',left:'12px',zIndex:'49',background:'#101d30ef',border:'2px solid #63798c',borderRadius:'9px',padding:'8px 12px',color:'#e6f0f4',font:'600 12px Pixelify Sans, sans-serif',minWidth:'130px',pointerEvents:'none',boxShadow:'0 3px 12px #0005'});painelCarro.innerHTML='<div style="font-size:10px;letter-spacing:1px;color:#97B5C9">GARAGEM • PAINEL</div><div data-model></div><div style="font-size:29px;color:#FFD166"><span data-kmh>0</span> <small style="font-size:10px">km/h</small></div><div style="height:5px;background:#344457;border-radius:3px;overflow:hidden"><div data-meter style="height:100%;background:#64e9d3;width:0"></div></div>';document.body.append(painelCarro);}
  painelCarro.hidden=false;const spec=perfilCarro(jogo.p.veic?.proprio),v=jogo.velocidade();
- painelCarro.querySelector('[data-model]').textContent=spec.nome;painelCarro.querySelector('[data-kmh]').textContent=v;painelCarro.querySelector('[data-meter]').style.width=Math.min(100,v/(spec.max*.9)*100)+'%';
+ painelCarro.querySelector('[data-model]').textContent=DRIVE_MODES[driveMode(jogo.driveStyle)].name+' · '+spec.nome;painelCarro.querySelector('[data-kmh]').textContent=v;painelCarro.querySelector('[data-meter]').style.width=Math.min(100,v/(spec.max*.9)*100)+'%';
+}
+function openDrivingSettings(){
+ const mode=driveMode(jogo.driveStyle);
+ openSheet(`<h2>🚗 Direção</h2><p class="hint">Escolha o controle que combina com você. O modo assistido é o padrão.</p><div class="gp46-drive">${Object.entries(DRIVE_MODES).map(([id,p])=>`<button class="activity ${id===mode?'selected':''}" data-drive-mode="${id}" aria-pressed="${id===mode}"><span>${id==='easy'?'🛡️':'🏁'}</span><div><b>${p.name}</b><small>${id==='easy'?'Mais precisão, curvas suaves, freio rápido e menos travamentos':'Velocidade máxima do modelo, com mais liberdade'}</small></div><strong>${id===mode?'✓':'›'}</strong></button>`).join('')}</div><div class="gp43-journal"><span>COMO DIRIGIR</span><small>Arraste o joystick para onde quer ir. Pouco movimento = baixa velocidade. Solte para frear. Use 🛑 ou Espaço para parar imediatamente.</small></div><button class="btn primary wide" id="driveDone">Voltar ao jogo</button><button class="btn wide" id="driveGarage">🚘 Garagem</button>`,'driveSettings');
+ body.querySelectorAll('[data-drive-mode]').forEach(b=>b.onclick=()=>{jogo.setDriveStyle(b.dataset.driveMode);openDrivingSettings();});
+ $('#driveDone').onclick=closeSheet;$('#driveGarage').onclick=openPatrimonio;
 }
 function openPatrimonio(){
   const p=jogo.patrimonio(),catalog=Object.entries(PATRIMONIO).map(([id,x])=>[id,x.emoji,x.nome,x.preco,x.nivel]);
   const owned=id=>id.startsWith('casa')?p.casa>=Number(id.slice(4)):p.veiculos.includes(id);
-  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Compare os modelos, gire cada carro em 360° e personalize sua garagem. Os veículos novos têm desempenho e carrocerias próprias. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b>${CAR_IDS.includes(id)?`<canvas data-carpreview="${id}" width="192" height="128" style="display:block;width:160px;max-width:100%;image-rendering:pixelated;background:linear-gradient(150deg,#415668,#202d3b);border-radius:8px;margin:6px 0"></canvas><small>${perfilCarro(id).nome} · ${Math.round(perfilCarro(id).max*.9)} km/h máx.</small><div class="gp37-stat">Aceleração <i style="width:${Math.min(100,perfilCarro(id).k/6*100)}%"></i></div><div class="gp37-stat">Frenagem <i style="width:${Math.min(100,perfilCarro(id).freio/8*100)}%"></i></div><button class="tag" data-inspect="${id}">Ver em 360°</button>`:''}<small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<div><button class="tag" data-drive="${id}">Usar</button>${id==='bike'?'':`<button class="tag" data-paint="${id}">Pintura</button>`}</div>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyShowroom">🚘 Ir à concessionária</button><button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
+  openSheet(`<h2>🏠 Patrimônio e garagem</h2><p class="big">🪙 ${prog.moedas.toLocaleString('pt-BR')}<small>Moedas do jogo</small></p><p class="hint">Compare os modelos, gire cada carro em 360° e personalize sua garagem. Os veículos novos têm desempenho e carrocerias próprias. As reformas aparecem na sua própria versão do jogo.</p>${catalog.map(([id,ic,n,price,nv])=>{const have=owned(id),locked=prog.nivel<nv||(id.startsWith('casa')&&(!jogo.morador?.home||p.casa<Number(id.slice(4))-1));return `<div class="activity"><span>${ic}</span><div><b>${n}</b>${CAR_IDS.includes(id)?`<canvas data-carpreview="${id}" width="192" height="128" style="display:block;width:160px;max-width:100%;image-rendering:pixelated;background:linear-gradient(150deg,#415668,#202d3b);border-radius:8px;margin:6px 0"></canvas><small>${perfilCarro(id).nome} · ${Math.round(perfilCarro(id).max*.9)} km/h máx.</small><div class="gp37-stat">Aceleração <i style="width:${Math.min(100,perfilCarro(id).k/6*100)}%"></i></div><div class="gp37-stat">Frenagem <i style="width:${Math.min(100,perfilCarro(id).freio/8*100)}%"></i></div><button class="tag" data-inspect="${id}">Ver em 360°</button>`:''}<small>${have?'Adquirido':locked?'Nível '+nv+' · requer etapa anterior quando aplicável':price.toLocaleString('pt-BR')+' 🪙'}</small></div>${have&&!id.startsWith('casa')?`<div><button class="tag" data-drive="${id}">Usar</button>${id==='bike'?'':`<button class="tag" data-paint="${id}">Pintura</button>`}</div>`:have?'✅':`<button class="tag" data-buy="${id}" ${locked?'disabled':''}>Comprar</button>`}</div>`;}).join('')}<button class="btn wide" id="propertyDriving">⚙️ Configurar direção</button><button class="btn wide" id="propertyShowroom">🚘 Ir à concessionária</button><button class="btn wide" id="propertyHome">🏠 Minha casa e decoração</button>`,'patrimonio');
   body.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{const it=catalog.find(x=>x[0]===b.dataset.buy);if(!it||!confirm('Comprar '+it[2]+' por '+it[3]+' moedas do jogo?'))return;const err=jogo.comprarPatrimonio(it[0]);if(err)return toast(err);jogo.som('missao');toast('✅ '+it[2]+' adquirido!');openPatrimonio();});
   body.querySelectorAll('[data-carpreview]').forEach(c=>{const g=c.getContext('2d');g.scale(9,9);desenharCarroHD(g,10.6,8,-.42,jogo.corVeiculo(c.dataset.carpreview),0,null,false,c.dataset.carpreview);});
   body.querySelectorAll('[data-drive]').forEach(b=>b.onclick=()=>{const err=jogo.usarVeiculo(b.dataset.drive);if(err)return toast(err);closeSheet();toast('🚗 Veículo pronto!');});
   body.querySelectorAll('[data-inspect]').forEach(b=>b.onclick=()=>openCarView(b.dataset.inspect));
   body.querySelectorAll('[data-paint]').forEach(b=>b.onclick=()=>openOficina(b.dataset.paint));
-  $('#propertyShowroom').onclick=()=>navigateTo(jogo.showroom?.entrada,'Concessionária');
+  $('#propertyDriving').onclick=openDrivingSettings;$('#propertyShowroom').onclick=()=>navigateTo(jogo.showroom?.entrada,'Concessionária');
   $('#propertyHome').onclick=openMyHome;
 }
 function openCarView(id){
@@ -1710,7 +1720,7 @@ function ligarJoystick() {
   const j=$('#joy'),knob=j.querySelector('i');let id=null,c0=null,R=30;
   const reset=()=>{id=null;c0=null;knob.style.transform='';if(jogo)jogo.joy={x:0,y:0};};
   const set=e=>{if(!c0||!jogo?.on)return;let dx=e.clientX-c0.x,dy=e.clientY-c0.y;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d;}
-    knob.style.transform='translate('+dx+'px,'+dy+'px)';const m=Math.min(1,d/R),v=m<.12?0:(m-.12)/.88;jogo.joy={x:d?((e.clientX-c0.x)/d)*v:0,y:d?((e.clientY-c0.y)/d)*v:0};};
+    knob.style.transform='translate('+dx+'px,'+dy+'px)';const m=Math.min(1,d/R),dead=jogo.p?.modo==='carro'?.08:.12,v=m<dead?0:(m-dead)/(1-dead);jogo.joy={x:d?((e.clientX-c0.x)/d)*v:0,y:d?((e.clientY-c0.y)/d)*v:0};};
   j.addEventListener('pointerdown',e=>{if(id!==null||!jogo?.on||sheetOpen())return;id=e.pointerId;const r=j.getBoundingClientRect(),k=knob.getBoundingClientRect();R=Math.max(12,(r.width-k.width)/2-4);c0={x:r.left+r.width/2,y:r.top+r.height/2};try{j.setPointerCapture(id);}catch{}set(e);e.preventDefault();});
   j.addEventListener('pointermove',e=>{if(e.pointerId===id&&!sheetOpen())set(e);});
   const end=e=>{if(e.pointerId===id)reset();};
@@ -1768,7 +1778,7 @@ async function boot() {
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():jogo.alvoFixo?openNavigationHub():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
-    $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
+    $('#gCorrer').onclick = () => { if(jogo.brakeCar())return; jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho

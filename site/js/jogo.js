@@ -1,6 +1,7 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { recordDiary,activityForEvent,diaryStats } from './diario.js';
 import { segmentFree } from './qualidade.js';
+import { driveMode,driveVelocity,moveCar,steeringAngle } from './direcao.js';
 import { chaveAcao,ordenarAcoes } from './interacoes.js';
 import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
 import { natalStatus,natalAberto,natalPerto,natalClaim,drawNatal } from './natal.js';
@@ -219,7 +220,7 @@ export class Jogo {
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.jetRetorno=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
-    this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.dentro = null; this.ui.hud();
+    this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.driveStyle=driveMode(ls.get('gp_drive_style','easy'));this.dentro = null; this.ui.hud();
   }
   stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
@@ -277,10 +278,10 @@ export class Jogo {
     const car=p.modo==='carro'?perfilCarro(p.veic?.proprio):null;const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : 1;
     const routeSpeed=this.alvo&&!this.corrida?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/(p.modo==='pe'?10:18))):1;
     const chakra=modoFundador(this.fundador,p.modo,this.corrida,p.nadando||this.tile(p.x,p.y)===T.SHALLOW,this.alvo);const max=(chakra?(correndo?120:55):(correndo?M.run:car?car.max:M.max))*fac*transport*routeSpeed;
-    const b=1-Math.exp(-(car?(len?car.k:car.freio):M.k*(len?1:1.6))*dt); // solta = freia
-    p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
+    if(car){const v=driveVelocity(p,{dx,dy},car,dt,{mode:this.driveStyle,terrain:fac,routeFactor:routeSpeed,routeDistance:this.alvo?dist(this.alvo,p):null,brake:this.keys.has(' '),free:(x,y)=>this.livre(x,y,'carro')});p.vx=v.vx;p.vy=v.vy;}
+    else{const b=1-Math.exp(-M.k*(len?1:1.6)*dt);p.vx+=(dx*max-p.vx)*b;p.vy+=(dy*max-p.vy)*b;}
     const sp = Math.hypot(p.vx, p.vy);
-    if(sp>4){const target=Math.atan2(p.vy,p.vx);if(car){const delta=Math.atan2(Math.sin(target-p.ang),Math.cos(target-p.ang));p.ang+=delta*Math.min(1,dt*(['esportivo','supercarro'].includes(p.veic?.proprio)?12:8));}else p.ang=target;}
+    if(!car&&sp>4)p.ang=Math.atan2(p.vy,p.vx);
     p.moving = sp > 6;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     let bateu = false;
@@ -290,8 +291,15 @@ export class Jogo {
       if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
     const segmento=(x0,y0,x1,y1)=>{const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/2));for(let k=1;k<=n;k++)if(!this.livre(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n))return false;return true;};
     const wasRouting=!!this.alvo;
-    if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
-    if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
+    if(car){
+      const oldX=p.x,oldY=p.y,result=moveCar(p,dt,(x,y)=>this.livre(x,y,'carro'),this.driveStyle);
+      p.x=result.x;p.y=result.y;p.vx=result.vx;p.vy=result.vy;p.moving=Math.hypot(p.vx,p.vy)>2;
+      p.ang=steeringAngle(p.ang,p.vx,p.vy,dt,this.driveStyle);bateu=result.impact>80&&this.driveStyle==='sport';
+      if(result.blocked&&this.alvo&&Math.hypot(p.x-oldX,p.y-oldY)<.2){this.alvo=null;this.rota=[];}
+    }else{
+      if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
+      if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
+    }
     if(wasRouting&&!this.alvo&&this._routeGoal&&this._routeRetry<2&&!this.corrida){const g=this._routeGoal;this._routeRetry++;this.rotaAte(g.x,g.y,true);}
     if(!this.alvo&&!this.rota.length)this._routeGoal=null;
     if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
@@ -622,7 +630,7 @@ return;}
     if (modo === 'carro') { if(!p.veic?.proprio)this.pt.carros.push({ x: p.x, y: p.y, ang: p.ang, cor: p.veic.cor }); this.ui.zoom(1); }
     if (modo === 'cavalo') this.pt.cavalos.push({ x: p.x, y: p.y, cor: p.veic.cor, ph: 0 });
     if (modo === 'bike') this.ui.toast(p.veic?.proprio?'🚲 Bicicleta guardada na garagem.':'🚲 Bike devolvida.');
-    Object.assign(p, { modo: 'pe', veic: null, vx: 0, vy: 0 }); if (pos) { p.x = pos.x; p.y = pos.y; }
+    this.stopRoute(false);Object.assign(p, { modo: 'pe', veic: null, vx: 0, vy: 0,moving:false }); if (pos) { p.x = pos.x; p.y = pos.y; }
   }
 
   // ---------- dentro de casa ----------
@@ -1124,6 +1132,8 @@ return;}
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
     }
   }
+  setDriveStyle(id){this.driveStyle=driveMode(id);ls.set('gp_drive_style',this.driveStyle);return this.driveStyle;}
+  brakeCar(){if(this.p?.modo!=='carro')return false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;return true;}
   velocidade() { return this.p ? Math.round(Math.hypot(this.p.vx, this.p.vy) / TS * 3.6 * 2) : 0; } // "km/h" do jogo
 
   // ---------- sons curtinhos ----------
