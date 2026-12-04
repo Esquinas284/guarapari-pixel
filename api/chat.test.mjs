@@ -10,7 +10,8 @@ import { WebSocket } from 'ws';
 test('chat da cidade', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'gp-chat-'));
   const cidade = path.join(dir, 'cidade.json'); writeFileSync(cidade, JSON.stringify({ moradores: [{ u: 'ana.teste', n: 'Ana' }] }));
-  const port = 5900 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+  // A faixa fica fora das portas bloqueadas pelo fetch, como 6000 e 6566.
+  const port = 6100 + Math.floor(Math.random() * 100), base = `http://127.0.0.1:${port}`;
   const srv = spawn(process.execPath, ['multiplayer.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, CIDADE_FILE: cidade, ORIGINS: 'http://teste.local' }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/api/saude'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
   const sessao = async u => { const r = await fetch(base + (u ? '/api/login' : '/api/session'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(u ? { u } : {}) }); return (await r.json()).token; };
