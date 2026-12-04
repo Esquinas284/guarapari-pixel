@@ -1,3 +1,4 @@
+import {gameNow,gameFrame} from './estabilidade55.js';
 // Situações fictícias e decisões de organização. Não são instruções profissionais reais.
 // Cada pergunta contém uma resposta correta e duas alternativas; ordem embaralhada.
 export const CASOS={
@@ -79,13 +80,13 @@ export function atendimento(id,nv,som=()=>{}){
  return new Promise(resolve=>{
  const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b></b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"></div></div>';document.body.append(el);el.querySelector('.mghead b').textContent=CASOS[id].nome;
  let i=0,n=0,locked=false,closed=false,tm=0;const box=el.querySelector('.caseBody');
- const finish=r=>{if(closed)return;closed=true;clearTimeout(tm);el.remove();resolve(r);};el.querySelector('.mgx').onclick=()=>finish(i>=casos.length?avaliarCasos(n,casos.length):null);
+ const finish=r=>{if(closed)return;closed=true;cancelAnimationFrame(tm);el.remove();resolve(r);};el.querySelector('.mgx').onclick=()=>finish(i>=casos.length?avaliarCasos(n,casos.length):null);
  function render(){box.replaceChildren();locked=false;if(i>=casos.length){const h=document.createElement('h3');h.textContent='Turno concluído · '+n+'/'+casos.length+' acertos';const btn=document.createElement('button');btn.className='mgbtn';btn.textContent='Finalizar turno';btn.onclick=()=>finish(avaliarCasos(n,casos.length));box.append(h,btn);return;}
  const p=casos[i],cap=document.createElement('small'),h=document.createElement('h3');cap.textContent='Situação '+(i+1)+' de '+casos.length+' · '+n+' acertos';h.textContent=p.pergunta;box.append(cap,h);
- const T=Math.max(5,11-nv*.5)*1000,barra=document.createElement('div');barra.className='caseTempo';barra.innerHTML='<i></i>';box.append(barra);clearTimeout(tm);
- const escolher=o=>{if(locked||closed)return;locked=true;clearTimeout(tm);const bi=barra.querySelector('i');bi.style.transition='none';bi.style.transform=getComputedStyle(bi).transform;const certa=p.opcoes.find(v=>v.correta);if(o?.correta)n++;som(o?.correta?'concha':'erro');for(const b of box.querySelectorAll('.caseOption')){b.disabled=true;if(b.textContent===certa.texto)b.classList.add('certa');else if(o&&b.textContent===o.texto)b.classList.add('errada');}const f=document.createElement('p');f.textContent=o?.correta?'✓ Boa decisão!':(o?'':'⏱️ Demorou demais! ')+'Melhor decisão: '+certa.texto;const next=document.createElement('button');next.className='mgbtn';next.textContent='Continuar';next.onclick=()=>{i++;render();};box.append(f,next);};
+ const T=Math.max(5,11-nv*.5)*1000,barra=document.createElement('div');barra.className='caseTempo';barra.innerHTML='<i></i>';box.append(barra);cancelAnimationFrame(tm);
+ const escolher=o=>{if(locked||closed)return;locked=true;cancelAnimationFrame(tm);const bi=barra.querySelector('i');bi.style.transition='none';bi.style.transform=getComputedStyle(bi).transform;const certa=p.opcoes.find(v=>v.correta);if(o?.correta)n++;som(o?.correta?'concha':'erro');for(const b of box.querySelectorAll('.caseOption')){b.disabled=true;if(b.textContent===certa.texto)b.classList.add('certa');else if(o&&b.textContent===o.texto)b.classList.add('errada');}const f=document.createElement('p');f.textContent=o?.correta?'✓ Boa decisão!':(o?'':'⏱️ Demorou demais! ')+'Melhor decisão: '+certa.texto;const next=document.createElement('button');next.className='mgbtn';next.textContent='Continuar';next.onclick=()=>{i++;render();};box.append(f,next);};
  for(const o of p.opcoes){const b=document.createElement('button');b.className='caseOption';b.textContent=o.texto;b.onclick=()=>escolher(o);box.append(b);}
- tm=setTimeout(()=>escolher(null),T);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(closed||locked||!barra.isConnected)return;const bi=barra.querySelector('i');bi.style.transition='transform '+T+'ms linear';bi.style.transform='scaleX(0)';}));
+ const start=gameNow(),bi=barra.querySelector('i');const tick=()=>{if(closed||locked||!barra.isConnected)return;const left=Math.max(0,1-(gameNow()-start)/T);bi.style.transform='scaleX('+left+')';if(left<=0)escolher(null);else tm=gameFrame(tick);};tm=gameFrame(tick);
  }render();
  });
 }

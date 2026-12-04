@@ -1,4 +1,5 @@
-import {gameNow,gameFrame} from './estabilidade55.js';
+import {gameNow,gameFrame,nearestTarget} from './estabilidade55.js';
+import {suspectDescription} from './policia56.js';
 import {gridMove,puzzleProgress,nextIngredient,ROUTE_LAYOUTS} from './profissoes-extra.js';
 // Jogos de trabalho de Guarapari Pixel: cada profissão tem o seu. Ficam mais difíceis com o nível da profissão (nv 1–10).
 // Todos devolvem { pontos, estrelas (0–3), max } ou null se a pessoa fechar. Toque no desenho (canvas) ou no botão.
@@ -102,19 +103,19 @@ export function consulta(som = () => {}, nv = 1) {
 const CAMISAS = [['vermelha', '#E63946'], ['azul', '#2E86C1'], ['verde', '#27AE60'], ['amarela', '#FFD166'], ['roxa', '#8E6CCF'], ['branca', '#F2F2F2']];
 export function suspeito(som = () => {}, nv = 1) {
   return jogo('👮 Patrulha na orla', 'Leia a descrição do rádio e toque no <b>suspeito certo</b> antes que ele suma!', som, (ui, st, acabar) => {
-    const N = 7; let i = 0, pontos = 0, t0, povo, alvo, desc, aviso = null; const tempo = Math.max(3, 7 - nv * 0.35);
+    const N = 7; let i = 0, pontos = 0, t0, povo, alvo, desc, aviso = null; const tempo=Math.max(5,10-nv*.35);
     const novo = () => {
       const n = Math.min(12, 6 + nv); povo = [];
       for (let k = 0; k < n; k++) { const cam = sorteia(CAMISAS); povo.push({ cam, chapeu: Math.random() < 0.4 ? '#1B1B1B' : null, oculos: Math.random() < 0.35, x: 30 + (k % 6) * 46, y: 64 + Math.floor(k / 6) * 52, ph: Math.random() * 6 }); }
       alvo = sorteia(povo);
       // garante que só o alvo bate com a descrição
       for (const q of povo) if (q !== alvo && q.cam === alvo.cam && !!q.chapeu === !!alvo.chapeu && q.oculos === alvo.oculos) q.oculos = !q.oculos;
-      desc = `Camisa ${alvo.cam[0]}${alvo.chapeu ? ', de boné' : ', sem boné'}${alvo.oculos ? ', de óculos' : ''}`; t0 = gameNow();
+      desc=suspectDescription(alvo); t0 = gameNow();
     };
     novo();
     return {
       toque(p) {
-        const q = povo.find(q => Math.abs(p?.x - q.x) < 14 && p?.y > q.y - 8 && p?.y < q.y + 16); if (!q) return;
+        if(!p)return;const q=nearestTarget(povo,p,20); if (!q) return;
         if (q === alvo) { const g = 10 + Math.round(10 * Math.max(0, 1 - (gameNow() - t0) / 1000 / tempo)); pontos += g; som('missao'); vib(30); estoura(q.x, q.y, '#FFD166', 14); aviso = { t: gameNow(), txt: `PEGO! +${g}`, cor: '#27AE60' }; }
         else { som('erro'); vib(80); aviso = { t: gameNow(), txt: 'pessoa errada!', cor: '#E63946' }; }
         if (++i >= N) acabar(pontos, N * 20, 'Patrulha encerrada!'); else novo();
@@ -140,7 +141,7 @@ export function resgate(som = () => {}, nv = 1) {
     const DUR = 25; let pontos = 0, perdidos = 0, nad = [], boias = [], prox = 0.6, t0 = gameNow(), aviso = null; const vida = Math.max(2.2, 4.8 - nv * 0.25);
     return {
       toque(p) {
-        if (!p) return; const n = nad.find(n => !n.salvo && Math.hypot(n.x - p.x, n.y - p.y) < 18); if (!n) return;
+        if (!p) return; const n=nearestTarget(nad,p,22,n=>!n.salvo&&!n.lancada);if(!n)return;n.lancada=true;
         boias.push({ x: 150, y: 176, tx: n.x, ty: n.y, k: 0, n }); som('oi');
       },
       draw(dt, t) {
@@ -190,7 +191,7 @@ const PERGUNTAS = [
 ];
 export function quiz(som = () => {}, nv = 1) {
   return jogo('📚 Aula na escola', 'Responda as perguntas da turma. <b>Rapidez</b> vale bônus!', som, (ui, st, acabar) => {
-    const lista = embaralha(PERGUNTAS).slice(0, 6), tempo = Math.max(5, 11 - nv * 0.5); let i = 0, pontos = 0, t0 = gameNow(), ops = null, aviso = null;
+    const lista=embaralha(PERGUNTAS).slice(0,6),tempo=Math.max(7,13-nv*.5); let i = 0, pontos = 0, t0 = gameNow(), ops = null, aviso = null;
     const prepara = () => { const q = lista[i]; ops = embaralha(q.slice(1)).map(o => ({ o, ok: o === q[1] })); t0 = gameNow(); };
     prepara();
     const rects = () => ops.map((o, k) => ({ x: 8 + (k % 2) * 146, y: 96 + Math.floor(k / 2) * 44, w: 138, h: 38, ...o }));
@@ -228,7 +229,7 @@ export function receita(som = () => {}, nv = 1) {
     return {
       toque(p) {
         if (fase !== 'faz') return; const q = rects().find(q => dentro(p, q)); if (!q) return;
-        if (q.g === seq[pos]) { pos++; pontos += 4; som('oi'); estoura(150, 50, '#FF8C42', 6); if (pos >= seq.length) { pontos += 10; som('missao'); aviso = { t: gameNow(), txt: 'moqueca perfeita!', cor: '#27AE60' }; if (++r >= RODADAS) acabar(pontos, RODADAS * 10 + seq.length * 4 * RODADAS, 'Fim do expediente na cozinha!'); else setTimeout(nova, 700); } }
+        if (q.g === seq[pos]) { pos++; pontos += 4; som('oi'); estoura(150, 50, '#FF8C42', 6); if(pos>=seq.length){fase='espera';pontos+=10; som('missao'); aviso = { t: gameNow(), txt: 'moqueca perfeita!', cor: '#27AE60' }; if (++r >= RODADAS) acabar(pontos, RODADAS * 10 + seq.length * 4 * RODADAS, 'Fim do expediente na cozinha!'); else setTimeout(nova, 700); } }
         else { som('erro'); vib(80); aviso = { t: gameNow(), txt: `errou! era ${seq[pos][1]}`, cor: '#E63946' }; if (++r >= RODADAS) acabar(pontos, RODADAS * 10 + 20 * RODADAS, 'Fim do expediente na cozinha!'); else setTimeout(nova, 900); fase = 'espera'; }
       },
       draw(dt, t) {
@@ -345,7 +346,7 @@ export function ritmo(som = () => {}, nv = 1) {
     const cols = [60, 150, 240], luz = [0, 0, 0];
     return {
       toque(p) { if (!p) return; const col = cols.reduce((a, c, k) => (Math.abs(p.x - c) < Math.abs(p.x - cols[a]) ? k : a), 0);
-        const n = notas.filter(n => n.col === col && !n.ok).sort((a, b) => Math.abs(a.y - LINHA) - Math.abs(b.y - LINHA))[0];
+        const n = notas.filter(n => n.col === col && !n.ok&&!n.perdeu).sort((a, b) => Math.abs(a.y - LINHA) - Math.abs(b.y - LINHA))[0];
         if (n && Math.abs(n.y - LINHA) < 16) { n.ok = true; combo++; luz[col] = gameNow(); const g = (Math.abs(n.y - LINHA) < 6 ? 6 : 3) + Math.min(combo, 8); pontos += g; som('concha'); estoura(cols[col], LINHA, '#FF8C42', 6); aviso = { t: gameNow(), txt: Math.abs(n.y - LINHA) < 6 ? `PERFEITO x${combo}` : 'boa', cor: '#FFD166' }; }
         else { combo = 0; som('erro'); } },
       draw(dt, t) {

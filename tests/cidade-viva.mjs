@@ -169,3 +169,13 @@ const pd55=normalizePolice({pat:99,xp:-9,oc:null,feitas:['a','a'],celas:null},{o
 const tune55=pursuitTuning(100,'easy');assert.ok(tune55.speed<78);assert.ok(tune55.limit>110);assert.ok(updateCapture(.5,20,.05,true,tune55.radius)>.5);assert.ok(updateCapture(.5,80,.05,false,tune55.radius)<.5);
 assert.equal(nearestTarget([{x:10,y:0},{x:2,y:0}],{x:0,y:0},20).x,2);assert.ok(hitWindow(.65,0).hit);assert.ok(!hitWindow(.65,5).hit);assert.equal(surfSpeed(209,1),210);
 console.log('Active-time minigames, nearest touch target, pursuit balancing and police state validation passed');
+
+const {communityCases,communityGrade,evidenceMatches,suspectDescription,inspectionDecision,uniquePlate,radioRequestKey,nextPatrolTarget,ACADEMY}=await import('../site/js/policia56.js');
+for(const c of communityCases(()=>.4)){assert.equal(c.options.length,4);assert.equal(new Set(c.options).size,4);assert.equal(c.options.filter(x=>x===c.target).length,1);}
+assert.equal(communityGrade(3,3),3);assert.equal(communityGrade(0,3),0);assert.ok(evidenceMatches({cab:'preto',camisa:'azul'},{cab:'preto'}));assert.ok(!evidenceMatches({cab:'preto'},{cab:'loiro'}));
+assert.ok(suspectDescription({cam:['azul'],chapeu:null,oculos:false}).includes('sem óculos'));
+const car56={placa:'AAA1B22',docPlaca:'AAA1B22',validade:2000,lic:2026,docCor:'azul',corN:'azul',cinto:true,farol:true};
+assert.equal(inspectionDecision(car56,2026,1000,'XXX'), 'ok');assert.equal(inspectionDecision({...car56,cinto:false},2026,1000,'XXX'),'multa');assert.equal(inspectionDecision(car56,2026,1000,car56.placa),'deter');
+const used56=new Set(['AAA1B22']);assert.notEqual(uniquePlate(used56,()=> 'AAA1B22'),'AAA1B22');assert.equal(used56.size,2);
+assert.equal(radioRequestKey({de:'a',texto:'oi',at:1000}),radioRequestKey({de:'a',texto:'oi',at:2000}));assert.equal(nextPatrolTarget([{id:'a',x:1,y:0},{id:'b',x:2,y:0}],{x:0,y:0},['a']).id,'b');assert.equal(ACADEMY.length,5);
+console.log('Community mission, evidence, vehicle inspection, radio deduplication and academy passed');
