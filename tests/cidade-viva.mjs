@@ -95,3 +95,16 @@ assert.ok(steeringAngle(0,0,40,.05,'easy')>steeringAngle(0,0,40,.05,'sport'));
 assert.equal(driveMode('invalid'),'easy');
 let slow={x:0,y:0,vx:0,vy:0};for(let k=0;k<100;k++)Object.assign(slow,driveVelocity(slow,{dx:.25,dy:0},model,.05,{mode:'easy',terrain:1,free:openRoad}));assert.ok(slow.vx>0&&slow.vx<model.max*.25);
 console.log('Car steering, braking, speed modes, precise throttle and swept collision tests passed');
+
+const {stableSnapshot,sameSession,nearestWithin}=await import('../site/js/qualidade.js');
+const storageEntries=[['gp_xp','100'],['gp_online','private'],['gp_moedas','20'],['gp_recovery','private'],['other','private']];
+const fakeStorage={length:storageEntries.length,key:i=>storageEntries[i][0],getItem:k=>storageEntries.find(x=>x[0]===k)?.[1]??null};
+assert.equal(JSON.stringify(stableSnapshot(fakeStorage)),'{"gp_moedas":"20","gp_xp":"100"}');
+assert.ok(sameSession({token:'a',id:1},{token:'a',id:1,stopped:false}));
+assert.ok(!sameSession({token:'a',id:1},{token:'b',id:1,stopped:false}));
+assert.ok(!sameSession({token:'a',id:1},{token:'a',id:2,stopped:false}));
+assert.ok(!sameSession({token:'a',id:1},{token:'a',id:1,stopped:true}));
+const parked=[{x:8,y:0},{x:2,y:0},{x:20,y:0}];
+assert.deepEqual(nearestWithin(parked,{x:0,y:0},12),[parked[1],parked[0]]);
+assert.equal(ordenarAcoes(parked.slice(0,2).map(c=>({tipo:'carro',c}))).length,2);
+console.log('Stable save snapshot, stale session guard and vehicle action regressions passed');

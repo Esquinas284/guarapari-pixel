@@ -29,3 +29,12 @@ export function segmentFree(a,b,free,spacing=2){
  const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/Math.max(.25,spacing)));
  for(let k=1;k<=n;k++)if(!free(a.x+(b.x-a.x)*k/n,a.y+(b.y-a.y)*k/n))return false;return true;
 }
+
+export function stableSnapshot(storage){
+ const keys=[];for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k&&/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))keys.push(k);}
+ const out={};for(const k of keys.sort()){const v=storage.getItem(k);if(typeof v==='string')out[k]=v;}return out;
+}
+export function sameSession(expected,current){return expected.token===current.token&&expected.id===current.id&&!current.stopped;}
+export function nearestWithin(items,p,r){
+ return (items||[]).filter(x=>Number.isFinite(x?.x)&&Number.isFinite(x?.y)).map(x=>({x,d:Math.hypot(x.x-p.x,x.y-p.y)})).filter(x=>x.d<r).sort((a,b)=>a.d-b.d).map(x=>x.x);
+}

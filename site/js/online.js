@@ -1,7 +1,7 @@
 import { fundadorConfirmado,arrobaFundador,lookNaruto,TITULO_FUNDADOR } from './fundador.js';
 import { visualPresente } from './kiss.js';
 import { restoreCatGift,canGesture } from './apoiadores.js';
-import { isPublicPeer } from './qualidade.js';
+import { isPublicPeer,stableSnapshot,sameSession } from './qualidade.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import { desenharJet } from './jet-ski.js';
 import { desenharCarroHD } from './veiculos.js';
@@ -16,8 +16,8 @@ const badge=document.createElement('button');badge.id='onlineStatus';badge.textC
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
 let message='Conectando',authenticated=false,reconnectTimer=null,left=false,features={},mapPlayers=[],mapAt=0,mapBusy=false,chatPollBusy=false;
 function status(text){if(text)message=text;badge.textContent=authenticated?`● ${online} online`:'○ '+(stopped?'Sessão encerrada':'Reconectando');badge.dataset.connected=String(authenticated);badge.title=message+' · Ver cidade online';}
-export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:AbortSignal.timeout(12000)});const b=await r.json();if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
-function snapshot(){const s={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^gp_[a-z0-9_]{1,48}$/.test(k)&&!(/token|recovery|online|transfer/.test(k)))s[k]=localStorage.getItem(k);}return s;}
+export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):options.signal});let b;try{b=await r.json();}catch{const e=new Error('Resposta inválida do servidor. Tente novamente.');e.status=r.status;throw e;}if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
+function snapshot(){return stableSnapshot(localStorage);}
 function apply(b,preservePending=false){
   const previousId=accountId;accountId=b.id;version=b.version;saved=b.saved;
   let meta;try{meta=JSON.parse(localStorage.getItem('gp_online_meta'));}catch{}
@@ -34,11 +34,11 @@ export async function initialize(){
   }catch{status('Offline · progresso neste aparelho');}
 }
 export async function save(force=false){
-  if(!ready||busy||conflict)return false;
+  if(!ready||busy||conflict||stopped)return false;
   if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify(game.p.modo==='jet'?(game.jetRetorno||game.spotsJogo.jet):{x:game.p.x,y:game.p.y}));
-  const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;status('Salvando…');
-  try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});version=b.version;saved=b.saved;last=raw;localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
-  catch(e){if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
+  const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;const session={token,id:accountId};const current=()=>sameSession(session,{token,id:accountId,stopped});status('Salvando…');
+  try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});if(!current())return false;version=b.version;saved=b.saved;last=raw;localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
+  catch(e){if(!current())return false;if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
 }
 let saveTimer;
 export function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),1500);}
@@ -51,7 +51,7 @@ function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){authenticated=true;retry=1000;accountId=m.id||accountId;features=m.features||features;status('Conectado');chatCb?.();return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
-    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const especial=p.nome==='@o.yagoporto'&&p.fundador!==false;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
+    if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const especial=p.nome==='@o.yagoporto'&&p.fundador===true;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null,gestoAte:p.gesto===old?.gesto?(old?.gestoAte||0):Date.now()+(GESTOS[p.gesto]?.ms||0)+700,dx:old?.dx??p.x,dy:old?.dy??p.y});}status();}
   }catch{}};
   sock.onclose=e=>{if(ws!==sock)return;authenticated=false;peers.clear();mapPlayers=[];mapAt=0;online=0;ws=null;
     if(e.code===4001){stopped=true;conflict=true;status('Conta aberta em outro aparelho');}
@@ -79,7 +79,7 @@ export function openAccount(){
   q('#closeAccount').onclick=()=>dialog.close();
   async function receive(transfer){try{const code=q('#accountCode').value.trim();if(!code)return;const b=await request(transfer?'/api/transfer/redeem':'/api/session',{method:'POST',body:JSON.stringify(transfer?{code}:{recovery:code})});ready=false;stopped=true;ws?.close();localStorage.setItem('guarapari_backup_before_recovery',JSON.stringify(snapshot()));token=b.token;localStorage.setItem(KEY,token);if(!transfer)localStorage.setItem(REC,code);else localStorage.removeItem(REC);apply(b);location.reload();}catch(e){info(e.message);}}
   q('#recoverAccount').onclick=()=>receive(false);q('#receiveTransfer').onclick=()=>receive(true);
-  q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra guaraparipixel.vercel.app e use Receber transferência.');}catch(e){info(e.message);}};
+  q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra esquinas284.github.io/guarapari-pixel/ e use Receber transferência.');}catch(e){info(e.message);}};
 };
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(ready&&!stopped&&!authenticated)connect();});window.addEventListener('pagehide',()=>save());
 

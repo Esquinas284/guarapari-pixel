@@ -360,7 +360,7 @@ const sheet = $('#sheet'), body = $('#sheetBody');
 function openSheet(html, cls = '') {
   $('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');hideHint();
   if (!$('#chatBox').hidden) $('#chatX').click();
-  if (jogando()) { jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo = null; jogo.rota = []; if (jogo.p) { jogo.p.vx = 0; jogo.p.vy = 0; } $('#joy i').style.transform = ''; }
+  if (jogando()) { document.dispatchEvent(new Event('gp:reset-controls'));jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.stopRoute(false);if(jogo.p)jogo.p.moving=false; $('#joy i').style.transform = ''; }
   body.innerHTML = html; sheet.className = 'sheet ui ' + cls; body.scrollTop = 0;
   document.querySelectorAll('#dock button').forEach(b => b.classList.toggle('on', b.dataset.p === cls));
 }
@@ -377,7 +377,7 @@ addEventListener('keydown', e => {
   if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
-  if(k===' '&&jogo.p.modo==='carro'){e.preventDefault();if(!e.repeat)jogo.brakeCar();jogo.keys.add(' ');return;}
+  if(k===' '&&jogo.p.modo==='carro'){e.preventDefault();if(!e.repeat){jogo.brakeCar();document.dispatchEvent(new Event('gp:reset-controls'));}jogo.keys.add(' ');return;}
   if (k === 'e' || k === ' ' || k === 'Enter') { e.preventDefault(); if (!$('#dlg').hidden) proximaFala(); else interagir(); }
   if (k === 'f') tirarFoto();
   if (k === 'h' && jogo.p.modo === 'carro') jogo.som('buzina');
@@ -893,7 +893,7 @@ const jogoUI = {
     if (key === jogoUI._k) return; jogoUI._k = key;
     const b = $('#gFalar');
     if (!p) { b.hidden = true; return; }
-    b.hidden = false; b.textContent = p.label+(extra>0&&!['pol:cena','levantar','descer'].includes(p.tipo)?' · +'+extra+' ações':'');b.title=p.label;b.setAttribute('aria-label',b.textContent);b.dataset.kind=p.tipo;
+    b.hidden = false; b.textContent = p.label+(extra>0&&!['pol:cena','levantar','descer','homeStand'].includes(p.tipo)?' · +'+extra+' ações':'');b.title=p.label;b.setAttribute('aria-label',b.textContent);b.dataset.kind=p.tipo;
   },
   falar: m => falarCom(m),
   eleicao: () => openEleicao(),
@@ -1028,16 +1028,16 @@ function openQuem() {
     </details>
     <p class="hint small">Andar: setas/WASD, joystick ou toque no mapa.</p>`, 'jogar');
   $('#qVoltar')?.addEventListener('click', () => iniciarJogo(mor ? { u: mor.u } : salvo));
-  const msg = (t, erro) => { const el = $('#qMsg'); el.innerHTML = t; el.style.color = erro ? '#FF8A8A' : ''; };
+  const msg = (t, erro) => { const el = $('#qMsg'); if(!el)return;el.innerHTML = t; el.style.color = erro ? '#FF8A8A' : ''; };
   const entrar = async () => {
     const u = $('#qU').value.trim().replace(/^@+/, '').toLowerCase(), pin = $('#qPin').value.trim();
     if (!u) return msg('Digite seu @ do Instagram 🙂', true);
-    $('#qEntrar').disabled = true; msg('Entrando…');
+    if($('#qEntrar').disabled)return;$('#qEntrar').disabled = true; msg('Entrando…');
     try {
       await multiplayer.entrarComArroba(u, pin);
       msg('✅ Entrou! Carregando teu progresso…'); sessionStorage.setItem('gp_auto', '1'); { const q = new URLSearchParams(location.search); q.set('jogar', ''); location.replace(location.pathname + '?' + q.toString().replace('jogar=', 'jogar')); }
     } catch (e) {
-      $('#qEntrar').disabled = false;
+      if(!$('#qEntrar'))return;$('#qEntrar').disabled = false;
       if (e.data?.naoMora) { msg(`@${esc(u)} ainda não mora na cidade. Comenta <b>NOME + PROFISSÃO</b> no Instagram e em poucos minutos você chega! Enquanto isso, joga como visitante 👇`, true); $('.qvis').open = true; }
       else if (e.data?.precisaPin) { $('#qPin').hidden = false; $('#qPin').focus(); msg(e.data.erro === 'PIN errado' ? '❌ PIN errado. Tenta de novo.' : '🔒 Esse @ tem PIN. Digite o seu PIN.', e.data.erro !== 'Esse @ é protegido por PIN'); }
       else if (e.status === 404 || e.status === 401) { msg('Não foi possível confirmar esta conta. Tente novamente ou entre como visitante.', true); } else msg(esc(e.message || 'Sem conexão. Tenta de novo.'), true);
@@ -1105,7 +1105,7 @@ function openAcoesPerto(){
  body.querySelectorAll('[data-near]').forEach(b=>b.onclick=()=>{const a=acoes[+b.dataset.near];closeSheet();interagir(null,chaveAcao(a));});
 }
 let interacting=false;async function interagir(id=null,acaoId=null) { if(!jogando()||sheetOpen()||interacting||$('#tut')||$('#mg')||!$('#chatBox').hidden||$('#accountDialog')?.open)return;
- if(!id&&!acaoId){const list=jogo.acoesPerto(jogoUI._arrival);if(!list.length)return;if(list.length>1&&!['pol:cena','levantar','descer'].includes(list[0].tipo))return openAcoesPerto();acaoId=chaveAcao(list[0]);}
+ if(!id&&!acaoId){const list=jogo.acoesPerto(jogoUI._arrival);if(!list.length)return;if(list.length>1&&!['pol:cena','levantar','descer','homeStand'].includes(list[0].tipo))return openAcoesPerto();acaoId=chaveAcao(list[0]);}
  interacting=true;try{await jogo.agir(typeof id==='string'?id:null,acaoId,jogoUI._arrival);}catch(e){console.error(e);toast('Não foi possível concluir esta atividade. Tente novamente.');}finally{interacting=false;} }
 function openMuralApoiadores(){
  const list=mural();
@@ -1718,14 +1718,14 @@ async function tirarFoto() {
 // joystick (celular)
 function ligarJoystick() {
   const j=$('#joy'),knob=j.querySelector('i');let id=null,c0=null,R=30;
-  const reset=()=>{id=null;c0=null;knob.style.transform='';if(jogo)jogo.joy={x:0,y:0};};
+  const reset=()=>{const old=id;id=null;c0=null;if(old!==null){try{if(j.hasPointerCapture(old))j.releasePointerCapture(old);}catch{}}knob.style.transform='';if(jogo)jogo.joy={x:0,y:0};};
   const set=e=>{if(!c0||!jogo?.on)return;let dx=e.clientX-c0.x,dy=e.clientY-c0.y;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d;}
     knob.style.transform='translate('+dx+'px,'+dy+'px)';const m=Math.min(1,d/R),dead=jogo.p?.modo==='carro'?.08:.12,v=m<dead?0:(m-dead)/(1-dead);jogo.joy={x:d?((e.clientX-c0.x)/d)*v:0,y:d?((e.clientY-c0.y)/d)*v:0};};
   j.addEventListener('pointerdown',e=>{if(id!==null||!jogo?.on||sheetOpen())return;id=e.pointerId;const r=j.getBoundingClientRect(),k=knob.getBoundingClientRect();R=Math.max(12,(r.width-k.width)/2-4);c0={x:r.left+r.width/2,y:r.top+r.height/2};try{j.setPointerCapture(id);}catch{}set(e);e.preventDefault();});
   j.addEventListener('pointermove',e=>{if(e.pointerId===id&&!sheetOpen())set(e);});
   const end=e=>{if(e.pointerId===id)reset();};
   for(const name of ['pointerup','pointercancel','lostpointercapture'])j.addEventListener(name,end);
-  addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  addEventListener('blur',reset);document.addEventListener('gp:reset-controls',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();jogo?.keys.clear();}});
 }
 function ligarInterfaceMobile(){
  const b=$('#gMobileFocus');if(!b)return;let focus=false;try{focus=localStorage.getItem('gp_mobile_focus')==='1';}catch{}
@@ -1743,7 +1743,7 @@ async function atualizar() {
     const n = await loadCity({ refresh: true });
     if (!n || assinatura(n) === assinatura(city)) return;
     const antes = new Set(city.moradores.map(m => m.u));
-    city = n; montar(); hud(); ticker(); updEleChip();
+    city = n; avCache.clear();montar(); hud(); ticker(); updEleChip();
     if (sheet.classList.contains('eleicao') && !sheet.classList.contains('hidden')) openEleicao();
     const chegaram = city.moradores.filter(m => !antes.has(m.u));
     const t = performance.now() / 1000;
@@ -1778,7 +1778,7 @@ async function boot() {
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():jogo.alvoFixo?openNavigationHub():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
-    $('#gCorrer').onclick = () => { if(jogo.brakeCar())return; jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
+    $('#gCorrer').onclick = () => { if(jogo.brakeCar()){document.dispatchEvent(new Event('gp:reset-controls'));return;} jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho

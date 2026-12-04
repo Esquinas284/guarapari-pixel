@@ -1,6 +1,6 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { recordDiary,activityForEvent,diaryStats } from './diario.js';
-import { segmentFree } from './qualidade.js';
+import { segmentFree,nearestWithin } from './qualidade.js';
 import { driveMode,driveVelocity,moveCar,steeringAngle } from './direcao.js';
 import { chaveAcao,ordenarAcoes } from './interacoes.js';
 import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
@@ -146,7 +146,7 @@ export class Jogo {
     this.cps = [113, 118, 123, 128, 133, 138].map(y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 }));
     this.recordes = ls.get('gp_recordes', { peixe: {} });
     this.conchas = this.gerarConchas(); this.eco?.setWorld(world);
-    if (!this.pt||this._pointsWorld!==world){this.pt=gerarPontos(world);this._pointsWorld=world;this.showroom=showroomPoint(world);}
+    if (!this.pt||this._pointsWorld!==world){const old=this.pt,next=gerarPontos(world);if(old&&this.on){next.carros=old.carros.filter(c=>this.livre(c.x,c.y,'carro'));next.cavalos=old.cavalos.filter(c=>this.livre(c.x,c.y,'cavalo'));}this.pt=next;this._pointsWorld=world;this.showroom=showroomPoint(world);}
   }
 
   // ---------- missões do dia ----------
@@ -467,9 +467,9 @@ return;}
     const sp = E.spots.find(s => !E.diario.cavados.includes(s.id) && dist(s, p) < 8); if (sp) yield { tipo: 'cavar', s: sp, label: '⛏️ Cavar aqui' };
     const pa = this.w.palms.find(q => Math.hypot(p.x - (q.x * TS + 5), p.y - (q.y * TS + 6)) < 9 && !E.diario.cocos.includes((q.x * TS + 1) + ',' + q.y * TS));
     if (pa) yield { tipo: 'coco', pa, label: '🥥 Sacudir o coqueiro' };
-    const car = this.pt.carros.find(c => dist(c, p) < 12); if (car) yield { tipo: 'carro', c: car, label: '🚗 Dirigir este carro' };
+    for(const car of nearestWithin(this.pt.carros,p,12).slice(0,3))yield {tipo:'carro',c:car,label:'🚗 Dirigir carro'+(car===nearestWithin(this.pt.carros,p,12)[0]?' (mais próximo)':'')};
     const bk = this.pt.bikes.find(b => dist(b, p) < 14); if (bk) yield { tipo: 'bike', label: '🚲 Pegar uma bike' };
-    const cv = this.pt.cavalos.find(c => dist(c, p) < 13); if (cv) yield { tipo: 'cavalo', c: cv, label: '🐴 Montar no cavalo' };
+    const cv = nearestWithin(this.pt.cavalos,p,13)[0]; if (cv) yield { tipo: 'cavalo', c: cv, label: '🐴 Montar no cavalo' };
     const lot = (this.t || 0) > (this.portaBloq || 0) && this.portaPerto(); if (lot) yield { tipo: 'casa', lot, label: lot.moradores.length > 1 ? `🏢 Entrar no prédio (${lot.moradores.length} aptos)` : `🚪 Entrar na casa de @${lot.moradores[0].u}` };
     const cr = this.live.crab; if (cr && dist(cr, p) < 14) yield { tipo: 'monazito', label: '🦀 Falar com o Monazito' };
     const v = this.tile(p.x, p.y), tx = Math.floor(p.x / TS), ty = Math.floor(p.y / TS);
@@ -612,9 +612,9 @@ return;}
       this.som('missao'); G(25, 0, `⛏️ ${ITENS[r.id].e} ${ITENS[r.id].n}!`); this.fx.push({ x: a.s.x, y: a.s.y, t0: this.t }); return;
     }
     if (a.tipo === 'coco') { const n = E.sacudir({ x: a.pa.x * TS + 1, y: a.pa.y * TS }); if (n) { this.som('oi'); G(3, 0, `🥥 +${n} coco${n > 1 ? 's' : ''}`); this.evento('coco'); } return; }
-    if (a.tipo === 'carro') { this.pt.carros.splice(this.pt.carros.indexOf(a.c), 1); Object.assign(p, { modo: 'carro', veic: { cor: a.c.cor }, ang: a.c.ang, vx: 0, vy: 0, x: a.c.x, y: a.c.y }); this.som('motor'); this.ui.zoom(-1); if (!(await this.ui.tutorial('carro'))) this.ui.toast('🚗 Vrum!'); return; }
+    if (a.tipo === 'carro') { const index=this.pt.carros.indexOf(a.c);if(index<0||p.modo!=='pe'||!this.livre(a.c.x,a.c.y,'carro'))return this.ui.toast('Carro indisponível. Escolha outro.');this.stopRoute(false);this.pt.carros.splice(index, 1); Object.assign(p, { modo: 'carro', veic: { cor: a.c.cor }, ang: a.c.ang, vx: 0, vy: 0, x: a.c.x, y: a.c.y }); this.som('motor'); this.ui.zoom(-1); if (!(await this.ui.tutorial('carro'))) this.ui.toast('🚗 Vrum!'); return; }
     if (a.tipo === 'bike') { Object.assign(p, { modo: 'bike', veic: {} }); this.som('oi'); if (!(await this.ui.tutorial('bike'))) this.ui.toast('🚲 Bike pega!'); return; }
-    if (a.tipo === 'cavalo') { this.pt.cavalos.splice(this.pt.cavalos.indexOf(a.c), 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
+    if (a.tipo === 'cavalo') { const index=this.pt.cavalos.indexOf(a.c);if(index<0||p.modo!=='pe'||!this.livre(a.c.x,a.c.y,'cavalo'))return this.ui.toast('Montaria indisponível.');this.stopRoute(false);this.pt.cavalos.splice(index, 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
     if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
@@ -654,7 +654,7 @@ return;}
     const mode=id==='bike'?'bike':'carro',p=this.p;
     let spot=null;for(let r=0;r<=22&&!spot;r+=2)for(let k=0;k<12;k++){const ang=k*Math.PI/6,x=p.x+Math.cos(ang)*r,y=p.y+Math.sin(ang)*r;if(this.livre(x,y,mode)&&this.livre(x,y,'pe')){spot={x,y};break;}}
     if(!spot)return 'Aproxime-se de uma rua ou área livre.';
-    this.alvo=null;this.rota=[];Object.assign(p,{...spot,modo:mode,veic:{proprio:id,cor:this.corVeiculo(id)},vx:0,vy:0});
+    this.stopRoute(false);Object.assign(p,{...spot,modo:mode,veic:{proprio:id,cor:this.corVeiculo(id)},vx:0,vy:0});
     if(mode==='carro')this.ui.zoom(-1);this.som(mode==='carro'?'motor':'oi');return null;
   }
   homeTheme() { return ls.get('gp_casa_tema','original'); }
@@ -670,7 +670,7 @@ return;}
   homeDecor(){const id=ls.get('gp_home_decor','original');return Object.hasOwn(DECOR,id)?id:'original';}
   setHomeDecor(id){if(!this.morador||!Object.hasOwn(DECOR,id)||(!this.fundador&&this.prog.nivel<DECOR[id].level))return false;ls.set('gp_home_decor',id);if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));return true;}
   setHomeTheme(id) {
-    if(!['original','praia','moderna','tropical','elegante'].includes(id)||!this.morador)return false;
+    const levels={original:1,praia:3,moderna:7,tropical:12,elegante:20};if(!Object.hasOwn(levels,id)||!this.morador?.home||(!this.fundador&&(this.prog?.nivel||1)<levels[id]))return false;
     ls.set('gp_casa_tema',id);ls.set('gp_home_decor','original');
     if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));
     return true;

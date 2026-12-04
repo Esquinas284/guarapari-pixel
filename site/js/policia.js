@@ -348,12 +348,12 @@ export class Policia {
   }
   aceitar(o) {
     const j=this.j;let pos={x:o.x,y:o.y};if(['investigacao','blitz'].includes(o.tipo)&&!j.livre(pos.x,pos.y,'pe')){outer:for(let r=2;r<=24;r+=2)for(let i=0;i<16;i++){const a=i*Math.PI/8,x=o.x+Math.cos(a)*r,y=o.y+Math.sin(a)*r;if(j.livre(x,y,'pe')){pos={x,y};break outer;}}}
-    this.ativa = { ...o,...pos, fase: 'ir', t0: this.j.t || 0 }; this.j.alvoFixo = null;this.j.alvo=null;this.j.rota=[];this.j.ui.limparChegada?.(); this.j.som('missao'); this.recusas = 0;
+    this.ativa = { ...o,...pos, fase: 'ir', t0: this.j.t || 0 }; this.j.stopRoute();this.j.ui.limparChegada?.(); this.j.som('missao'); this.recusas = 0;
     this.j.ui.banner(`${EMOJI_OC[o.tipo]} ${NOME_OC[o.tipo]}`, o.tipo === 'perseguicao' ? 'Siga a seta vermelha. De viatura!' : 'Siga a seta vermelha até o local');
     if (o.tipo === 'perseguicao' && this.j.p?.modo !== 'carro') setTimeout(() => this.j.ui.toast('🚓 Pegue a viatura no pátio do QG: ela é bem mais rápida que carro comum.'), 2200);
     this.hud();
   }
-  alvo() { const A = this.ativa; if (!A || this.j.dentro) return null; if (A.fase === 'perseguicao' && this.sus) return { x: this.sus.x, y: this.sus.y, missao: true, pol: true }; if (A.fase === 'ir') return { x: A.x, y: A.y, missao: true, pol: true }; return null; }
+  alvo() { const A = this.ativa; if (!A || this.j.dentro || this.j.ilha || !this.j.on) return null; if (A.fase === 'perseguicao' && this.sus) return { x: this.sus.x, y: this.sus.y, missao: true, pol: true }; if (A.fase === 'ir') return { x: A.x, y: A.y, missao: true, pol: true }; return null; }
   viaturaLivre() { const p = this.j.p; return !(p?.modo === 'carro' && p.veic?.proprio === 'viatura'); }
 
   pertoCena(p) { const A = this.ativa; if (!this.j.dentro&&!this.j.ilha&&!this.j.corrida&&p.modo!=='jet'&&A?.fase === 'ir' && (A.tipo === 'investigacao' || A.tipo === 'blitz') && dist(A, p) <= 18) return { tipo: 'pol:cena', ocorrenciaId:A.id, label: A.tipo === 'blitz' ? '🚧 Montar a blitz aqui' : '🔎 Entrar na cena do crime' }; return null; }
