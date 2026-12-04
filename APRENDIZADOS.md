@@ -31,3 +31,7 @@
 - 2026-12-04: priorização baseada em `docs/MULTIPLAYER_STATUS.md` e `docs/ARQUITETURA-JOGO.md`; não há funil de desistência nem feedback real arquivado. `bot/test/comentarios.json` é fixture de testes e não conta como voz de jogador.
 - Maior alavanca de receita: validar recompensas/economia no servidor antes de ativar comércio/benefícios pagos; maior alavanca de retenção: medir e suavizar entrada/recuperação entre dispositivos; instrumentar erros e quedas para validar impacto.
 - GUA-11 (Bia): Ep04–06 finalizados conforme diagnóstico GUA-10: Ep04 sem vencedor inventado ("ninguém achou + pista nova"), 1 CTA por episódio (Ep04 jogo, Ep05 nome+profissão, Ep06 cidade MG). Falta só aprovação da Marina para voz.
+
+## Eleição fictícia (Léo) — GUA-16
+- Voto e candidatura no SQLite do multiplayer, com unicidade por conta e datas no servidor; resultado no mapa só após o fechamento. Um estado estático em `cidade.json` não serve como fonte da urna.
+- Se houver mais de 12 inscritos, a urna espera `ELEICAO_FINALISTAS` (12 @ ou IDs ordenados pelas curtidas do anúncio); o servidor não presume curtidas que não consegue verificar.

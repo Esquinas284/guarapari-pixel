@@ -551,20 +551,28 @@ function openBairros() {
   body.querySelectorAll('[data-b]').forEach(el => el.onclick = () => openBairro(BAIRRO[el.dataset.b]));
 }
 
-// ---------- ELEIÇÃO: apuração ao vivo ----------
-function openEleicao() {
-  const e = city.eleicao; if (!e) return;
-  const tot = Math.max(1, e.total), ord = [...e.candidatos].sort((a, b) => b.votos - a.votos);
-  const fecha = new Date(e.fecha), falta = fecha - Date.now();
-  const tempo = falta > 0 ? `Fecha em ${Math.floor(falta / 3600e3)}h${String(Math.floor(falta / 60e3) % 60).padStart(2, '0')}` : 'Votação encerrada';
-  openSheet(`<h2>🗳️ Eleição para prefeito</h2>
-    <p class="hint">${e.aberta ? '🔴 AO VIVO · ' : ''}${tempo} · <b>${e.total.toLocaleString('pt-BR')}</b> votos · atualiza sozinho</p>
-    ${ord.map((c, i) => { const m = byU.get(c.u), pct = Math.round(c.votos / tot * 100);
-      return `<div class="cand ${i === 0 && e.total ? 'lider' : ''}">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt="">` : ''}
-        <span class="nm"><b>${c.num} · ${esc(c.n)}</b> <small>@${esc(c.u)}</small><br><small>📜 ${esc(c.promessa)}</small>
-        <div class="bar"><i style="width:${pct}%"></i></div></span><span class="ct">${pct}%<br><small>${c.votos}</small></span></div>`; }).join('')}
-    ${e.aberta ? `<div class="comovota"><b>Como votar:</b> comente <code>VOTO</code> + o número do candidato no último vídeo da <a href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">@${SITE.instagram}</a>. Um voto por pessoa.</div>
-      <p class="hint small">Só morador vota. Quem ganhar vê a promessa virar de verdade no mapa.</p>` : ''}`, 'eleicao');
+// ---------- Eleição fictícia; a API é a fonte única de votos e resultado ----------
+let eleicaoAtual = null;
+async function atualizarEleicao() {
+  try { eleicaoAtual = await multiplayer.request('/api/eleicao'); if (city) city.eleicao = eleicaoAtual; updEleChip(); }
+  catch { /* mantém a última leitura quando a conexão cai */ }
+}
+async function openEleicao() {
+  await atualizarEleicao();
+  const e = eleicaoAtual;
+  if (!e) { toast('Urna indisponível. Tenta de novo daqui a pouco.'); return; }
+  const f = n => new Date(n).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const ord = [...e.candidatos].sort((a,b)=>b.votos-a.votos);
+  openSheet(`<h2>🗳️ Prefeito de Guarapari Pixel</h2>
+    <p class="hint">Brincadeira de pixel, sem relação com política real nem com a Prefeitura.</p>
+    <p class="hint">Inscrições até ${f(e.calendario.inscricoesFecham)} · Urna ${f(e.calendario.votacaoAbre)}–${f(e.calendario.votacaoFecha)} · ${e.total} votos</p>
+    ${e.apuracaoPendente ? '<p class="hint">Mais de 12 inscrições. A lista dos 12 mais curtidos será definida antes da votação.</p>' : ''}
+    ${e.vencedor ? `<h3>👑 Prefeito eleito: ${esc(e.vencedor.nome)}</h3><p>📜 ${esc(e.vencedor.promessa)}</p>` : ''}
+    ${ord.map(c=>`<div class="cand"><span class="nm"><b>${esc(c.nome)}</b>${c.u?' <small>@'+esc(c.u)+'</small>':''}<br><small>📜 ${esc(c.promessa)}</small></span><span class="ct">${c.votos} votos</span>${e.urnaAberta&&!e.voce?.votou&&c.finalista?`<button class="btn" data-voto="${esc(c.id)}">Votar</button>`:''}</div>`).join('')||'<p class="empty">Ainda não há candidaturas.</p>'}
+    ${e.inscricoesAbertas&&!e.voce?.candidato?'<h3>Quero me candidatar</h3><form id="formCandidatura"><input name="nome" maxlength="32" required placeholder="Seu nome"><input name="promessa" maxlength="80" required placeholder="Uma promessa de até 80 caracteres"><button class="btn primary wide">Candidatar-se</button></form>':''}
+    ${e.voce?.votou?'<p class="hint">✅ Seu voto foi registrado. Não dá para mudar.</p>':''}`, 'eleicao');
+  $('#formCandidatura')?.addEventListener('submit',async ev=>{ev.preventDefault();const form=ev.currentTarget,btn=form.querySelector('button');btn.disabled=true;try{await multiplayer.request('/api/eleicao/candidatura',{method:'POST',body:JSON.stringify({nome:form.elements.namedItem('nome').value,promessa:form.elements.namedItem('promessa').value})});toast('Candidatura registrada!');openEleicao();}catch(err){toast(err.message);btn.disabled=false;}});
+  body.querySelectorAll('[data-voto]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{await multiplayer.request('/api/eleicao/voto',{method:'POST',body:JSON.stringify({candidato:btn.dataset.voto})});toast('Voto registrado!');openEleicao();}catch(err){toast(err.message);btn.disabled=false;}});
 }
 // ---------- POSTO DE SAÚDE (votado pelos moradores nos Stories) ----------
 const DICAS_SAUDE = ['Bebe água! Guarapari no verão não perdoa.', 'Protetor solar de 2 em 2 horas, hein.', 'Caminhada na orla de manhã faz bem pro coração.', 'Dormir bem conta como remédio.', 'Fruta da estação: tem acerola e coco por aqui.', 'Mergulho depois de comer? Espera um pouquinho.'];
@@ -589,12 +597,9 @@ function openPosto() {
   });
 }
 function updEleChip() {
-  const b = $('#eleChip'), e = city?.eleicao; if (!b) return;
-  if (!e || !e.candidatos?.length) { b.hidden = true; return; }
-  b.hidden = false; const l = [...e.candidatos].sort((a, c) => c.votos - a.votos)[0], pct = e.total ? Math.round(l.votos / e.total * 100) : 0;
-  b.innerHTML = e.aberta ? `🗳️ <b>AO VIVO</b> · ${esc(l.n)} ${pct}% · ${e.total} votos` : `🗳️ Resultado da eleição`;
+  const b=$('#eleChip'),e=eleicaoAtual;if(!b)return;
+  b.hidden=!e;b.textContent=e?.vencedor?'👑 Resultado da eleição':e?.urnaAberta?'🗳️ Urna aberta':e?.inscricoesAbertas?'🗳️ Candidaturas abertas':'🗳️ Eleição';
 }
-
 
 // ================= QUESTS, PROFISSÕES E TÍTULOS =================
 const premioTxt = p => [p.moedas ? `🪙 ${p.moedas}` : '', p.xp ? `⭐ ${p.xp} XP` : '', p.titulo ? `🏅 título «${esc(p.titulo)}»` : ''].filter(Boolean).join(' · ');
@@ -917,7 +922,7 @@ function openJornal() {
   const pref = city.prefeito && byU.get(city.prefeito);
   const tot = v ? v.opcoes.reduce((s, o) => s + (o.votos || 0), 0) || 1 : 1;
   openSheet(`<h2>📰 Hoje em Guarapari Pixel</h2>
-    ${city.eleicao ? `<button class="btn primary wide" id="jEle">🗳️ ${city.eleicao.aberta ? 'Apuração ao vivo da eleição' : 'Resultado da eleição'}</button>` : ''}
+    ${eleicaoAtual ? `<button class="btn primary wide" id="jEle">🗳️ Eleição para prefeito</button>` : ''}
     ${ult ? `<article class="ep"><small>EPISÓDIO ${ult.n}</small><h3>${esc(ult.titulo)}</h3>
       <ul>${ult.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
       ${ult.url ? `<a class="btn primary wide" href="${esc(ult.url)}" target="_blank" rel="noopener">▶ Assistir</a>` : ''}</article>`
@@ -2220,7 +2225,7 @@ async function atualizar() {
     const n = await loadCity({ refresh: true });
     if (!n || assinatura(n) === assinatura(city)) return;
     const antes = new Set(city.moradores.map(m => m.u));
-    city = n; avCache.clear();montar(); hud(); ticker(); updEleChip();
+    city = n; city.eleicao = eleicaoAtual; avCache.clear();montar(); hud(); ticker(); updEleChip();
     if (sheet.classList.contains('eleicao') && !sheet.classList.contains('hidden')) openEleicao();
     const chegaram = city.moradores.filter(m => !antes.has(m.u));
     const t = performance.now() / 1000;
@@ -2240,6 +2245,7 @@ async function boot() {
   if(typeof ResizeObserver==='function')new ResizeObserver(()=>resize()).observe(cv);
   document.fonts?.load('10px "Press Start 2P"').catch(() => {});
   city = await loadCity();
+  city.eleicao = null; // campanhas antigas no JSON não são a urna atual
   montar();
   document.addEventListener('gp:identity-ready', () => {
     if (!jogando() || !multiplayer.fundadorAtivo() || !arrobaFundador(jogo.morador?.u) || jogo.fundador) return;
@@ -2253,7 +2259,7 @@ async function boot() {
   else {
     hud(); tick(); setInterval(tick, 1000); ticker();
     updAgoraChip(); setInterval(updAgoraChip, 2000);
-    setInterval(atualizar, 30000);
+    setInterval(atualizar, 30000); atualizarEleicao(); setInterval(atualizarEleicao, 30000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
     $('#agoraChip').onclick = openAgora;
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
