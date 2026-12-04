@@ -1,4 +1,6 @@
-import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, airAvailable, airStage, airComplete, AIR_CYCLE, trafficAt } from './aviacao.js';
+import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, AIR_LIVERIES, AIR_SPOT_IDS, airAvailable, airStage, airComplete, airLiveries, airBoard, airDay, dailyFlight, recordAirDay } from './aviacao.js';
+import { towerSchedule } from './torre.js';
+import { paintAircraft } from './aeroporto-art.js';
 import { FESTIVAL, SPECIALTIES, matchesActivity, joystickVector } from './mare58.js';
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import {GRAPHICS,graphicMode,graphicSettings,cameraTarget,smoothCamera} from './visual52.js';
@@ -681,101 +683,169 @@ function escolherTurno(id,nv){
  });
 }
 let shiftBusy=false;
+function atAirport(id) {
+  return jogo.acaoPonto('aero-'+id)?.tipo==='aviacao';
+}
+function goAirport(id) {
+  if(jogo.dentro?.aero){
+    if(id==='mirante'||id==='bus'){jogo.sairDeCasa();if(id==='bus')return openViajar();}
+    else {
+      closeSheet();
+      if(jogo.andarNoAeroporto(id))toast('Siga até '+AIR_STATIONS[id].nome+'.');
+      return;
+    }
+  }
+  const here=jogo.acaoPonto('aero-'+id);
+  if(here?.tipo==='aeroIn')return jogo.entrarAeroporto(id);
+  navigateTo(AIR_STATIONS[id],AIR_STATIONS[id].nome,'aero-'+id);
+}
+
+let airBoardTimer;
 function openAirport(station=null,result=null) {
-  if (!jogando()) return;
-  const state=jogo.aviacao, career=jogo.carreira, employed=career.atual==='aviador';
-  const next=airStage(state);
+  if(!jogando())return;
+  const state=jogo.aviacao,career=jogo.carreira,employed=career.atual==='aviador';
+  const next=airStage(state), day=airDay(), daily=dailyFlight(day);
   const done=AIR_STAGES.filter(id=>(state.records[id]||0)>=70).length;
   const rank=AIR_JOBS[AIR_STAGES[Math.min(done,AIR_STAGES.length-1)]].name;
-  const at=id=>!!jogo.acaoPonto('aero-'+id);
-  const traffic=trafficAt(jogo.t||0);
-  const phaseNames={aproximacao:'Em aproximação',pouso:'Aterrissando',taxi:'No pátio',portao:'No portão',decolagem:'Decolando',sobrevoo:'Sobrevoando a cidade'};
-  const untilLanding=Math.ceil((16-((jogo.t||0)%AIR_CYCLE)+AIR_CYCLE)%AIR_CYCLE);
-  const trafficStatus=phaseNames[traffic?.phase]||'Aguardando próxima chegada';
+  const inTerminal=!!jogo.dentro?.aero;
+  const use=(id,action)=>atAirport(id)?action():goAirport(id);
+  const title=station?AIR_STATIONS[station].nome:AIRPORT.name;
+  const label=id=>atAirport(id)?'Iniciar missão':inTerminal?'Ir a '+AIR_STATIONS[id].nome:'Ir ao aeroporto';
   const routes=AIR_STAGES.map(id=>{
-    const job=AIR_JOBS[id], points=state.records[id]||0;
-    const available=airAvailable(state,id), here=at(job.station);
+    const job=AIR_JOBS[id],points=state.records[id]||0;
+    const available=airAvailable(state,id);
     return `<section class="airCard"><small>${esc(job.name)}</small><h3>${esc(job.title)}</h3><p>${esc(job.coach)} · ${esc(job.briefing)}</p>
     <p class="hint small">${points>=70?'✓ '+esc(job.badge)+' · ':''}${points?'Recorde '+points+'/100':'Meta: 70/100'}${!available?' · etapa anterior necessária':''}</p>
-    <button class="btn ${id===next?'primary ':''}wide" data-air="${id}" ${available?'':'disabled'}>${here?'Iniciar missão':'🧭 Ir a '+AIR_STATIONS[job.station].nome}</button></section>`;
+    <button class="btn wide" data-air="${id}" ${available?'':'disabled'}>${label(job.station)}</button></section>`;
   }).join('');
-  function choose(id) {
-    const loc=AIR_JOBS[id].station;
-    if (!at(loc)) return navigateTo(AIR_STATIONS[loc],AIR_STATIONS[loc].nome,'aero-'+loc);
-    startAirMission(id);
-  }
-  const summary=result?`<div class="guideAsset" role="status"><b>${result.points>=70?'✓ Missão aprovada':'Treino registrado'} · ${result.points}/100</b><p>${result.pay?'+'+result.pay.moedas+' moedas · +'+result.pay.xp+' XP':result.points>=70?'Certificação registrada no seu diário.':'Para avançar, tente chegar a 70 pontos.'}</p></div>`:'';
-  const uniform=employed&&state.records.solo>=70?'<button class="btn wide" id="airUniform" aria-pressed="'+state.uniform+'">'+(state.uniform?'Guardar uniforme':'Vestir uniforme no aeroporto')+'</button>':'';
-  const employment=employed?`<p class="hint">Nível profissional ${career.nivel('aviador')} · ${career.turnosHoje()} turnos hoje · pagamento de ${career.estimativa('aviador',1,12)} a ${career.estimativa('aviador',3,12)} moedas em turnos aprovados.</p><button class="btn wide" id="airWorkLog">Ver histórico profissional</button>`:'<p class="hint">Qualquer visitante pode treinar e obter as certificações. Contrate-se na Agência para receber pagamento por turno.</p><button class="btn wide" id="airHire">💼 Agência do Trabalhador</button>';
-  openSheet(`<h2>✈️ ${station?esc(AIR_STATIONS[station].nome):AIRPORT.name}</h2><div class="airHero"><b>Linha do horizonte</b><small>${done}/5 certificações · ${esc(rank)}</small></div>${summary}
-    ${next&&station!=='mirante'?'<button class="btn primary wide" id="airNext">'+(at(AIR_JOBS[next].station)?'Iniciar ':'🧭 Próxima missão · ')+AIR_JOBS[next].title+'</button>':''}
-    <p>Religue a cidade pelo céu com Bia, Luísa e Raul.</p>
-    ${station==='mirante'?'<p><b>Rádio da pista</b> · '+trafficStatus+'. Próxima chegada em cerca de '+untilLanding+' s.</p><button class="btn primary wide" id="airObserve">Voltar ao mirante</button>':''}
-    ${station==='mirante'?'':'<button class="btn wide" id="airLook">🔭 Ir ao mirante da pista</button>'}
-    <button class="btn wide" id="airTour">${at('solo')?'🛩️ Embarcar no passeio panorâmico':'🧭 Ir ao terminal para o passeio panorâmico'}</button>
-    ${routes}${!next&&!state.story?`<button class="btn primary wide" id="airClaim">${at('solo')?'Receber prêmio de formatura · 180 moedas e 120 XP':'🧭 Voltar ao terminal para a formatura'}</button>`:state.story?'<p>🏅 Linha do horizonte concluída. Todas as rotas continuam abertas.</p>':''}
+  const choose=id=>use(AIR_JOBS[id].station,()=>startAirMission(id));
+  const summary=result?`<div class="guideAsset" role="status"><b>${esc(result.label)} · ${result.points}/100</b>${result.pay?'<p>+'+result.pay.moedas+' moedas · +'+result.pay.xp+' XP</p>':''}</div>`:'';
+  const uniform=employed&&state.records.solo>=70?`<button class="btn wide" id="airUniform" aria-pressed="${state.uniform}">${state.uniform?'Guardar uniforme':'Vestir uniforme no aeroporto'}</button>`:'';
+  const employment=employed?`<p class="hint">Nível profissional ${career.nivel('aviador')} · ${career.turnosHoje()} turnos hoje · ${career.estimativa('aviador',2,12)} a ${career.estimativa('aviador',3,12)} moedas por turno aprovado.</p><button class="btn wide" id="airWorkLog">Ver histórico profissional</button>`:'<p class="hint">O aeroporto está aberto a visitantes. A Agência habilita os turnos pagos da carreira.</p><button class="btn wide" id="airHire">💼 Agência do Trabalhador</button>';
+  const airspace=`<section class="airCard"><h3>🛩️ Hangar e escola</h3><p>${state.spots.length}/${AIR_SPOT_IDS.length} pontos avistados · ${state.landings} pousos no voo livre</p>
+    <div class="airActions"><button class="btn primary" id="airFree">Voo livre</button><button class="btn" id="airPractice">Treino de pouso</button></div>
+    ${state.records.voo>=70?`<p class="hint">Voo do dia · ${AIR_JOBS[daily.id].title} · ${daily.name}${state.days[day]?' · '+state.days[day]+'/100':''}</p><button class="btn wide" id="airDaily">Voar no circuito do dia</button>`:'<p class="hint">A licença de cadete libera o circuito do dia.</p>'}
+    </section>`;
+  const operations=`<section class="airCard"><h3>📡 Torre Costa do Sol</h3><p>${state.tower?'Recorde '+state.tower+'/100':state.records.solo>=70?'Organize quatro pousos e partidas em uma pista.':'A credencial de solo libera a operação de pista.'}</p>
+    <button class="btn wide" id="airTower" ${state.records.solo>=70?'':'disabled'}>Operar a pista</button></section>`;
+  const paint=`<div class="airFlightProfile"><canvas id="airLiveryPreview" width="96" height="58" aria-label="Prévia do avião"></canvas><div><label for="airLivery">Pintura do avião</label><br><select id="airLivery">${Object.entries(AIR_LIVERIES).map(([id,item])=>`<option value="${id}" ${state.livery===id?'selected':''} ${airLiveries(state).includes(id)?'':'disabled'}>${item.name}</option>`).join('')}</select></div></div>`;
+  openSheet(`<h2>✈️ ${esc(title)}</h2><div class="airHero"><b>Linha do horizonte</b><small>${done}/${AIR_STAGES.length} certificações · ${esc(rank)}</small></div>
+    <div class="airBoard"><b data-air-traffic></b><time data-air-time></time></div>${summary}
+    ${!inTerminal&&station!=='mirante'?'<button class="btn primary wide" id="airEnter">Entrar no terminal</button>':''}
+    ${inTerminal&&next?'<button class="btn primary wide" id="airNext">'+(atAirport(AIR_JOBS[next].station)?'Iniciar ':'Próxima missão · ')+AIR_JOBS[next].title+'</button>':''}
+    ${station==='mirante'?'<button class="btn primary wide" id="airObserve">Voltar ao mirante</button>':''}
+    <div class="airActions"><button class="btn" id="airTour">Passeio panorâmico</button><button class="btn" id="airLook">Mirante da pista</button></div>
+    ${station==='voo'?airspace+paint+operations:station==='torre'?operations+airspace+paint:airspace+operations+paint}
+    ${routes}${!next&&!state.story?`<button class="btn primary wide" id="airClaim">${atAirport('solo')?'Receber formatura · 180 moedas e 120 XP':'Ir ao balcão para a formatura'}</button>`:state.story?'<p>🏅 Linha do horizonte concluída.</p>':''}
     ${employment}${uniform}
-    <button class="btn wide" id="airBus">🚌 Ônibus para o aeroporto</button>`, 'aeroporto');
-  body.querySelectorAll('[data-air]').forEach(button=>button.onclick=()=>choose(button.dataset.air));
-  $('#airNext')?.addEventListener('click',()=>choose(next));
-  $('#airLook')?.addEventListener('click',()=>navigateTo(AIR_STATIONS.mirante,AIR_STATIONS.mirante.nome,'aero-mirante'));
-  $('#airObserve')?.addEventListener('click',closeSheet);
-  $('#airTour').onclick=async()=>{
-    if(!at('solo'))return navigateTo(AIR_STATIONS.solo,AIRPORT.name,'aero-solo');
-    if(shiftBusy||$('#mg'))return;
-    shiftBusy=true;
-    const player=jogo.p;
-    jogo.stopRoute(false);
-    closeSheet();
-    try {
-      const { airTour }=await import('./aviacao-jogos.js');
-      if(jogando()&&jogo.p===player&&at('solo')&&!$('#mg'))await airTour(staticCv);
-    } catch {
-      toast('Passeio indisponível. Tente novamente no terminal.');
-    } finally {
-      shiftBusy=false;
-    }
+    <button class="btn wide" id="airBus">${inTerminal?'Sair para pegar o ônibus':'🚌 Ônibus para o aeroporto'}</button>`, 'aeroporto');
+  clearInterval(airBoardTimer);
+  const radio=$('[data-air-traffic]'), time=$('[data-air-time]');
+  function updateBoard(){
+    if(!radio.isConnected||!sheet.classList.contains('aeroporto')||!sheetOpen()){clearInterval(airBoardTimer);return;}
+    const arrival=airBoard(jogo.t||0);
+    radio.textContent=arrival.label;
+    time.textContent=arrival.countdown?'Pouso em '+arrival.countdown+' s':'Na pista';
+  }
+  airBoardTimer=setInterval(updateBoard,1000);
+  updateBoard();
+  const preview=$('#airLiveryPreview').getContext('2d');
+  paintAircraft(preview,48,28,-.22,2.15,AIR_LIVERIES[state.livery].color);
+  $('#airLivery').onchange=()=>{
+    const livery=$('#airLivery').value;
+    if(!airLiveries(jogo.aviacao).includes(livery))return;
+    jogo.salvarAviacao({...jogo.aviacao,livery});
+    preview.clearRect(0,0,96,58);
+    paintAircraft(preview,48,28,-.22,2.15,AIR_LIVERIES[livery].color);
   };
+  body.querySelectorAll('[data-air]').forEach(button=>button.onclick=()=>choose(button.dataset.air));
+  $('#airEnter')?.addEventListener('click',()=>goAirport('solo'));
+  $('#airNext')?.addEventListener('click',()=>choose(next));
+  $('#airLook').onclick=()=>goAirport('mirante');
+  $('#airObserve')?.addEventListener('click',closeSheet);
+  $('#airPractice').onclick=()=>use('voo',()=>startAirMission('voo','practice'));
+  $('#airDaily')?.addEventListener('click',()=>use('voo',()=>startAirMission(daily.id,'daily')));
+  $('#airFree').onclick=()=>use('voo',()=>runAirActivity('voo',async ({freeFlight})=>{
+    await freeFlight(staticCv,AIR_LIVERIES[jogo.aviacao.livery].color,t=>jogo.som(t),{
+      onSpot:spot=>jogo.salvarAviacao({...jogo.aviacao,spots:[...jogo.aviacao.spots,spot.id]}),
+      onLanding:()=>jogo.salvarAviacao({...jogo.aviacao,landings:jogo.aviacao.landings+1})
+    });
+  }));
+  $('#airTower').onclick=()=>use('torre',()=>runAirActivity('torre',async ({towerGame})=>{
+    let report;
+    await towerGame(towerSchedule(++airAttempts),t=>jogo.som(t),res=>{
+      if(res.pontos>jogo.aviacao.tower)jogo.salvarAviacao({...jogo.aviacao,tower:res.pontos});
+      report={label:'Operação de pista concluída',points:res.pontos};
+    });
+    return report;
+  }));
+  $('#airTour').onclick=()=>use('cabine',()=>runAirActivity('cabine',async ({airTour})=>airTour(staticCv)));
   $('#airWorkLog')?.addEventListener('click',openWorkDesk);
   $('#airUniform')?.addEventListener('click',()=>{jogo.salvarAviacao({...state,uniform:!state.uniform});openAirport(station);});
   $('#airHire')?.addEventListener('click',()=>{openAgencia();body.querySelector('[data-trab="aviador"]')?.scrollIntoView({block:'nearest'});});
   $('#airBus').onclick=()=>{
-    if (jogo.dentro||jogo.ilha||jogo.corrida) return toast('Volte à cidade para pegar o ônibus.');
+    if(inTerminal)return goAirport('bus');
+    if(jogo.dentro||jogo.ilha||jogo.corrida)return toast('Volte à cidade para pegar o ônibus.');
+    const origin=paradaMaisProxima(world.paradas,jogo.p);
+    if(origin?.id==='bus-aeroporto')return goAirport('solo');
     destinoOnibus='bus-aeroporto';
+    jogo.alvoFixo={...AIR_STATIONS.solo,label:'Entrada do aeroporto',ponto:'aero-solo'};
     openBusMap();
   };
-  $('#airClaim')?.addEventListener('click',()=>{
-    if (!at('solo')) return navigateTo(AIR_STATIONS.solo,AIRPORT.name,'aero-solo');
-    if (airStage(jogo.aviacao)||jogo.aviacao.story) return;
-    jogo.salvarAviacao({ ...jogo.aviacao, story:true });
+  $('#airClaim')?.addEventListener('click',()=>use('solo',()=>{
+    if(airStage(jogo.aviacao)||jogo.aviacao.story)return;
+    jogo.salvarAviacao({...jogo.aviacao,story:true});
     prog.ganhar(120,180,'✈️ Linha do horizonte concluída');
     jogo.som('missao');
     openAirport('solo');
-  });
+  }));
 }
 
 let airAttempts=0;
-async function startAirMission(id) {
-  const job=AIR_JOBS[id];
-  if (!job||shiftBusy||$('#mg')||!airAvailable(jogo.aviacao,id)||!jogo.acaoPonto('aero-'+job.station)) return;
-  const player=jogo.p, career=jogo.carreira, active=()=>jogando()&&jogo.p===player&&jogo.carreira===career;
+async function runAirActivity(station,play) {
+  if(shiftBusy||$('#mg')||!atAirport(station))return;
+  const room=jogo.dentro,player=jogo.p,active=()=>jogando()&&jogo.p===player&&jogo.dentro===room&&atAirport(station);
   shiftBusy=true;
   jogo.stopRoute(false);
   closeSheet();
   try {
-    const { aviationGame } = await import('./aviacao-jogos.js');
-    if (!active()||!jogo.acaoPonto('aero-'+job.station)||$('#mg')) return;
-    const res=await aviationGame(id,t=>jogo.som(t),++airAttempts);
-    if (!res||!active()) return;
-    const before=jogo.aviacao, after=airComplete(before,id,res.pontos);
-    if (after!==before) jogo.salvarAviacao(after);
-    const pay=career.atual==='aviador'&&res.estrelas>0&&res.pontos>=70?finalizarTurno('aviador','aviacao',res):null;
-    openAirport(job.station,{ points:res.pontos,pay });
+    const games=await import('./aviacao-jogos.js');
+    if(!active()||$('#mg'))return;
+    const report=await play(games,active);
+    if(active())openAirport(station,report);
   } catch {
-    toast('Não foi possível abrir a atividade. Tente novamente no aeroporto.');
-  } finally { shiftBusy=false; }
+    $('#mg .mgx')?.click();
+    toast('A atividade está indisponível. Tente novamente pelo terminal.');
+  } finally {
+    shiftBusy=false;
+  }
 }
 
+function startAirMission(id,mode='career') {
+  const job=AIR_JOBS[id];
+  if(!job||mode==='career'&&!airAvailable(jogo.aviacao,id)||mode==='daily'&&jogo.aviacao.records.voo<70)return;
+  return runAirActivity(job.station,async ({aviationGame},active)=>{
+    const practice=mode==='practice',daily=mode==='daily'?dailyFlight(airDay()):null;
+    let replay=false,report;
+    do {
+      replay=false;report=undefined;
+      await aviationGame(daily?.id||id,t=>jogo.som(t),++airAttempts,{
+        title:practice?'Treino de pouso':daily?'Voo do dia · '+daily.name:job.title,
+        rules:daily?.rules,practice,livery:AIR_LIVERIES[jogo.aviacao.livery].color,
+        onReplay:()=>{replay=true;},
+        onFinish:res=>{
+          if(!active()||practice)return;
+          const before=jogo.aviacao;
+          const next=daily?recordAirDay(before,daily.day,res.pontos):airComplete(before,id,res.pontos);
+          if(next!==before)jogo.salvarAviacao(next);
+          const pay=!daily&&jogo.carreira.atual==='aviador'&&res.pontos>=70?finalizarTurno('aviador','aviacao',res):null;
+          report={points:res.pontos,pay,label:daily?'Voo do dia registrado':res.pontos>=70?'Missão aprovada':'Treino registrado'};
+        }
+      });
+    } while(replay&&active());
+    return report;
+  });
+}
 
 async function fazerTurno(como = null) {
   if(!jogando()||shiftBusy)return;
@@ -1084,7 +1154,11 @@ const jogoUI = {
     if(D.minha)return toast(multiplayer.homeSupported()?'🏠 Bem-vindo(a)! Outros jogadores na casa aparecem em tempo real.':'🏠 Bem-vindo(a)! Toque no chão para andar e aproxime-se dos móveis para interagir.');
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
-  saiu() { document.body.classList.remove('dentro'); fecharDlg(); },
+  saiu() { document.body.classList.remove('dentro','dentroAeroporto'); fecharDlg(); this.prompt(); },
+  entrouAeroporto() {
+    closeSheet();document.body.classList.add('dentro','dentroAeroporto');
+    toast('✈️ Toque no piso para andar. Procure o balcão, o portão, a torre ou o hangar.');
+  },
   entrouQG(D, pol) { closeSheet(); document.body.classList.add('dentro');
     const efetivo = D.npcs.map(n => '@' + n.m.u).join(', ');
     if (!localStorage.getItem('gp_qg_visto')) { try { localStorage.setItem('gp_qg_visto', '1'); } catch {} jogoUI.banner('🚓 QG da Polícia', pol.sou ? 'Pegue uma ocorrência no quadro (no meio)' : 'Aliste-se na recepção, à esquerda'); setTimeout(() => toast('🧭 Os anéis azuis no chão são os lugares onde dá pra interagir.'), 2600); }
@@ -1442,6 +1516,11 @@ function updateExploreHud(t) {
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
   const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
   $('#gPlace').textContent=place?.nome||'Guarapari';$('#gMini').title='Mapa · clima do jogo: '+weatherNow();
+  if(jogo.dentro?.aero){
+    $('#gTargetText').textContent='Terminal Costa do Sol';
+    $('#gTargetDistance').textContent='Check-in · Portão · Torre · Hangar';
+    return;
+  }
   const intro=starterState().ativo?starterStep():'livre';
   const hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro];
   const label=target?.label || (target?.pol ? 'Ocorrência policial' : target?.quest ? step?.txt || 'Entregue a história' : target?.b ? 'Bico em andamento' : daily?.txt || hint || 'Atividades próximas');
@@ -1722,7 +1801,7 @@ function openHomeInvitation(u){
  $('#inviteGo').onclick=()=>goMeetingHome(m);$('#inviteShare').onclick=()=>shareMeetingHome(m);
 }
 function openHomeVisitors(){
- const D=jogo?.dentro;if(!D||D.posto||D.qg)return openMyHome();
+ const D=jogo?.dentro;if(!D||D.posto||D.qg||D.aero)return openMyHome();
  openSheet(`<h2>🏠 Casa de @${esc(D.dono.u)}</h2><div class="gp43-journal"><span>ENCONTRO NA RESIDÊNCIA</span><b id="homeCount">—</b><small id="homeStatus"></small></div><div id="homeGuests"></div><button class="btn primary wide" id="homeInvite">🔗 Convidar amigos</button><button class="btn wide" id="homeWave">👋 Acenar para todos</button><button class="btn wide" id="homeDance">🎵 Dançar</button><button class="btn wide" id="homeChat">💬 Chat da cidade</button><button class="btn wide" id="homeResume">Voltar à casa</button>`,'meeting');
  const list=$('#homeGuests'),refresh=()=>{if(!list.isConnected||sheet.classList.contains('hidden')||jogo.dentro!==D)return false;const peers=multiplayer.homeOccupants(D);$('#homeCount').textContent=String(peers.length+1);$('#homeStatus').textContent=multiplayer.homeSupported()?'Jogadores nesta casa, incluindo você':'Modo local · multiplayer aguarda atualização do servidor';list.innerHTML=peers.map(p=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.rest?'Descansando':p.moving?'Andando':'Na casa'}</small></div></div>`).join('')||'<p class="hint">Ainda não há outros visitantes online.</p>';return true;};
  refresh();const timer=setInterval(()=>{if(!refresh())clearInterval(timer);},1000);
@@ -1757,6 +1836,7 @@ function searchableActivities() {
   return named.filter(a => a.pos).map(a => ({ ...a, distance: Math.ceil(Math.hypot(a.pos.x-jogo.p.x,a.pos.y-jogo.p.y)/TS) }));
 }
 function goToActivity(activity) {
+  if(activity.pointId&&jogo.acaoPonto(activity.pointId)){closeSheet();return interagir(activity.pointId);}
   const action = jogo.acoesPerto().find(a => a.tipo === activity.tipo && (activity.tipo !== 'aviacao' || a.pontoId === activity.pointId) && (activity.id !== 'pier' || a.pier));
   if (action) { closeSheet(); return interagir(null, chaveAcao(action)); }
   navigateTo(activity.pos, activity.label, activity.pointId);
@@ -1766,7 +1846,7 @@ function openGameMenu(){
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['🚓','Central policial',()=>{closeSheet();jogo.policia.central();}],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
- ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
+ ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg&&!jogo.dentro.aero?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><section id="gpActivityResults" aria-label="Atividades"></section><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');

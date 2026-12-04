@@ -1,4 +1,5 @@
-import { AIR_STATIONS, AIRPORT_RANGE, airState, airportBlocked, inAirport } from './aviacao.js';
+import { airportRoom, drawTerminal, TERMINAL_ENTRY, TERMINAL_RANGE, TERMINAL_STATIONS } from './terminal.js';
+import { AIRPORT, AIR_STATIONS, AIRPORT_RANGE, airState, airportBlocked, inAirport } from './aviacao.js';
 import { eventoAgora } from './eventos.js';
 import { FESTIVAL, festivalState, festivalAdvance, selectReplacement } from './mare58.js';
 import { deliveryStop } from './campo.js';
@@ -47,6 +48,7 @@ import { Policia, QG_PORTA, desenharQG } from './policia.js';
 const AIR_CREW = {
   solo:{...lookPadrao(),skin:'#C98E66',hair:'#352A28',shirt:'#2E86C1',pants:'#202833'},
   cabine:{...lookPadrao(),skin:'#A56B45',shirt:'#2EC4B6',pants:'#202833',hs:'rabo'},
+  torre:{...lookPadrao(),skin:'#C98E66',shirt:'#FFD166',pants:'#202833',hs:'coque'},
   voo:{...lookPadrao(),skin:'#E8B48F',shirt:'#FFFFFF',pants:'#202833',hatT:'bone',hatColor:'#2E86C1'}
 };
 const NEAR = 14;
@@ -432,11 +434,13 @@ export class Jogo {
     return BAIRROS.find(b => b.id !== 'outros' && b.bx0 != null && tx >= b.bx0 - 1 && tx <= b.bx1 + 1 && ty >= b.by0 - 1 && ty <= b.by1 + 1) || null;
   }
   ondeEstou() {
+    if (this.dentro?.aero) return {nome:'Terminal Costa do Sol',id:'aeroporto'};
     if (this.dentro?.posto) return { nome: 'Posto de Saúde', id: 'posto-saude' };
     if (this.dentro?.qg) return { nome: 'QG da Polícia', id: 'qg-policia' };
     if (this.dentro) return { nome: `Casa de @${this.dentro.dono.u}`, id: 'casa' };
     if (this.ilha) return { nome: this.ilha.il.def.nome, id: this.ilha.il.id };
     const tx = this.p.x / TS, ty = this.p.y / TS;
+    if (inAirport(tx,ty)) return { nome:AIRPORT.name,id:'aeroporto' };
     const l = LUGARES.find(l => tx >= l.x - 2 && tx <= l.x + l.w + 2 && ty >= l.y - 2 && ty <= l.y + l.h + 2);
     if (l) return { nome: l.nome, id: l.id };
     const h = this.pt.haras; if (this.p.x > h.x - 8 && this.p.x < h.x + h.w + 8 && this.p.y > h.y - 8 && this.p.y < h.y + h.h + 8) return { nome: 'Haras de Guarapari', id: 'haras' };
@@ -456,6 +460,14 @@ export class Jogo {
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
+    if (this.dentro?.aero) {
+      const D=this.dentro;
+      for(const [id,station] of Object.entries(TERMINAL_STATIONS)){
+        if(dist(station,D.p)<=TERMINAL_RANGE)yield {tipo:'aviacao',pontoId:'aero-'+id,label:station.label};
+      }
+      yield {tipo:'sairCasa',label:'↩ Sair do aeroporto'};
+      return;
+    }
     if(this.dentro){    if (this.dentro?.qg) {yield* this.policia.acoesDentro(this.dentro);return;}
     if (this.dentro?.posto) {
       const D = this.dentro, q = D.p, pt = D.room.pontos;
@@ -513,7 +525,7 @@ return;}
     }
     if (this.w.airport && p.modo==='pe') {
       for (const [id,loc] of Object.entries(AIR_STATIONS)) if (dist(loc,p)<=AIRPORT_RANGE) {
-        yield { tipo:'aviacao', pontoId:'aero-'+id, label:loc.emoji+' '+loc.label };
+        yield {tipo:id==='mirante'?'aviacao':'aeroIn',pontoId:'aero-'+id,label:id==='mirante'?loc.emoji+' '+loc.label:'✈️ Entrar no aeroporto'};
       }
     }
     if (!this.dentro && p.modo === 'pe' && this.carreira.atual && !['policial','aviador'].includes(this.carreira.atual)) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); yield { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
@@ -625,11 +637,19 @@ return;}
     ].concat(this.w.airport?Object.entries(AIR_STATIONS).map(([id,p])=>['aero-'+id,p.emoji,p.nome,p.label,p,AIRPORT_RANGE,'aviacao']):[]).filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
   }
   acaoPonto(id){
+    if(this.dentro?.aero&&typeof id==='string'&&id.startsWith('aero-')){
+      const station=TERMINAL_STATIONS[id.slice(5)];
+      return station&&dist(station,this.dentro.p)<=TERMINAL_RANGE?{tipo:'aviacao',pontoId:id,label:station.label}:null;
+    }
     if(!this.on||this.dentro||this.ilha||this.corrida||this.p.gesto==='sit'||this.p.modo!=='pe')return null;
     const p=this.pontosGuia().find(x=>x.id===id);
     if(!p||!podeInteragir(p,this.p,this.p.modo,p.limite))return null;
     if(id==='casa'){const lot=this.portaPerto(7);if(!lot?.moradores?.some(m=>m.u===this.morador?.u))return null;return {tipo:'minhaCasa',lot,label:p.label};}
-    return {tipo:p.tipo,label:p.label,...(p.tipo==='aviacao'?{pontoId:id==='trabalho'?'aero-solo':id}:{})};
+    if(p.tipo==='aviacao'){
+      const station=id==='trabalho'?'aero-solo':id;
+      return {tipo:station==='aero-mirante'?'aviacao':'aeroIn',pontoId:station,label:station==='aero-mirante'?p.label:'Entrar no aeroporto'};
+    }
+    return {tipo:p.tipo,label:p.label};
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
@@ -676,6 +696,7 @@ return;}
       try { localStorage.setItem('gp_vacina', '1'); } catch {} this.som('missao'); this.prog?.ganhar(50, 0, '💉 Vacina da gripe'); this.quests.ganharTitulo('Vacinado(a)'); this.evento('vacina'); return this.ui.toast('💉 Picadinha rápida! Ganhou o título «Vacinado(a)»'); }
     if (a.tipo === 'farmacia') return this.ui.farmacia();
     if (a.tipo === 'deliverParcel') return this.ui.delivery();
+    if (a.tipo==='aeroIn')return this.entrarAeroporto(a.pontoId.slice(5));
     if (a.tipo === 'aviacao') return this.ui.aviacao(a.pontoId?.slice(5)||'solo');
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
@@ -873,6 +894,25 @@ return;}
     return { linhas, quest: null };
   }
   // Posto de Saúde: a equipe de verdade (moradores da saúde) trabalhando e pacientes esperando
+  entrarAeroporto(id) {
+    const station=TERMINAL_STATIONS[id], entrance=AIR_STATIONS[id];
+    if(!station||!entrance||this.acaoPonto('aero-'+id)?.tipo!=='aeroIn')return false;
+    this.stopRoute();
+    this.stopGesture();
+    this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
+    const local=id==='solo'?TERMINAL_ENTRY:{x:station.x,y:station.y+3};
+    this.dentro={aero:true,room:airportRoom(),desde:this.t||0,p:{...local,moving:false},fora:{x:entrance.x,y:entrance.y}};
+    ls.set('gp_pos',{x:entrance.x,y:entrance.y});
+    this.som('porta');this.ui.entrouAeroporto();this.ui.prompt();
+    return true;
+  }
+  andarNoAeroporto(id) {
+    const D=this.dentro,to=TERMINAL_STATIONS[id];
+    if(!D?.aero||!to)return false;
+    const route=indoorRoute(D.room,D.p,to);
+    this.alvo=route.shift()||null;this.rota=route;
+    return !!this.alvo;
+  }
   entrarPosto() {
     const room = gerarPosto(), ms = this.city.moradores.filter(m => m.s === 'ativo' && m !== this.morador);
     const equipe = ms.filter(m => PROF[m.p]?.setor === 'saude').sort((a, b) => hashStr(a.u + hojeKey()) - hashStr(b.u + hojeKey())).slice(0, 3);
@@ -894,7 +934,7 @@ return;}
   }
   updateDentro(dt, t) {
     const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
-    if(!D.minha&&!D.posto&&!D.qg){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
+    if(!D.minha&&!D.posto&&!D.qg&&!D.aero){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
     q.moving = !!(dx || dy);
     if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
@@ -908,13 +948,13 @@ return;}
   }
   // desenho do cômodo, em tela cheia (chamado pelo app no lugar do mapa)
   renderDentro(ctx, cw, ch, t, dpr) {
-    const D = this.dentro, RW = D.room.W || ROOM_W, RH = D.room.H || ROOM_H, s = Math.max(2, Math.floor(Math.min(cw / (RW + 8), (ch - 120 * dpr) / (RH + 8))));
+    const D = this.dentro, RW = D.room.W || ROOM_W, RH = D.room.H || ROOM_H, s = Math.max(D.aero?1:2, Math.floor(Math.min(cw / (RW + 8), (ch - 120 * dpr) / (RH + 8))));
     const ox = Math.round((cw - RW * s) / 2), oy = Math.round((ch - RH * s) / 2 - 20 * dpr);
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.posto || D.qg ? 1.3 : 1.8;
-    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else desenharInterior(P, ctx, D.room, t);
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg ? 1.3 : 1.8;
+    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
     for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null,pose}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p),p.gestoInicio,P.escala)});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
@@ -923,10 +963,15 @@ return;}
       if (D.dormindo) { desenharBoneco(P, D.donoPos.x, D.donoPos.y, lk, t, { corte: D.donoPos.y - 7 }); const cama = D.room.moveis.find(f => f.tipo === 'cama'); P(cama.x + 1, D.donoPos.y - 7, cama.w - 2, 8, cama.cor); const zy = D.donoPos.y - 18 - ((t * 5) % 6); pixelText(ctx, 'Z', D.donoPos.x + 4, zy, '#0B2545'); }
       else desenharBoneco(P, D.donoPos.x, D.donoPos.y + 1, lk, t, { walk: true });
     } });
+    if (D.aero) for (const [id,pos] of Object.entries(TERMINAL_STATIONS)){
+      const y=pos.y-10;
+      ents.push({y,f:()=>desenharBoneco(P,pos.x+4,y,AIR_CREW[id],t)});
+    }
     if (D.room.ents) ents.push(...D.room.ents(P, ctx, t, desenharBoneco));
+    const playerLook=D.aero?this.visualAviacao():this.p.look;
     ents.push({ y: D.p.y, f: () => {
-      if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y,pose)=>desenharBoneco(P,x,y,this.p.look,t,{pose}),D.p.x,D.p.y+1,this.p.look,t,gestoAtual(D.p),D.p.gestoInicio,P.escala);
-      else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),this.p.look,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
+      if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y,pose)=>desenharBoneco(P,x,y,playerLook,t,{pose}),D.p.x,D.p.y+1,playerLook,t,gestoAtual(D.p),D.p.gestoInicio,P.escala);
+      else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),playerLook,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
     } });
     if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
     ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
@@ -945,9 +990,9 @@ return;}
     }
     if(this.p.look?.supportTitle)tag(this.p.look.supportTitle,ox+D.p.x*s,oy+(D.p.y-20)*s,'#FFD166');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
-    if(!D.qg&&!D.posto&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
+    if(!D.qg&&!D.posto&&!D.aero&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px,py){
     const D=this.dentro,tf=D?.tf;if(!tf)return;
@@ -1323,11 +1368,15 @@ return;}
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
     } else {
-      const uniform = this.carreira.atual==='aviador' && this.aviacao.uniform && this.aviacao.records.solo>=70 && inAirport(x/TS,y/TS) &&
-        !p.look.supportSkin && !['naruto','kiss'].includes(p.look.skinPresente);
-      const look = uniform ? {...p.look, fantasia:'nenhuma',shirt:'#FFFFFF',pants:'#223A52',hatT:'bone',hatColor:'#246C79',estampa:'lisa'} : p.look;
+      const look=inAirport(x/TS,y/TS)?this.visualAviacao():p.look;
       desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,look,t,{walk:p.moving,ang:p.ang,pose,stride:p.stride}),x,y+1,look,t,gestoAtual(p),p.gestoInicio);
     }
+  }
+  visualAviacao() {
+    const look=this.p.look;
+    if (this.carreira.atual!=='aviador'||!this.aviacao.uniform||(this.aviacao.records.solo||0)<70||
+        look.supportSkin||['naruto','kiss'].includes(look.skinPresente))return look;
+    return {...look,fantasia:'nenhuma',shirt:'#FFFFFF',pants:'#223A52',hatT:'bone',hatColor:'#246C79',estampa:'lisa'};
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {

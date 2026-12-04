@@ -46,3 +46,15 @@ export function validList(v){return Array.isArray(v)?v:[];}
 export function citySignature(c){
  return JSON.stringify([c.atualizado_em,c.populacao,c.eleicao,c.fundados_iniciais,(c.moradores||[]).map(m=>[m.u,m.n,m.s,m.b,m.p,m.pt,m.c,m.v,m.look,m.fundador,m.d])]);
 }
+
+const DURABLE_SAVE = /^(gp_(aviacao|xp|moedas|carreira|comprados|quests|inv|album|pet|peixes|conchas|tesouro|looks|patrimonio|eco(?:_.+)?))$/;
+export function saveStartupChoice(cloud,meta,local,hydrated) {
+ const remote=objectRecord(cloud.state);
+ if(meta?.id===cloud.id&&meta.version===cloud.version)return 'keep';
+ if(!Object.keys(remote).length)return meta?.id&&meta.id!==cloud.id&&cloud.u?'choose':'keep';
+ if(Object.keys(remote).length===Object.keys(local).length&&Object.entries(remote).every(([key,value])=>local[key]===value))return 'keep';
+ let savedLocal={};
+ try{savedLocal=objectRecord(JSON.parse(meta?.last||'{}'));}catch{}
+ const pending=Object.keys(local).some(key=>DURABLE_SAVE.test(key)&&local[key]!==savedLocal[key]&&local[key]!==remote[key]);
+ return hydrated||pending?'choose':'apply';
+}

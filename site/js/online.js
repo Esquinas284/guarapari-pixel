@@ -1,7 +1,7 @@
 import { fundadorConfirmado,arrobaFundador,lookNaruto,TITULO_FUNDADOR } from './fundador.js';
 import { visualPresente } from './kiss.js';
 import { restoreCatGift,canGesture } from './apoiadores.js';
-import { isPublicPeer,stableSnapshot,sameSession } from './qualidade.js';
+import { isPublicPeer,stableSnapshot,sameSession,saveStartupChoice } from './qualidade.js';
 import {homeRoom,homePeers,movementPacket} from './salas.js';
 import { GESTOS,gestoValido,gestoAtual,desenharGesto } from './social.js';
 import {gestureClock} from './animacao54.js';
@@ -32,14 +32,6 @@ function apply(b,preservePending=false){
 }
 let bootRequest = null, pendingCloud = null, stateHydrated = false;
 export function markHydrated() { stateHydrated = true; }
-export function initialRestoreChoice(cloud, meta, local, hydrated) {
-  if (!hydrated) return 'apply';
-  if (meta?.id === cloud.id && meta.version === cloud.version) return 'keep';
-  if (!Object.keys(cloud.state || {}).length) return meta?.id && meta.id !== cloud.id && cloud.u ? 'choose' : 'keep';
-  const state = cloud.state;
-  return Object.keys(state).length === Object.keys(local).length &&
-    Object.entries(state).every(([key, value]) => local[key] === value) ? 'keep' : 'choose';
-}
 export function initialize() {
   if (ready || stopped || pendingCloud) return Promise.resolve();
   return bootRequest ||= connectAccount().finally(() => { bootRequest = null; });
@@ -66,7 +58,7 @@ async function connectAccount() {
     if (stopped) return;
     let meta;
     try { meta = JSON.parse(localStorage.getItem('gp_online_meta')); } catch {}
-    const local = snapshot(), decision = initialRestoreChoice(b, meta, local, stateHydrated);
+    const local = snapshot(), decision = saveStartupChoice(b, meta, local, stateHydrated);
     if (decision === 'choose') {
       pendingCloud = b;
       status('Há progresso na nuvem. Abra Conta e recuperação para escolher.');
@@ -91,12 +83,25 @@ async function connectAccount() {
     request('/api/saude').then(h => { online = h.online || 0; features = h.features || features; status(); }).catch(() => {});
   } catch { status('Offline · progresso neste aparelho'); }
 }
+let saveQueued=false;
 export async function save(force=false){
-  if(!ready||busy||conflict||stopped)return false;
+  if(!ready||conflict||stopped)return false;
+  if(busy){saveQueued=true;return false;}
   if(game?.on&&game.p&&!game.dentro&&!game.ilha)localStorage.setItem('gp_pos',JSON.stringify(game.p.modo==='jet'?(game.jetRetorno||game.spotsJogo.jet):{x:game.p.x,y:game.p.y}));
   const s=snapshot(),raw=JSON.stringify(s);if(!force&&raw===last)return true;busy=true;const session={token,id:accountId};const current=()=>sameSession(session,{token,id:accountId,stopped});status('Salvando…');
   try{const b=await request('/api/state',{method:'PUT',body:JSON.stringify({version,state:s}),keepalive:raw.length<60000});if(!current())return false;version=b.version;saved=b.saved;last=raw;localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));status('Salvo '+new Date(saved).toLocaleTimeString('pt-BR'));return true;}
-  catch(e){if(!current())return false;if(e.status===409){conflict=true;status('Outra sessão salvou · recarregue');}else status('Sem confirmação · tentando novamente');return false;}finally{busy=false;}
+  catch(e){
+    if(!current())return false;
+    if(e.status===409){
+      conflict=true;
+      if(e.data?.id===accountId&&e.data.state)pendingCloud=e.data;
+      status('Outra sessão salvou. Confira as versões na conta.');
+    }else status('Sem confirmação · tentando novamente');
+    return false;
+  }finally{
+    busy=false;
+    if(saveQueued){saveQueued=false;if(current()&&!conflict)scheduleSave();}
+  }
 }
 let saveTimer;
 export function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>save(),1500);}
@@ -131,7 +136,7 @@ export function presence(){return {online,players:[...peers.values()].filter(isP
 export function nearbyPlayers(pos,r=15){return [...peers.values()].filter(p=>isPublicPeer(p)&&Math.hypot(p.x-pos.x,p.y-pos.y)<r).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y)-Math.hypot(b.x-pos.x,b.y-pos.y));}
 export function homeSupported(){return !!features.homeRooms;}
 export function homeSocialSupported(){return !!features.homeSocial;}
-export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
+export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||D.aero||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
 setInterval(()=>{
  if(document.hidden||!game||!authenticated||ws?.readyState!==1)return;
  if(!game.on){if(!left&&!stopped){try{ws.send(JSON.stringify({type:'leave'}));left=true;peers.clear();sentMove='';}catch{}}return;}
