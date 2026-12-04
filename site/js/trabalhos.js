@@ -23,14 +23,14 @@ function jogo(titulo, ajuda, som, criar) {
     ui.txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { const e = escura(cor); c.save(); c.font = `800 ${Math.round(tam * 1.35)}px Montserrat,system-ui,sans-serif`; c.textAlign = al; c.lineJoin = 'round';
       c.lineWidth = e ? 1.6 : Math.max(2.4, tam * .45); c.strokeStyle = e ? 'rgba(255,255,255,.85)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); };
     const st = { fim: false };
-    let raf, last = performance.now(), off, finalTimer, closed=false;
+    let raf, last = performance.now(), off, finalTimer, closed=false,finalResult=null;
     const sair = r => { if(closed)return;closed=true;clearTimeout(finalTimer);off?.();cancelAnimationFrame(raf);ui.close();resolve(r); };
-    ui.el.querySelector('.mgx').onclick = () => sair(null);
+    ui.el.querySelector('.mgx').onclick = () => sair(finalResult);
     const acabar = (pontos, max, txt) => {
       if (st.fim) return; st.fim = true;
       const estrelas = estrelasDe(pontos, max); som(estrelas >= 2 ? 'missao' : estrelas ? 'concha' : 'erro'); vib(estrelas >= 2 ? [40, 40, 90] : 60);
       ui.msg(`${txt || 'Fim de turno!'} <b>${pontos}</b> pontos · ${'⭐'.repeat(estrelas)}${'☆'.repeat(3 - estrelas)}`);
-      finalTimer=setTimeout(() => sair({ pontos, estrelas, max }), 2300);
+      finalResult={pontos,estrelas,max};finalTimer=setTimeout(()=>sair(finalResult),2300);
     };
     ui.msg(ajuda);
     const g = criar(ui, st, acabar);

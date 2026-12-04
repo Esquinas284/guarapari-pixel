@@ -31,6 +31,7 @@ import { codigoVisual } from './boneco.js';
 import { pescar, frescobol, surf, caranguejos, roleta, PEIXES } from './minigames.js';
 import { JOGOS_TRABALHO } from './trabalhos.js';
 import { CASOS, atendimento } from './atendimentos.js';
+import { PLANTOES,serviceOrders,cleanShiftLog,addShiftLog } from './plantao53.js';
 import { TRABALHOS, CARGOS, QUESTS, QID, xpParaNivel, trabalhoDoMorador } from './quests.js';
 import { ITENS, PLANTAS, RECEITAS, UPGRADES } from './economia.js';
 import { ILHAS, BICHOS } from './ilhas.js';
@@ -638,8 +639,8 @@ function openAgencia() {
         <small>📍 ${esc(t.lugar)} · 🪙 ~${Math.round(t.salario * (1 + 0.08 * (nv - 1)))}/turno · ${CARGOS[nv - 1]}</small>
         ${xp ? `<div class="bar"><i style="width:${nv >= 10 ? 100 : Math.round((xp - base) / (prox - base) * 100)}%"></i></div>` : ''}</span>
         ${c.atual === id ? `<button class="tag" data-irtrab="${id}">🧭 Ir</button>` : `<button class="tag" data-trab="${id}">${preco && c.atual ? `Trocar · ${preco}🪙` : 'Escolher'}</button>`}</div>`; }).join('')}
-    <button class="btn primary wide" id="careerGoals">🏅 Contratos e metas da profissão</button><p class="hint small">Os 4 primeiros turnos pagam salário cheio; do 5º ao 8º pagam 45%; depois 20%. Turnos de experiência também contam. Turnos de qualidade dão mais moedas.</p>`, 'agencia');
-  $('#careerGoals').onclick=()=>openCareerGoals();
+    <button class="btn primary wide" id="careerGoals">🏅 Contratos e metas da profissão</button><button class="btn wide" id="careerDesk">📋 Central de trabalho</button><p class="hint small">Os 4 primeiros turnos pagam salário cheio; do 5º ao 8º pagam 45%; depois 20%. Turnos de experiência também contam. Turnos de qualidade dão mais moedas.</p>`, 'agencia');
+  $('#careerGoals').onclick=()=>openCareerGoals();$('#careerDesk').onclick=openWorkDesk;
   body.querySelectorAll('[data-trab]').forEach(b => b.onclick = () => {
     const id = b.dataset.trab, custo = c.atual ? preco : 0;
     if (custo && prog.moedas < custo) return toast(`Faltam ${custo - prog.moedas} 🪙 pra trocar de profissão.`);
@@ -651,27 +652,31 @@ function openAgencia() {
   body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar); });
 }
 function escolherTurno(id,nv){
- if(nv<2||!CASOS[id])return Promise.resolve('classico');
+ if(!PLANTOES[id]&&(nv<2||!CASOS[id]))return Promise.resolve('classico');
  return new Promise(resolve=>{
- const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b>Escolha seu turno</b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"><p>Escolha uma atividade. Ambas contam como um turno normal e têm as mesmas regras de salário.</p><button class="caseOption" data-mode="classico">🎮 Atividade prática</button><button class="caseOption" data-mode="casos">📋 '+esc(CASOS[id].nome)+'</button></div></div>';document.body.append(el);
+ const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b>Escolha seu turno</b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"><p>Escolha uma atividade. Todas usam as mesmas regras de salário.</p><button class="caseOption" data-mode="classico">🎮 Atividade prática</button>'+(nv>=2&&CASOS[id]?'<button class="caseOption" data-mode="casos">📋 '+esc(CASOS[id].nome)+'</button>':'')+(PLANTOES[id]?'<button class="caseOption" data-mode="ordens">🗂️ '+esc(PLANTOES[id].title)+' · ordens de serviço</button>':'')+'</div></div>';document.body.append(el);
  const done=onceResult(v=>{el.remove();resolve(v);});el.querySelector('.mgx').onclick=()=>done(null);el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>done(b.dataset.mode));
  });
 }
+let shiftBusy=false;
 async function fazerTurno(como = null) {
-  const c = jogo.carreira, id = como || c.atual, tr = TRABALHOS[id]; if (!tr) return openAgencia();
-  await tutorial('turno');
-  const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo)return;
-  let res=modo==='casos'?await atendimento(id,nv,t=>jogo.som(t)):await jogoUI.minigame(tr.jogo,{nv});
-  if(!res)return;
+  if(!jogando()||shiftBusy)return;
+  const c=jogo.carreira,id=como||c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
+  const player=jogo.p,still=()=>jogando()&&jogo.p===player&&jogo.carreira===c;shiftBusy=true;try{
+  await tutorial('turno');if(!still())return;
+  const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo||!still())return;
+  let res=modo==='ordens'?await serviceOrders(id,nv,t=>jogo.som(t)):modo==='casos'?await atendimento(id,nv,t=>jogo.som(t)):await jogoUI.minigame(tr.jogo,{nv});
+  if(!res||!still())return;
   if (modo==='classico' && tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
   if (modo==='classico' && tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
   const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
   const evm = multEvento('trabalho'); if (evm > 1) { pg.xp *= evm; pg.moedas *= evm; }
   jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}${evm > 1 ? ' · 💼 evento 2x' : ''}`);
-  if (pg.visita) setTimeout(() => toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`), 2600);
+  if (pg.visita) setTimeout(()=>{if(still())toast(`💼 Gostou? Vire ${tr.nome} de verdade na Agência do Trabalhador (Câmara) e ganhe salário cheio.`);},2600);
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
-  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);jogoUI.hud();showShiftResult(tr,pg,res);
+  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();showShiftResult(tr,pg,res);
+  }finally{shiftBusy=false;}
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -1514,7 +1519,7 @@ function openGameMenu(){
  const groups=[
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
- ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
+ ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
@@ -1538,12 +1543,18 @@ function openFieldRoutes(){
  if(next){campoCancelarRota();if(next.index===next.stops.length){const feitos=data.feitos&&typeof data.feitos==='object'?data.feitos:{};feitos[job]=(Number(feitos[job])||0)+1;data.feitos=feitos;delete data.ativo;campoSave(data);toast('✅ Roteiro concluído!');}else{data.ativo=next;campoSave(data);toast('✅ Visita registrada!');}return openFieldRoutes();}
  const p=v.stops[v.index];if(Math.hypot(jogo.p.x-p.x,jogo.p.y-p.y)<=10&&jogo.p.modo!=='pe')return toast('Desça do veículo para registrar a visita.');navigateTo(p,p.nome);if(jogo.alvoFixo)jogo.alvoFixo.campo=true;});
 }
+function openWorkDesk(){
+ if(!jogando())return;const c=jogo.carreira,id=c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
+ const n=c.turnosHoje(),log=cleanShiftLog(c.d.log),today=new Date(Date.now()-3*3600000).toISOString().slice(0,10),todayLog=log.filter(v=>new Date(v.at-3*3600000).toISOString().slice(0,10)===today);
+ openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button><button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
+ $('#workGo').onclick=()=>navigateTo(jogo.localTrabalho(),tr.lugar);$('#workGoals').onclick=()=>openCareerGoals();
+}
 function openCareerGoals(id=jogo.carreira.atual){
   const c=jogo.carreira;if(!TRABALHOS[id])return openAgencia();const t=TRABALHOS[id],goals=c.contratos(id);
-  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3><div class="guideAsset"><b>📋 ${esc(CASOS[id]?.nome||'Atendimentos')}</b><p>${c.nivel(id)<2?'Desbloqueia no nível profissional 2.':'Disponível ao iniciar um turno no local de trabalho.'}</p><small>${c.d.atendimentos?.[id]?.total||0} atendimentos · ${c.d.atendimentos?.[id]?.perfeitos||0} perfeitos</small></div>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn primary wide" id="careerField">🧭 Roteiros profissionais</button><button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
+  openSheet(`<h2>${t.emoji} Carreira: ${esc(t.nome)}</h2><p class="hint">Metas permanentes, sem prazo. Os contratos começam a contar nesta atualização.</p><div class="fund">${Object.entries(TRABALHOS).map(([k,v])=>`<button class="tag ${k===id?'on':''}" data-career="${k}">${v.emoji} ${esc(v.nome)}</button>`).join('')}</div><h3>${esc(CARGOS[c.nivel(id)-1])} · nível ${c.nivel(id)}</h3><div class="guideAsset"><b>📋 ${esc(CASOS[id]?.nome||'Atendimentos')}</b><p>${c.nivel(id)<2?'Desbloqueia no nível profissional 2.':'Disponível ao iniciar um turno no local de trabalho.'}</p><small>${c.d.atendimentos?.[id]?.total||0} atendimentos · ${c.d.atendimentos?.[id]?.perfeitos||0} perfeitos</small></div>${goals.map(g=>`<div class="achievement"><b>${esc(g.nome)}</b><small>${Math.min(g.value,g.target)}/${g.target}</small><div class="bar"><i style="width:${Math.min(100,g.value/g.target*100)}%"></i></div><button class="btn wide" data-contract="${g.id}" ${g.claimed||g.value<g.target?'disabled':''}>${g.claimed?'✅ Recebido':g.value>=g.target?'Receber '+g.coins+' 🪙':'Recompensa: '+g.coins+' 🪙'}</button></div>`).join('')}<button class="btn primary wide" id="careerField">🧭 Roteiros profissionais</button><button class="btn wide" id="careerDesk">📋 Central de trabalho</button><button class="btn wide" id="careerBack">💼 Agência do Trabalhador</button>`,'careergoals');
   body.querySelectorAll('[data-career]').forEach(b=>b.onclick=()=>openCareerGoals(b.dataset.career));
   body.querySelectorAll('[data-contract]').forEach(b=>b.onclick=()=>{const n=c.claimContract(id,b.dataset.contract);if(n){prog.ganhar(0,n,'🏅 Contrato concluído');jogo.som('missao');openCareerGoals(id);}});
-  $('#careerBack').onclick=openAgencia;$('#careerField').onclick=openFieldRoutes;
+  $('#careerBack').onclick=openAgencia;$('#careerField').onclick=openFieldRoutes;$('#careerDesk').onclick=openWorkDesk;
 }
 function openEconomyGuide(){
  const assets=jogo.patrimonio(),owned=(id,x)=>x.base===null?assets.veiculos.includes(id):assets.casa>x.base;

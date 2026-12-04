@@ -5,6 +5,7 @@ import { hashStr } from './util.js';
 import { scheduleSave } from './online.js';
 import { PISTAS } from './tesouro.js';
 import { objectRecord,nonnegative,validList } from './qualidade.js';
+import {cleanShiftLog,addShiftLog} from './plantao53.js';
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -45,7 +46,7 @@ export function trabalhoDoMorador(m) {
 }
 
 export class Carreira {
-  constructor(){const d=objectRecord(ls.get('gp_carreira',{}));this.d={...d,atual:Object.hasOwn(TRABALHOS,d.atual)?d.atual:null,xp:Object.fromEntries(Object.entries(objectRecord(d.xp)).filter(([id])=>Object.hasOwn(TRABALHOS,id)).map(([id,x])=>[id,nonnegative(x)])),trocas:nonnegative(d.trocas),turnos:{...objectRecord(d.turnos),n:nonnegative(d.turnos?.n)},contratos:objectRecord(d.contratos),atendimentos:objectRecord(d.atendimentos)};}
+  constructor(){const d=objectRecord(ls.get('gp_carreira',{}));this.d={...d,atual:Object.hasOwn(TRABALHOS,d.atual)?d.atual:null,xp:Object.fromEntries(Object.entries(objectRecord(d.xp)).filter(([id])=>Object.hasOwn(TRABALHOS,id)).map(([id,x])=>[id,nonnegative(x)])),trocas:nonnegative(d.trocas),turnos:{...objectRecord(d.turnos),n:nonnegative(d.turnos?.n)},contratos:objectRecord(d.contratos),atendimentos:objectRecord(d.atendimentos),log:cleanShiftLog(d.log)};}
   salvar() { ls.set('gp_carreira', this.d); }
   get atual() { return this.d.atual; }
   nivel(id=this.d.atual){return this.fundador&&id?10:nivelTrabalho(this.d.xp[id]);}
@@ -59,6 +60,7 @@ export class Carreira {
     const s=this.d.contratos?.[id]||{},n=Number(s.turnos)||0,stars=Number(s.perfeitos)||0,claimed=Array.isArray(s.claimed)?s.claimed:[];
     return [{id:'inicio',nome:'Primeiros passos',value:n,target:5,coins:100},{id:'qualidade',nome:'Excelência no trabalho',value:stars,target:8,coins:180},{id:'experiencia',nome:'Experiência de verdade',value:n,target:25,coins:350},{id:'mestre',nome:'Domínio da profissão',value:stars,target:40,coins:600}].map(x=>({...x,claimed:claimed.includes(x.id)}));
   }
+  registrarTurno(id,mode,res,pay){this.d.log=addShiftLog(this.d.log,id,mode,res,pay);this.salvar();}
   registrarAtendimento(id,stars){if(!Object.hasOwn(TRABALHOS,id))return;const all=this.d.atendimentos||={},v=all[id]||={total:0,perfeitos:0};v.total++;if(stars===3)v.perfeitos++;this.salvar();}
   claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};(s.claimed||=[]).push(key);this.salvar();return x.coins;}
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%

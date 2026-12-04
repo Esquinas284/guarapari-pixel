@@ -713,3 +713,5 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .meeting .gp43-journal>b{overflow-wrap:anywhere}.meeting #homeGuests .activity{min-height:44px}.meeting #homeGuests .activity small{color:#B8E0D2}
 
 .graphics52 .activity[aria-pressed=true]{border:2px solid #FFD166;background:#21394e}.graphics52 .activity strong{color:#FFD166}
+
+.service53 .serviceTicket{display:grid;gap:6px;background:#102b40;border:1px solid #527084;border-radius:10px;padding:10px;margin:10px 0}.service53 .serviceTicket span{padding:6px;color:#c0d3e0}.service53 .serviceTicket span.next{background:#ffd166;color:#142338;border-radius:6px;font-weight:800}.service53 .serviceTicket span.done{color:#71ddae}.service53 .serviceChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.service53 .caseOption{min-height:44px;font-size:14px}.service53 .serviceFeedback{min-height:2em;color:#b9e4d7}.service53 .caseBody{max-height:70vh;overflow:auto}

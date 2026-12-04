@@ -145,3 +145,9 @@ const sm1=smoothCamera(0,100,.1),sm2=smoothCamera(smoothCamera(0,100,.05),100,.0
 const wi=windowIndex([[1,1],[64,64],[999,999],[NaN,1]]);assert.deepEqual(visibleWindows(wi,{x:0,y:0,w:70,h:70},0),[[1,1],[64,64]]);
 assert.equal(facadeStyle(2,2).balcony,true);assert.equal(facadeStyle(2,1).balcony,false);
 console.log('Graphics presets, frame-independent camera, window culling and facade variants passed');
+
+const {PLANTOES,prepareOrders,newOrderState,applyOrder,evaluateOrders,cleanShiftLog,addShiftLog}=await import('../site/js/plantao53.js');
+assert.equal(Object.keys(PLANTOES).length,14);
+for(const id of Object.keys(PLANTOES)){const orders=prepareOrders(id,5,()=>.4);assert.equal(orders.length,3);assert.equal(orders[0].steps.length,4);let s=newOrderState();assert.equal(evaluateOrders(orders,s),null);const bad=orders[0].choices.find(x=>x!==orders[0].steps[0]);s=applyOrder(orders,s,bad);assert.equal(s.errors,1);for(const o of orders)for(const choice of o.steps)s=applyOrder(orders,s,choice);assert.equal(s.correct,12);assert.equal(evaluateOrders(orders,s).estrelas,3);assert.equal(applyOrder(orders,s,'bad'),s);}
+const sl=addShiftLog([],'medico','ordens',{estrelas:3},{moedas:70,xp:24},123);assert.equal(sl[0].coins,70);assert.equal(cleanShiftLog([...Array(40).fill(sl[0])]).length,30);assert.equal(cleanShiftLog([{id:'invalid'}]).length,0);
+console.log('14 professional order workflows, completion, scoring and bounded work history passed');
