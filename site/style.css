@@ -711,3 +711,5 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 
 /* Social room panels */
 .meeting .gp43-journal>b{overflow-wrap:anywhere}.meeting #homeGuests .activity{min-height:44px}.meeting #homeGuests .activity small{color:#B8E0D2}
+
+.graphics52 .activity[aria-pressed=true]{border:2px solid #FFD166;background:#21394e}.graphics52 .activity strong{color:#FFD166}

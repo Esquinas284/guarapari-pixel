@@ -380,8 +380,8 @@ const CACHE = new Map();
 const chave = o => ORDEM.map(k => o[k]).join('|') + '|' + (o.mao || '');
 function ajusta(r, g, b, k) { return k > 0 ? [r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k] : [r * (1 + k), g * (1 + k), b * (1 + k)]; }
 function quadroHD(o, step, bob) {
-  const key = chave(o) + step + bob;
-  let c = CACHE.get(key); if (c) return c;
+  const key=chave(o)+'|'+step+'|'+bob;
+  let c=CACHE.get(key);if(c){CACHE.delete(key);CACHE.set(key,c);return c;}
   c = document.createElement('canvas'); c.width = LW * SC; c.height = LH * SC;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const Pc = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect((x + PADX) * SC, (y + PADY) * SC, w * SC, h * SC); };
@@ -396,7 +396,7 @@ function quadroHD(o, step, bob) {
     if (k) { const [r2, g2, b2] = ajusta(d[i], d[i + 1], d[i + 2], k); out[i] = r2; out[i + 1] = g2; out[i + 2] = b2; }
   }
   img.data.set(out); g.putImageData(img, 0, 0);
-  CACHE.set(key, c); if (CACHE.size > 1800) CACHE.delete(CACHE.keys().next().value);
+  CACHE.set(key, c); if (CACHE.size > 950) CACHE.delete(CACHE.keys().next().value);
   return c;
 }
 // (x, y) = pés no mundo (px do mapa)

@@ -1,4 +1,5 @@
 import { CityTraffic } from './cidade-viva.js';
+import {windowIndex,visibleWindows} from './visual52.js';
 import { palmeira,carroAmbiente,barcoVivo,ondas } from './visual.js';
 import { guardaSol } from './praia-art.js';
 // Camada viva. TUDO é função do tempo t (segundos): mesma t => mesmo quadro.
@@ -32,7 +33,7 @@ const pingpong = (v, m) => { const k = wrap(v, 2 * m); return k < m ? k : 2 * m 
 
 export class Live {
   constructor(world, city, info, opts = {}) {
-    this.w = world; this.city = city; this.info = info;this.traffic=opts.video||opts.crowd?null:new CityTraffic(world,!!opts.small);
+    this.w = world; this.city = city; this.info = info;this.video=!!opts.video;this.windowIndex=windowIndex(info.windows);this.traffic=opts.video||opts.crowd?null:new CityTraffic(world,!!opts.small);
     const r = rng(42);
     this.beach = [];
     for (let y = 0; y < MAP_H; y++) if (world.sandW[y] > 0 && !isRocky(y)) this.beach.push(y);
@@ -77,14 +78,14 @@ export class Live {
       const g = c.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, `rgba(0,0,0,${forca})`); g.addColorStop(0.55, `rgba(0,0,0,${(forca * 0.55).toFixed(2)})`); g.addColorStop(1, 'rgba(0,0,0,0)');
       c.fillStyle = g; c.fillRect(x - rr, y - rr, rr * 2, rr * 2); };
     for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) furo((w.coast[y] - 1) * TS + 4, y * TS, 22, 0.95); // postes da orla
-    let n = 0; for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && y > view.y - 20 && y < view.y + view.h + 20 && n++ < 160) furo(x + 1, y + 3, 9, 0.7); // janelas
+    let n=0;for(const [x,y] of this.visibleWindows||[])if(hash2(x,y,1)<.45&&n++<160) furo(x + 1, y + 3, 9, 0.7); // janelas
     if(this.traffic)for(const q of this.traffic.lights(view))furo(q.x,q.y,q.r,q.f);
     for (const cr of this.traffic?[]:this.cars) { const yy = wrap(cr.y0 + (cr.lane ? -1 : 1) * cr.v * t, MAP_H), py = yy * TS; if (py < view.y - 30 || py > view.y + view.h + 30) continue; furo((rodoviaX(Math.floor(yy)) + cr.lane) * TS + 4, py + (cr.lane ? -8 : 14), 14, 0.8); }
     for (const f of this.focos || []) furo(f.x, f.y, f.r || 26, f.f ?? 0.9); // jogador, fogueira, etc.
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(this._lc, 0, 0, W2, H2); ctx.restore();
   }
   draw(ctx, t, view, light, highlight) {
-    const { w } = this;
+    const { w } = this;this.visibleWindows=this.video?this.info.windows:visibleWindows(this.windowIndex,view,24);
     const P = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), ww, hh); };
     const y0 = Math.max(0, Math.floor(view.y / TS) - 2), y1 = Math.min(MAP_H - 1, Math.ceil((view.y + view.h) / TS) + 2);
     const vis = yPx => yPx > view.y - 60 && yPx < view.y + view.h + 60;
@@ -243,13 +244,13 @@ export class Live {
     }
     if (light.night > 0.3) {
       // luz quente das janelas e dos postes, somando (fica bonito no escuro)
-      const gl = glow(), ka = this.leve ? 0 : Math.min(1, (light.night - 0.3) / 0.5);
+      const gl = this.leve?null:glow(), ka = this.leve ? 0 : Math.min(1, (light.night - 0.3) / 0.5);
       if (ka) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55 * ka; ctx.imageSmoothingEnabled = true;
-      for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) ctx.drawImage(gl, x - 5, y - 5, 12, 12);
+      for (const [x, y] of this.visibleWindows) if (hash2(x, y, 1) < 0.45 && vis(y)) ctx.drawImage(gl, x - 5, y - 5, 12, 12);
       ctx.globalAlpha = 0.5 * ka;
       for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) ctx.drawImage(gl, (w.coast[y] - 1) * TS - 6, y * TS - 8, 20, 18);
       ctx.restore(); }
-      for (const [x, y] of this.info.windows) if (hash2(x, y, 1) < 0.45 && vis(y)) P(x, y, 2, 2, '#FFD166');
+      for(const [x,y] of this.visibleWindows)if(hash2(x,y,1)<.45&&vis(y)){P(x,y,2,2,'#FFD166');if(!this.video&&!this.leve){P(x+.5,y+.5,1,1,'#FFF0B7');P(x-.5,y+2,3,.5,'rgba(255,206,111,.28)');}}
       for (let y = y0; y <= y1; y += 4) if (!isRocky(y)) {
         const lx = (w.coast[y] - 1) * TS + 4, ly = y * TS;
         P(lx - 2, ly - 2, 5, 5, 'rgba(255,209,102,.18)'); P(lx, ly, 1, 1, '#FFF3C4');

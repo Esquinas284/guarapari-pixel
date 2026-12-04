@@ -1,3 +1,4 @@
+import {facadeStyle} from './visual52.js';
 import { desenharEspacos } from './social.js';
 import { copa,quiosque } from './visual.js';
 import { barcoPraia,guardaSol } from './praia-art.js';
@@ -259,6 +260,12 @@ function drawHouseHD(ctx, px, py, floors, seed, windows, bairro) {
   if(bairro==='meaipe'&&floors===1){P(ctx,bx+1,bottom-9,bw-2,1.5,'#A94D37');for(let k=1;k<bw-1;k+=2)P(ctx,bx+k,bottom-9,1,1.5,'#FFF1CD');}
   // numeração, soleira e luz de entrada (detalhes só visuais)
   P(ctx,dx-1.5,bottom-6,.5,2,'#5B6672');P(ctx,dx-1.5,bottom-6,.5,.5,'#F7D99B');P(ctx,dx-1.5,bottom+.5,6,1,'#C6C4B9');P(ctx,dx-1,bottom+1.5,5,.5,'#929C9B');
+  if(ctx.city52){const detail=facadeStyle(seed,floors);
+    if(detail.entryLamp){P(ctx,dx+3.5,bottom-7,1,1.5,'#42515A');P(ctx,dx+3.5,bottom-6.5,1,.5,'#FFE0A1');windows.push([dx+3.5,bottom-6.5]);}
+    if(detail.planter){P(ctx,bx+.5,bottom-2,3,1.5,'#9D704D');P(ctx,bx+1,bottom-3.5,2,1.5,'#38835B');P(ctx,bx+1.5,bottom-4,1,.5,'#B7DB83');}
+    if(detail.balcony){P(ctx,bx+.5,top+6,bw-1,1,'#D7DAD4');P(ctx,bx+.5,top+4.5,bw-1,.5,'#526E7A');for(let x=bx+1;x<bx+bw-1;x+=2)P(ctx,x,top+5,.5,1.5,'#758D95');}
+    if(detail.awning){for(let x=0;x<5;x++)P(ctx,dx-1+x,bottom-8.5,1,1.5,x%2?'#FFF1D9':venez);P(ctx,dx-1,bottom-7,5,.5,'rgba(20,40,50,.25)');}
+  }
   // telhado
   if (type === 1) { // laje com platibanda, caixa d'água, antena e vasos
     P(ctx, bx - 1, top - 2, bw + 2, 2.5, '#E6E1DA'); P(ctx, bx - 1, top - 2, bw + 2, 0.5, '#FFFFFF'); P(ctx, bx - 1, top, bw + 2, 0.5, '#B8B0A6');
@@ -627,7 +634,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   const cv = document.createElement('canvas');
   cv.width = MAP_W * TS * R; cv.height = MAP_H * TS * R; cv.R = R;
   const ctx = cv.getContext('2d');
-  if (R > 1) { ctx.scale(R, R); ctx.hd = true; }
+  if (R > 1) { ctx.scale(R, R); ctx.hd = true; }ctx.city52=!!opts.city52;
   const unfounded = new Set(BAIRROS.map((b, i) => (!stats[b.id].fundado ? i : -1)).filter(i => i >= 0));
   const occBlocks = new Set(world.lots.filter(l => l.moradores?.length).map(l => l.block));
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {

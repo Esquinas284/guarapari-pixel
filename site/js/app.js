@@ -1,4 +1,5 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
+import {GRAPHICS,graphicMode,graphicSettings,cameraTarget,smoothCamera} from './visual52.js';
 import { DAILY_ACTIVITIES } from './diario.js';
 import { findResidents,photoCrop,cleanPlaces,togglePlace,routeDistance,citySignature,onceResult } from './qualidade.js';
 import { DRIVE_MODES,driveMode } from './direcao.js';
@@ -48,7 +49,8 @@ const VIDEO = params.has('video');            // ?video  (sem interface)   ?vide
 const MANUAL = params.get('video') === 'manual';
 // modo leve: celular fraco (pouca memória/poucos núcleos), ou escolhido no perfil
 const QUAL = (() => { try { return localStorage.getItem('gp_qualidade'); } catch { return null; } })();
-const LEVE = params.has('leve') || QUAL === 'leve' || (!QUAL && ((navigator.deviceMemory || 8) <= 3 || (navigator.hardwareConcurrency || 8) <= 4));
+const QUALITY=graphicMode(params.has('leve')?'leve':QUAL),settings=graphicSettings(QUALITY,{memory:navigator.deviceMemory||8,cores:navigator.hardwareConcurrency||8});
+const LEVE=settings.light;
 let forcedHour = params.has('hora') ? Number(params.get('hora')) : null;
 if (VIDEO) document.body.classList.add('video');
 
@@ -80,7 +82,7 @@ function resize() {
     return;
   }
   const mobile=matchMedia('(max-width:759px), (pointer:coarse) and (max-height:540px)').matches;
-  DPR = Math.min(LEVE ? 1.5 : mobile ? 2 : 3, window.devicePixelRatio || 1);
+  DPR=graphicSettings(QUALITY,{memory:navigator.deviceMemory||8,cores:navigator.hardwareConcurrency||8,mobile,dpr:window.devicePixelRatio||1}).ratio;
   const rect=cv.getBoundingClientRect();W=Math.max(1,Math.round(rect.width||innerWidth));H=Math.max(1,Math.round(rect.height||innerHeight));
   const cw=Math.round(W*DPR),ch=Math.round(H*DPR);if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;}
   cam.z = snapZ(cam.z); clampCam();
@@ -305,10 +307,11 @@ function drawLabels() {
     }
   }
 }
+let lastNpc=-Infinity;
 function render(tMs) {
   const t = tMs / 1000;
-  if (gente) { const c = clockNow(); gente.update(c.s, c.fds, t); stepFollow(); }
-  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#tut') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(); updateExploreHud(t); } atualizarPainelCarro();
+  if(gente){if(t<lastNpc||t-lastNpc>=1/settings.npcHz){const c=clockNow();gente.update(c.s,c.fds,t);lastNpc=t;}stepFollow();}
+  if (jogando()) { if (!sheetOpen() && $('#chatBox').hidden && !$('#mg') && !$('#tut') && !$('#accountDialog')?.open) jogo.update(t - (lastT ?? t), t); if (!jogo.dentro && !jogo.ilha && !jogo.cinema) seguirJogador(t-(lastT??t)); updateExploreHud(t); } atualizarPainelCarro();
   if(jogando())trackStarter();
   lastT = t;
   if (jogo?.dentro) { jogo.renderDentro(ctx, cv.width, cv.height, t, DPR); return; }
@@ -322,7 +325,7 @@ function render(tMs) {
   ctx.setTransform(s, 0, 0, s, -ox, -oy);
   const R = staticCv.R || 1;
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
-  live.focos = jogando() && !jogo.dentro && !jogo.ilha ? [{ x: jogo.p.x, y: jogo.p.y - 4, r: 38 }, ...multiplayer.presence().players.map(q => ({ x: q.x, y: q.y - 4, r: 22, f: 0.7 }))] : [];
+  live.focos=jogando()&&!jogo.dentro&&!jogo.ilha?[{x:jogo.p.x,y:jogo.p.y-4,r:38},...multiplayer.presence().players.filter(q=>q.x>=cam.x-30&&q.x<=cam.x+vw+30&&q.y>=cam.y-30&&q.y<=cam.y+vh+30).slice(0,24).map(q=>({x:q.x,y:q.y-4,r:22,f:.7}))]:[];
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (jogando() && !jogo.dentro && !jogo.ilha && !sheetOpen() && jogo.alvo) {
     ctx.save(); ctx.setTransform(s,0,0,s,-ox,-oy);ctx.strokeStyle='#FFD166';ctx.lineWidth=0.8;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(jogo.p.x,jogo.p.y);for(const q of [jogo.alvo,...jogo.rota])ctx.lineTo(q.x,q.y);ctx.stroke();ctx.restore();
@@ -348,13 +351,9 @@ function vinheta() { // bordas levemente escuras: dá profundidade e foco no cen
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(VIN.c, 0, 0);
 }
-function seguirJogador() {
-  if (fly) return;
-  const tx = jogo.p.x - W / 2 / cam.z, ty = jogo.p.y - H * (W<760?.47:.48) / cam.z;
-  cam.x += (tx - cam.x) * 0.14; cam.y += (ty - cam.y) * 0.14; clampCam();
-}
+function seguirJogador(dt){if(fly)return;const target=cameraTarget(jogo.p,W,H,cam.z);cam.x=smoothCamera(cam.x,target.x,dt);cam.y=smoothCamera(cam.y,target.y,dt);clampCam();}
 let ultimoQuadro = 0;
-function loop(now){requestAnimationFrame(loop);if(document.hidden){lastT=null;return;}if(LEVE&&now-ultimoQuadro<31)return;ultimoQuadro=now;stepFly(now);render(now);}
+function loop(now){requestAnimationFrame(loop);if(document.hidden){lastT=null;return;}if(!VIDEO&&now-ultimoQuadro<1000/settings.fps-2)return;ultimoQuadro=now;stepFly(now);render(now);}
 
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
@@ -838,9 +837,10 @@ function montar() {
   world = buildWorld();
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
-  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2 }));
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2, city52:!VIDEO }));
   live = new Live(world, city, info, VIDEO ? { video:true,crowd: Number(params.get('crowd')) || 0 } : {small:LEVE});
   if (LEVE) { live.nuvens = false; live.leve = true; }
+  lastNpc=-Infinity;
   if (!VIDEO) {
     gente = new Gente(world, city, info); live.extra = (c, t, P, v) => gente.draw(c, t, P, v);
     if (novos) gente.novos = novos;
@@ -1158,6 +1158,11 @@ function openOnline(){
   refresh();$('#onlineFav').onclick=openFavoritos;$('#onlineRefresh').onclick=openOnline;$('#onlineMap')?.addEventListener('click',openWorldMap);$('#onlineAccount').onclick=()=>{closeSheet();multiplayer.openAccount();};$('#onlineChat')?.addEventListener('click',()=>{closeSheet();$('#gChat')?.click();});
 }
 document.addEventListener('gp:online',()=>{if(city)openOnline();});
+function openGraphics(){
+ openSheet(`<h2>🎨 Gráficos e desempenho</h2><div class="gp43-journal"><span>CONFIGURAÇÃO ATUAL</span><b style="font-size:23px">${GRAPHICS[QUALITY].label}</b><small>${LEVE?'Modo leve · até 30 FPS':'Modo alto · até 60 FPS'} · ajuste conforme seu aparelho</small></div>${Object.entries(GRAPHICS).map(([id,v])=>`<button class="activity" data-graphics="${id}" aria-pressed="${QUALITY===id}"><span>${id==='leve'?'🔋':id==='alta'?'✨':'⚙️'}</span><div><b>${v.label}</b><small>${v.desc}</small></div><strong>${QUALITY===id?'✓':'›'}</strong></button>`).join('')}<p class="hint">A alteração recarrega o jogo. Seu progresso será salvo primeiro quando a conexão permitir.</p><button class="btn wide" id="graphicsBack">← Perfil</button>`,'graphics52');
+ body.querySelectorAll('[data-graphics]').forEach(btn=>btn.onclick=async()=>{const mode=graphicMode(btn.dataset.graphics);if(mode===QUALITY)return;body.querySelectorAll('[data-graphics]').forEach(b=>b.disabled=true);try{await multiplayer.save(true);localStorage.setItem('gp_qualidade',mode);sessionStorage.setItem('gp_auto','1');const url=new URL(location.href);url.searchParams.delete('leve');url.searchParams.set('jogar','');location.href=url.toString();}catch{toast('Não foi possível alterar os gráficos.');body.querySelectorAll('[data-graphics]').forEach(b=>b.disabled=false);}});
+ $('#graphicsBack').onclick=openEu;
+}
 function openEu() {
   const fx = prog.faixa();
   openSheet(`<h2>⭐ ${esc(jogo.p.nome)}</h2>
@@ -1176,7 +1181,7 @@ function openEu() {
     <button class="btn primary wide" id="eRank">🏆 Ver o ranking</button>
     <button class="btn wide" id="eAccount">🔐 Conta e recuperação</button>
     ${multiplayer.meuArroba() ? `<button class="btn wide" id="ePin">${multiplayer.meuArroba().temPin ? '🔒 Trocar ou tirar meu PIN' : '🔓 Proteger meu @ com um PIN'}</button>` : ''}
-    <button class="btn wide" id="eQual">⚙️ Gráficos: ${LEVE ? 'Leve (celular fraco)' : 'Alto'} · trocar</button>
+    <button class="btn wide" id="eQual">⚙️ Gráficos: ${GRAPHICS[QUALITY].label} · configurar</button>
     <div class="acts"><button id="eVis">🎨 Visual e loja</button><button id="eCol">🎒 Minhas coisas</button></div>
     <p class="hint small">Como ganhar: missões do dia, conchas, peixes (venda no mercado), frescobol, conhecer moradores, visitar lugares e voltar todo dia.</p>`, 'eu');
   $('#hokageLook')?.addEventListener('click',()=>{const next={...jogo.p.look,skinPresente:'naruto'};delete next.supportSkin;jogo.setLook(next);closeSheet();toast('⚡ Manto de chakra equipado!');});
@@ -1189,7 +1194,7 @@ function openEu() {
     try { await multiplayer.definirPin(pin.trim());if(arrobaFundador(jogo.morador?.u)){jogo.fundador=multiplayer.fundadorAtivo();prog.fundador=jogo.fundador;jogo.carreira.fundador=jogo.fundador;jogo.setLook(jogo.p.look);jogo.run=!!jogo.fundador;$('#gCorrer').classList.toggle('on',jogo.run);} toast(pin.trim() ? '🔒 PIN salvo! Só entra no teu @ quem souber ele.' : '🔓 PIN removido.'); openEu(); }
     catch (e) { toast('⚠️ ' + (e.message || 'Não deu pra salvar o PIN')); }
   });
-  $('#eQual').onclick = () => { try { localStorage.setItem('gp_qualidade', LEVE ? 'alta' : 'leve'); } catch {} location.reload(); }; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
+  $('#eQual').onclick=openGraphics; $('#eVis').onclick = openVisual; $('#eCol').onclick = openColecao;
 }
 const CATS = [['xp', '⭐ Nível'], ['peixes', '🎣 Pescador'], ['fresco', '🏓 Frescobol'], ['album', '📒 Amigos']];
 async function openRanking(cat = 'xp') {
@@ -1511,7 +1516,7 @@ function openGameMenu(){
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
- ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
+ ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');
  body.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>actions[+b.dataset.menu][2]());

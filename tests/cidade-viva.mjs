@@ -136,3 +136,12 @@ const meet=new URL(meetingLink('https://example.org/game/?bad=1#old','casa','@An
 assert.deepEqual(meetingTarget(meet.searchParams),{kind:'casa',u:'ana.teste'});assert.equal(meet.hash,'');assert.equal(meet.searchParams.has('bad'),false);
 assert.equal(meetingTarget(new URLSearchParams('encontro=casa&casa=bad/room')),null);
 console.log('Home style authorization, resting state and invitation link tests passed');
+
+const {graphicMode,graphicSettings,cameraTarget,smoothCamera,windowIndex,visibleWindows,facadeStyle}=await import('../site/js/visual52.js');
+assert.equal(graphicMode('invalid'),'auto');assert.equal(graphicSettings('auto',{memory:2}).fps,30);assert.equal(graphicSettings('alta',{memory:2,mobile:true,dpr:3}).ratio,2);
+const cam52=cameraTarget({x:100,y:100,vx:100,vy:0,modo:'carro'},400,800,4);
+assert.ok(cam52.x>50&&cam52.x<=63);assert.equal(smoothCamera(0,100,0),0);
+const sm1=smoothCamera(0,100,.1),sm2=smoothCamera(smoothCamera(0,100,.05),100,.05);assert.ok(Math.abs(sm1-sm2)<1e-8);
+const wi=windowIndex([[1,1],[64,64],[999,999],[NaN,1]]);assert.deepEqual(visibleWindows(wi,{x:0,y:0,w:70,h:70},0),[[1,1],[64,64]]);
+assert.equal(facadeStyle(2,2).balcony,true);assert.equal(facadeStyle(2,1).balcony,false);
+console.log('Graphics presets, frame-independent camera, window culling and facade variants passed');
