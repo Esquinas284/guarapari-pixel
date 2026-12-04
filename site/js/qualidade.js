@@ -12,3 +12,20 @@ export function photoCrop(width,height,point,ratio=.8){
  return {x:Math.max(0,Math.min(width-w,px-w/2)),y:Math.max(0,Math.min(height-h,py-h/2)),w,h};
 }
 export function isPublicPeer(p){return !!p&&(!p.room||p.room==='city')&&Number.isFinite(p.x)&&Number.isFinite(p.y);}
+
+export function cleanPlaces(raw){
+ return Array.isArray(raw)?[...new Set(raw.filter(x=>typeof x==='string'&&/^[a-z0-9_-]{1,48}$/.test(x)))].slice(0,30):[];
+}
+export function togglePlace(raw,id){
+ const out=cleanPlaces(raw);if(!cleanPlaces([id]).length)return out;
+ return out.includes(id)?out.filter(x=>x!==id):[id,...out].slice(0,30);
+}
+export function routeDistance(from,points){
+ if(!Number.isFinite(from?.x)||!Number.isFinite(from?.y))return 0;
+ let prev=from,total=0;for(const p of points||[]){if(!Number.isFinite(p?.x)||!Number.isFinite(p?.y))continue;total+=Math.hypot(p.x-prev.x,p.y-prev.y);prev=p;}return total;
+}
+export function segmentFree(a,b,free,spacing=2){
+ if(![a?.x,a?.y,b?.x,b?.y].every(Number.isFinite)||typeof free!=='function')return false;
+ const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/Math.max(.25,spacing)));
+ for(let k=1;k<=n;k++)if(!free(a.x+(b.x-a.x)*k/n,a.y+(b.y-a.y)*k/n))return false;return true;
+}

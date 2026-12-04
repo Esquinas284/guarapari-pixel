@@ -1,5 +1,6 @@
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { recordDiary,activityForEvent,diaryStats } from './diario.js';
+import { segmentFree } from './qualidade.js';
 import { chaveAcao,ordenarAcoes } from './interacoes.js';
 import { carPaint,PAINTS,showroomPoint,drawShowroom } from './cidade-viva.js';
 import { natalStatus,natalAberto,natalPerto,natalClaim,drawNatal } from './natal.js';
@@ -218,7 +219,7 @@ export class Jogo {
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
     this.jetRetorno=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
-    this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = null; this.dentro = null; this.ui.hud();
+    this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.dentro = null; this.ui.hud();
   }
   stop() { this.policia?.cancelarPerseguicao(); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
@@ -249,7 +250,7 @@ export class Jogo {
     if (k.has('ArrowUp') || k.has('w')) dy -= 1; if (k.has('ArrowDown') || k.has('s')) dy += 1;
     if (this.joy.x || this.joy.y) { dx = this.joy.x; dy = this.joy.y; }
     const pos = this.dentro ? this.dentro.p : this.ilha ? this.ilha.p : this.p;
-    if (dx || dy) { this.alvo = null; this.rota = []; }
+    if (dx || dy) { this.alvo = null; this.rota = []; this._routeGoal=null; }
     else if (this.alvo) {
       if (Math.hypot(this.alvo.x - pos.x, this.alvo.y - pos.y) < (this.dentro ? .45 : 3)) {
         this.alvo = this.rota?.shift() || null;
@@ -274,7 +275,7 @@ export class Jogo {
     const via=this.w.vias?.[Math.floor(p.y/TS)*MAP_W+Math.floor(p.x/TS)];
     const fac = (p.modo==='carro'&&via===2?1:p.modo==='bike'&&via===4?1.12:terreno(p.modo,this.tile(p.x,p.y))) || 0.3;
     const car=p.modo==='carro'?perfilCarro(p.veic?.proprio):null;const transport=p.modo==='bike'&&!p.veic?.proprio&&!this.corrida ? .72 : 1;
-    const routeSpeed=this.alvo&&!this.corrida&&p.modo!=='pe'?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/18)):1;
+    const routeSpeed=this.alvo&&!this.corrida?Math.min(1,Math.max(.18,Math.hypot(this.alvo.x-p.x,this.alvo.y-p.y)/(p.modo==='pe'?10:18))):1;
     const chakra=modoFundador(this.fundador,p.modo,this.corrida,p.nadando||this.tile(p.x,p.y)===T.SHALLOW,this.alvo);const max=(chakra?(correndo?120:55):(correndo?M.run:car?car.max:M.max))*fac*transport*routeSpeed;
     const b=1-Math.exp(-(car?(len?car.k:car.freio):M.k*(len?1:1.6))*dt); // solta = freia
     p.vx += (dx * max - p.vx) * b; p.vy += (dy * max - p.vy) * b;
@@ -288,8 +289,12 @@ export class Jogo {
     const quina = (ok, eixo) => { if (veic) return false; for (const o of [2, -2, 4, -4]) { const qx = eixo === 'x' ? nx : p.x + o, qy = eixo === 'x' ? p.y + o : ny;
       if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
     const segmento=(x0,y0,x1,y1)=>{const n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/2));for(let k=1;k<=n;k++)if(!this.livre(x0+(x1-x0)*k/n,y0+(y1-y0)*k/n))return false;return true;};
+    const wasRouting=!!this.alvo;
     if (segmento(p.x,p.y,nx,p.y)) p.x = nx; else if (!quina((x, y) => this.livre(x, y), 'x')) { bateu = veic && Math.abs(p.vx) > 60; p.vx *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
     if (segmento(p.x,p.y,p.x,ny)) p.y = ny; else if (!quina((x, y) => this.livre(x, y), 'y')) { bateu = bateu || (veic && Math.abs(p.vy) > 60); p.vy *= veic ? -0.35 : 0; if (this.alvo) {this.alvo=null;this.rota=[];} }
+    if(wasRouting&&!this.alvo&&this._routeGoal&&this._routeRetry<2&&!this.corrida){const g=this._routeGoal;this._routeRetry++;this.rotaAte(g.x,g.y,true);}
+    if(!this.alvo&&!this.rota.length)this._routeGoal=null;
+    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -391,6 +396,7 @@ return;}
     if(this.showroom&&dist(this.showroom.entrada,p)<=13)yield {tipo:'showroom',label:'🚘 Visitar concessionária'};
     if(this.w.social?.vila&&dist(this.w.social.vila.entrada,p)<=12)yield {tipo:'vilaNatal',label:'🎄 Vila Natalina'};
     if(natalAberto())for(const q of natalPerto(this.w.social?.vila,p,this.natalItens()))yield {tipo:'natalPresente',s:q,label:'🎁 Colecionar presente de Natal'};
+    if(p.modo==='pe'&&this.w.social?.praca&&dist(this.w.social.praca.entrada,p)<12)yield {tipo:'pracaSocial',label:'⛲ Praça do Encontro'};
     if(p.modo==='pe'&&!this.dentro&&bancoPerto(this.w.social,p))yield {tipo:'sentar',label:'🪑 Sentar no banco'};
     if (!this.dentro && !this.ilha) { const pc = this.policia.pertoCena(p); if (pc) yield pc; }
     if(!this.dentro&&!this.corrida){const bus=paradaMaisProxima(this.w.paradas||[],p);if(podeEmbarcar(bus,p)&&bus.dist<=15)yield {tipo:'onibus',label:'🚌 Pegar ônibus'};}
@@ -534,7 +540,7 @@ return;}
     if(a.tipo==='onibus')return this.ui.onibus();
     const p = this.p;
     if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
-    if(a.tipo==='pracaSocial')return this.ui.toast('⛲ Praça do Encontro · use os bancos e o menu de gestos.');if(a.tipo==='vilaNatal')return this.ui.natal?.();
+    if(a.tipo==='pracaSocial')return this.ui.meeting?.();if(a.tipo==='vilaNatal')return this.ui.natal?.();
     if(a.tipo==='showroom')return this.ui.showroom?.();
     if(a.tipo==='tourStamp'){if(this.stampTour()){this.som('missao');this.ui.toast('📍 Carimbo registrado!');this.ui.tours?.();}return;}
     if(a.tipo==='natalPresente'){const next=natalClaim(this.w.social?.vila,p,this.natalItens(),a.s.id);if(!next)return;ls.set('gp_natal26',next);this.som('missao');this.ui.toast('🎁 Presente colecionado! '+next.length+'/6');return;}
@@ -792,18 +798,19 @@ return;}
   }
 
   // Navegação em grade: escolhe um ponto alcançável e não atravessa casas.
-  rotaAte(wx, wy) {
-    if (!this.on || this.dentro || this.ilha || !Number.isFinite(wx) || !Number.isFinite(wy)) return false;
-    this.rota = []; this.alvo = null;
+  rotaAte(wx, wy, retry=false) {
+    if (!this.on || this.dentro || this.ilha || this.corrida || !Number.isFinite(wx) || !Number.isFinite(wy)||wx<0||wy<0||wx>=MAP_W*TS||wy>=MAP_H*TS) return false;
+    this.rota = []; this.alvo = null;this._routeGoal={x:wx,y:wy};if(!retry)this._routeRetry=0;
     const mode=this.p.modo||'pe';
     const W = MAP_W, H = MAP_H, N = W * H, S = TS;
     const tx = Math.max(0, Math.min(W - 1, Math.floor(wx / S))), ty = Math.max(0, Math.min(H - 1, Math.floor(wy / S)));
     const sx = Math.max(0, Math.min(W - 1, Math.floor(this.p.x / S))), sy = Math.max(0, Math.min(H - 1, Math.floor(this.p.y / S)));
     const idx = (x,y) => y * W + x, pt = k => ({x:(k % W + .5) * S,y:(Math.floor(k / W) + .5) * S});
-    const can = (a,b) => { const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/2)); for(let k=1;k<=steps;k++) if(!this.livre(a.x+(b.x-a.x)*k/steps,a.y+(b.y-a.y)*k/steps,mode)) return false; return true; };
+    const can = (a,b) => segmentFree(a,b,(x,y)=>this.livre(x,y,mode));
     const start = idx(sx,sy), target = idx(tx,ty), prev = new Int32Array(N).fill(-2), q = new Int32Array(N);
     let read=0, write=0, best=start, bd=Infinity;
     const pos = {x:this.p.x,y:this.p.y};
+    if(can(pos,{x:wx,y:wy})){if(Math.hypot(wx-pos.x,wy-pos.y)>=3)this.alvo={x:wx,y:wy};return true;}
     for(let y=Math.max(0,sy-1);y<=Math.min(H-1,sy+1);y++) for(let x=Math.max(0,sx-1);x<=Math.min(W-1,sx+1);x++) {
       const k=idx(x,y), p=pt(k); if(can(pos,p)) {prev[k]=-1;q[write++]=k;}
     }
@@ -825,7 +832,8 @@ return;}
     while(simple.length&&Math.hypot(simple[0].x-pos.x,simple[0].y-pos.y)<3)simple.shift();
     this.alvo=simple.shift()||null;this.rota=simple;return !!this.alvo || bd<S*S;
   }
-  tap(wx, wy) { if (this.on && !this.dentro && !this.ilha) return this.rotaAte(wx, wy); }
+  tap(wx, wy) { if (this.on && !this.dentro && !this.ilha&&!this.corrida) return this.rotaAte(wx, wy); }
+  stopRoute(clearMarker=true){this.alvo=null;this.rota=[];this._routeGoal=null;this._routeRetry=0;if(clearMarker)this.alvoFixo=null;if(this.p){this.p.vx=this.p.vy=0;}}
 
   recordePeixe(pe) {
     const r = this.recordes.peixe ||= {}, antes = r[pe.id] || 0;
@@ -1067,7 +1075,6 @@ return;}
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    if (!this.ilha && this.alvoFixo && dist(this.alvoFixo, this.p) < (this.alvoFixo.ponto==='casa'?6:8)) {const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
     const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.policia.alvo() || (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);

@@ -70,3 +70,14 @@ assert.equal(isPublicPeer({x:2,y:3,room:'home:ana'}),false);
 assert.equal(isPublicPeer({x:2,y:3,room:'city'}),true);
 assert.equal(diaryStats(diary,diaryNow).week.at(-1).count,5);
 console.log('Resident filters, photo crop, public presence and diary week tests passed');
+
+const {cleanPlaces,togglePlace,routeDistance,segmentFree}=await import('../site/js/qualidade.js');
+assert.deepEqual(cleanPlaces(['mercado','mercado','bad!','casa']),['mercado','casa']);
+assert.deepEqual(togglePlace(['casa'],'mercado'),['mercado','casa']);
+assert.deepEqual(togglePlace(['casa'],'casa'),[]);
+assert.equal(routeDistance({x:0,y:0},[{x:3,y:4},{x:6,y:8}]),10);
+assert.equal(segmentFree({x:0,y:0},{x:10,y:0},x=>x<4||x>6),false);
+assert.equal(segmentFree({x:0,y:0},{x:10,y:0},()=>true),true);
+assert.equal(segmentFree({x:NaN,y:0},{x:10,y:0},()=>true),false);
+assert.equal(ordenarAcoes([{tipo:'onibus'},{tipo:'homeStand'}])[0].tipo,'homeStand');
+console.log('GPS saved places, path distance, collision and priority regressions passed');

@@ -1,6 +1,6 @@
 import { TITULO_FUNDADOR,arrobaFundador,lookNaruto } from './fundador.js';
 import { DAILY_ACTIVITIES } from './diario.js';
-import { findResidents,photoCrop } from './qualidade.js';
+import { findResidents,photoCrop,cleanPlaces,togglePlace,routeDistance } from './qualidade.js';
 import { chaveAcao } from './interacoes.js';
 import { PAINTS } from './cidade-viva.js';
 import { natalStatus } from './natal.js';
@@ -235,13 +235,16 @@ function openPoint(id){
  const p=jogo.pontosGuia().find(x=>x.id===id);if(!p)return;
  if(p.tipo==='onibus')return openViajar();
  const near=!!jogo.acaoPonto(id);
- openSheet(`<h2>${p.emoji} ${esc(p.nome)}</h2><p>${esc(p.label)}</p><p class="hint">${near?'Você está no local.':jogo.p.modo!=='pe'?'Desça do veículo ao chegar para interagir.':'Trace a rota e aproxime-se do marcador.'}</p><button class="btn primary wide" id="poiGo">${near?'▶ '+esc(p.label):'🧭 Ir até aqui'}</button><button class="btn wide" id="poiAll">📍 Outros locais</button>`,'point');
+ openSheet(`<h2>${p.emoji} ${esc(p.nome)}</h2><p>${esc(p.label)}</p><p class="hint">${near?'Você está no local.':jogo.p.modo!=='pe'?'Desça do veículo ao chegar para interagir.':'Trace a rota e aproxime-se do marcador.'}</p><button class="btn primary wide" id="poiGo">${near?'▶ '+esc(p.label):'🧭 Ir até aqui'}</button><button class="btn wide" id="poiStar">${savedPlaces().includes(p.id)?'★ Remover dos favoritos':'☆ Salvar local'}</button><button class="btn wide" id="poiAll">📍 Outros locais</button>`,'point');
  $('#poiGo').onclick=()=>{if(jogo.acaoPonto(id)){closeSheet();interagir(id);}else{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');navigateTo(p,p.nome);if(jogo.alvoFixo)jogo.alvoFixo.ponto=id;}};
- $('#poiAll').onclick=openPointList;
+ $('#poiAll').onclick=openPointList;$('#poiStar').onclick=()=>{savePlace(p.id);openPoint(p.id);};
 }
+function savedPlaces(){try{return cleanPlaces(JSON.parse(localStorage.getItem('gp_locais_favoritos')||'[]'));}catch{return [];}}
+function savePlace(id){localStorage.setItem('gp_locais_favoritos',JSON.stringify(togglePlace(savedPlaces(),id)));multiplayer.scheduleSave();}
 function openPointList(){
  const list=jogo.pontosGuia().sort((a,b)=>Math.hypot(a.x-jogo.p.x,a.y-jogo.p.y)-Math.hypot(b.x-jogo.p.x,b.y-jogo.p.y));
- openSheet('<h2>📍 Locais da cidade</h2><p class="hint">Busque um local ou atividade. Os mais próximos aparecem primeiro.</p><input id="poiSearch" type="search" autocomplete="off" placeholder="Ex.: mercado, trabalho, casa" aria-label="Buscar local ou atividade"><div id="poiResults"></div>','point');
+ openSheet('<h2>📍 Locais da cidade</h2><p class="hint">Busque um local ou atividade. Os mais próximos aparecem primeiro.</p><input id="poiSearch" type="search" autocomplete="off" placeholder="Ex.: mercado, trabalho, casa" aria-label="Buscar local ou atividade"><button class="btn wide" id="poiSaved">⭐ Locais favoritos e GPS</button><div id="poiResults"></div>','point');
+ $('#poiSaved').onclick=openNavigationHub;
  const render=()=>{const el=$('#poiResults');if(!el)return;el.innerHTML=filtrarPontos(list,$('#poiSearch').value).map(p=>`<button class="activity" data-poi="${esc(p.id)}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)} · ${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')||'<p class="hint">Nenhum local encontrado. Experimente outro termo.</p>';el.querySelectorAll('[data-poi]').forEach(b=>b.onclick=()=>openPoint(b.dataset.poi));};$('#poiSearch').oninput=render;render();
 }
 function drawLabels() {
@@ -862,6 +865,7 @@ $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)render
 function renderGestos(){ $('#gGestosPanel').innerHTML=Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
   gesto:executarGesto,
+  meeting:openMeetingPlace,
   toast: m => toast(m),
   marcoInicial:key=>markStarter(key),
   registrarTesouro:()=>multiplayer.scheduleSave(),
@@ -1258,8 +1262,8 @@ function updateExploreHud(t) {
   can.style.opacity=jogo.dentro||jogo.ilha?'.55':'1';
 }
 function navigateTo(target,label='Destino') {
-  if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) || jogo.dentro || jogo.ilha) {toast('Saia para a cidade antes de navegar.');return;}
-  closeSheet();jogo.alvoFixo={x:target.x,y:target.y,label};const ok=jogo.rotaAte(target.x,target.y);
+  if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y) || jogo.dentro || jogo.ilha || jogo.corrida) {toast('Saia para a cidade antes de navegar.');return;}
+  closeSheet();jogoUI.limparChegada();jogo.alvoFixo={x:target.x,y:target.y,label};const ok=jogo.rotaAte(target.x,target.y);
   if(!ok) {toast('🧭 Destino marcado. Use o joystick para se aproximar.');return;}
   toast('🧭 Rota: '+label);
 }
@@ -1326,6 +1330,7 @@ function openWorldMap(modo=false){
   const live=multiplayer.mapaOnline();if(!bus)for(const p of live.players)point(p,'#64E9D3',6,cam.zoom>=2||selected?.id===p.id?p.nome:null);
   // dots remain selectable at overview zoom
   if(!bus)for(const p of live.players){const q=mapaTela(cam,p);if(!hit.some(z=>z.p.id===p.id)&&q.x>=0&&q.y>=0&&q.x<=w&&q.y<=h)hit.push({p,q});}
+  if(!bus&&jogo.alvo){x.save();x.strokeStyle='#FFD166';x.lineWidth=2;x.setLineDash([4,4]);x.beginPath();const start=mapaTela(cam,jogo.p);x.moveTo(start.x,start.y);for(const p of [jogo.alvo,...jogo.rota]){const q=mapaTela(cam,p);x.lineTo(q.x,q.y);}x.stroke();x.restore();}
   if(!bus)point(destinationNow(),'#FFD166',6);if(!jogo.dentro&&!jogo.ilha)point(jogo.p,'#fff',7,'Você');if(selected)point(selected,'#FFB86B',8);
   const info=$('#mapInfo'),action=$('#mapRoute');if(bus){const near=podeEmbarcar(origin,jogo.p);info.textContent=(origin?'Embarque: '+origin.nome+(near?' · você está no ponto':' · '+Math.ceil(origin.dist/TS)+' blocos'):'Sem parada disponível')+(selected?' | Desembarque: '+selected.nome:' | Selecione uma parada')+' · '+Math.round(cam.zoom*100)+'%';action.disabled=!origin||!selected||selected.id===origin.id||!!jogo.dentro||!!jogo.ilha;action.textContent=near?'🚌 Embarcar para '+(selected?.nome||'...'):'🧭 Ir ao ponto de embarque';}else{info.textContent=(selected?'Selecionado: '+(selected.nome||'ponto do mapa')+(selected.label?' · '+selected.label:'')+' · ':'')+Math.round(cam.zoom*100)+'% · '+live.players.length+' jogadores no mapa · '+(live.global?'cidade inteira (áreas públicas)':'jogadores próximos');action.disabled=!selected||!!jogo.dentro||!!jogo.ilha;action.textContent=selected?.tipo==='onibus'?'🧭 Ir ao ponto de ônibus':'🧭 Traçar rota até o ponto';}
  }
@@ -1334,7 +1339,7 @@ function openWorldMap(modo=false){
  el.onpointermove=e=>{if(!pointers.has(e.pointerId))return;const old=pointers.get(e.pointerId),p=loc(e);if(pointers.size===2){const q=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1],d0=Math.hypot(old.x-q.x,old.y-q.y),d1=Math.hypot(p.x-q.x,p.y-q.y);if(d0>5&&d1>5){cam=zoomMapa(cam,cam.zoom*d1/d0,{x:(old.x+q.x)/2,y:(old.y+q.y)/2});cam=moverMapa(cam,(p.x-old.x)/2,(p.y-old.y)/2);}dragged=true;}else if(down){if(Math.hypot(p.x-down.x,p.y-down.y)>7)dragged=true;if(dragged)cam=moverMapa(cam,p.x-old.x,p.y-old.y);}pointers.set(e.pointerId,p);render();};
  el.onpointerup=e=>{const p=loc(e);pointers.delete(e.pointerId);if(!dragged&&down)select(p);if(!pointers.size)down=null;};el.onpointercancel=e=>{pointers.delete(e.pointerId);down=null;dragged=true;};el.onlostpointercapture=e=>pointers.delete(e.pointerId);
  el.onwheel=e=>{e.preventDefault();cam=zoomMapa(cam,cam.zoom*(e.deltaY<0?1.25:.8),loc(e));render();};
- $('#mapPlus').onclick=()=>{cam=zoomMapa(cam,cam.zoom*1.5);render();};$('#mapMinus').onclick=()=>{cam=zoomMapa(cam,cam.zoom/1.5);render();};$('#mapMe').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H,3,jogo.p.x,jogo.p.y);render();};$('#mapAll').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H);render();};$('#mapRoute').onclick=()=>{if(!selected)return;if(!bus){navigateTo(selected,selected.nome||'ponto do mapa');if(selected.tipo==='onibus'&&jogo.alvoFixo)jogo.alvoFixo.ponto=selected.id;return;}if(!origin||selected.id===origin.id)return;if(!podeEmbarcar(origin,jogo.p)){if(jogo.p.modo!=='pe')return toast('Desça do veículo antes de embarcar.');destinoOnibus=selected.id;navigateTo(origin,origin.nome);if(jogo.alvoFixo)jogo.alvoFixo.ponto=origin.id;return;}if(!jogo.viajarOnibus(origin.id,selected.id))return toast('Não foi possível embarcar. Aproxime-se do ponto.');destinoOnibus=null;closeSheet();jogo.som('motor');jogoUI._arrival=null;toast('🚌 Chegou: '+selected.nome);};
+ $('#mapPlus').onclick=()=>{cam=zoomMapa(cam,cam.zoom*1.5);render();};$('#mapMinus').onclick=()=>{cam=zoomMapa(cam,cam.zoom/1.5);render();};$('#mapMe').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H,3,jogo.p.x,jogo.p.y);render();};$('#mapAll').onclick=()=>{cam=cameraMapa(w,h,WORLD_W,WORLD_H);render();};$('#mapRoute').onclick=()=>{if(!selected)return;if(!bus){navigateTo(selected,selected.nome||'ponto do mapa');if(jogo.alvoFixo&&jogo.pontosGuia().some(p=>p.id===selected.id))jogo.alvoFixo.ponto=selected.id;return;}if(!origin||selected.id===origin.id)return;if(!podeEmbarcar(origin,jogo.p)){if(jogo.p.modo!=='pe')return toast('Desça do veículo antes de embarcar.');destinoOnibus=selected.id;navigateTo(origin,origin.nome);if(jogo.alvoFixo)jogo.alvoFixo.ponto=origin.id;return;}if(!jogo.viajarOnibus(origin.id,selected.id))return toast('Não foi possível embarcar. Aproxime-se do ponto.');destinoOnibus=null;closeSheet();jogo.som('motor');jogoUI._arrival=null;toast('🚌 Chegou: '+selected.nome);};
  $('#mapSearch').onclick=()=>{if(!bus)return openPointList();openSheet('<h2>🔎 Buscar parada</h2><input id="poiSearch" type="search" placeholder="Nome do bairro ou ponto"><div id="poiResults"></div><button class="btn wide" id="busBack">Voltar ao mapa</button>','point');const show=()=>{const e=$('#poiResults');e.innerHTML=filtrarPontos(paradas.map(p=>({...p,label:p.bairro})),$('#poiSearch').value).map(p=>`<button class="activity" data-stop="${esc(p.id)}"><span>🚌</span><div><b>${esc(p.nome)}</b><small>${esc(p.bairro)}</small></div></button>`).join('')||'<p>Nenhuma parada encontrada.</p>';e.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{destinoOnibus=b.dataset.stop;openWorldMap(true);});};$('#poiSearch').oninput=show;$('#busBack').onclick=openViajar;show();};$('#mapUrban').onclick=openUrban;$('#mapBus').onclick=()=>bus?openWorldMap(false):openViajar();$('#mapActivities').onclick=openAdventure;
  let busy=false;async function refresh(){if(!el.isConnected||$('#sheet').classList.contains('hidden')){clearInterval(timer);return;}if(!busy){busy=true;try{await multiplayer.atualizarMapa();}finally{busy=false;}}if(el.isConnected&&!$('#sheet').classList.contains('hidden'))render();}
  const timer=setInterval(refresh,4000);render();refresh();
@@ -1461,10 +1466,21 @@ function openMeetingPlace(){
  $('#meetingGo').onclick=()=>navigateTo(p.entrada,'Praça do Encontro');$('#meetingShare').onclick=()=>share('Vamos nos encontrar na Praça do Encontro do Guarapari Pixel!',location.origin+location.pathname+'?encontro=praca');$('#meetingOnline').onclick=openOnline;
  multiplayer.atualizarMapa().catch(()=>{});
 }
+function openNavigationHub(){
+ if(!jogando())return;
+ const target=jogo.alvoFixo,active=!!jogo.alvo,points=jogo.pontosGuia(),saved=savedPlaces(),list=saved.map(id=>points.find(p=>p.id===id)).filter(Boolean),near=points.filter(p=>p.tipo!=='onibus').sort((a,b)=>Math.hypot(a.x-jogo.p.x,a.y-jogo.p.y)-Math.hypot(b.x-jogo.p.x,b.y-jogo.p.y)).slice(0,4);
+ const distance=active?routeDistance(jogo.p,[jogo.alvo,...jogo.rota]):target?Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y):0;
+ openSheet(`<h2>🧭 Central de GPS</h2><div class="gp43-journal"><span>${target?'DESTINO MARCADO':'EXPLORE GUARAPARI'}</span><b style="font-size:22px">${esc(target?.label||'Escolha seu destino')}</b><small>${target?(active?'Rota ativa':'Destino marcado · rota pausada')+' · '+Math.ceil(distance/TS)+' blocos':'Viaje a pé ou use o ônibus gratuito.'}</small></div>${target?'<button class="btn primary wide" id="gpsResume">▶ Retomar rota</button><button class="btn wide" id="gpsStop">✕ Cancelar destino</button>':''}<h3>⭐ Locais favoritos</h3>${list.length?list.map(p=>`<div class="activity"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)}</small></div><button class="tag" data-gps-open="${esc(p.id)}">Ir</button><button class="tag" data-gps-del="${esc(p.id)}" aria-label="Remover favorito">×</button></div>`).join(''):'<p class="hint">Abra um local e toque em Salvar local para criar um atalho.</p>'}<h3>📍 Perto de você</h3>${near.map(p=>`<button class="activity" data-gps-open="${esc(p.id)}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')}<button class="btn wide" id="gpsMap">🗺️ Abrir mapa</button><button class="btn wide" id="gpsPlaces">🔎 Todos os locais</button><button class="btn wide" id="gpsBus">🚌 Ônibus gratuito</button>`,'gpshub');
+ $('#gpsResume')?.addEventListener('click',()=>{if(jogo.dentro||jogo.ilha||jogo.corrida)return toast('Volte para a cidade.');closeSheet();if(!jogo.rotaAte(target.x,target.y))toast('Aproxime-se pelo joystick.');});
+ $('#gpsStop')?.addEventListener('click',()=>{jogo.stopRoute();jogoUI.limparChegada();openNavigationHub();});
+ body.querySelectorAll('[data-gps-open]').forEach(b=>b.onclick=()=>openPoint(b.dataset.gpsOpen));
+ body.querySelectorAll('[data-gps-del]').forEach(b=>b.onclick=()=>{savePlace(b.dataset.gpsDel);openNavigationHub();});
+ $('#gpsMap').onclick=openWorldMap;$('#gpsPlaces').onclick=openPointList;$('#gpsBus').onclick=openViajar;
+}
 function openGameMenu(){
  const groups=[
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
- ['Explorar a cidade',[['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
+ ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
@@ -1749,7 +1765,7 @@ async function boot() {
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
     ligarChat();
-    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
+    $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; if ($('#gTarget')) $('#gTarget').onclick = ()=>jogo.policia.alvo()?(jogo.policia.pertoCena(jogo.p)?interagir(null,chaveAcao(jogo.policia.pertoCena(jogo.p))):toast('🚓 Siga a seta vermelha até a ocorrência.')):jogo.alvoFixo?.bus?openViajar():jogo.alvoFixo?.campo?openFieldRoutes():jogo.alvoFixo?openNavigationHub():starterState().ativo&&starterStep()!=='livre'?openStarter():openProgressGuide(); if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
     $('#gFoto').onclick = tirarFoto; $('#gVisual').onclick = openVisual; $('#gMochila').onclick = openMochila; $('#gViajar').onclick = openViajar;$('#gBusQuick').onclick=openViajar; $('#gFalar').onclick = ()=>interagir();
     $('#gCorrer').onclick = () => { jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
