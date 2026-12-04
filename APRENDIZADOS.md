@@ -23,3 +23,6 @@
 ## Melhorias do jogo (Caio) — GUA-3
 - 2026-12-04: priorização baseada em `docs/MULTIPLAYER_STATUS.md` e `docs/ARQUITETURA-JOGO.md`; não há funil de desistência nem feedback real arquivado. `bot/test/comentarios.json` é fixture de testes e não conta como voz de jogador.
 - Maior alavanca de receita: validar recompensas/economia no servidor antes de ativar comércio/benefícios pagos; maior alavanca de retenção: medir e suavizar entrada/recuperação entre dispositivos; instrumentar erros e quedas para validar impacto.
+
+## Bíblia + Ep04–06 (Bia) — GUA-11
+- 2026-12-04: bíblia em `episodios/serie/BIBLIA.md`, roteiros com falas e 3 Reels cada em `episodios/serie/ep04-05-06.md`. @ de vencedor/Top 3 são placeholders: preencher só com dado real do servidor. Duda: registrar aqui qual gancho A/B/C venceu.
