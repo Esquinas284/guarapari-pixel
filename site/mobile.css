@@ -222,3 +222,28 @@ body.video #onlineStatus { display:none; }
 body.dentroAeroporto #gEvento, body.dentroAeroporto #gMini { display:none; }
 
 #mg.freeFlight .flightTurn { font-size:22px; }
+
+
+.trafficPractice { display:block; padding:8px 0; }
+#mg.trafficActivity .trafficStatus { margin:0; font:700 13px/1.2 system-ui,sans-serif; color:#ffeda8; }
+#mg.trafficActivity .mgmsg { min-height:2.3em; }
+#mg.trafficActivity .trafficQueue { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
+#mg.trafficActivity .trafficQueue :is([hidden],:empty) { display:none; }
+#mg.trafficActivity .trafficFlight {
+  min-width:0; min-height:44px; background:#17394c; color:#f6f1df; padding:3px 4px;
+  border:1px solid #74a0a3; border-radius:6px; font:700 12px/1.12 system-ui,sans-serif;
+}
+#mg.trafficActivity .trafficFlight small { display:block; font-size:11px; }
+#mg.trafficActivity .trafficFlight[aria-pressed="true"] { background:#25565b; border-color:#ffcb77; color:#fff3c9; }
+#mg.trafficActivity .trafficFlight:is(.short,.priority) small { color:#ffdb92; }
+#mg.trafficActivity .trafficActions { display:flex; gap:6px; }
+#mg.trafficActivity .trafficActions > :is(.mgbtn,.mgGate,.trafficReserve) { flex:1; min-width:0; min-height:44px; padding:6px; margin:0; font:800 13px/1.15 system-ui,sans-serif; overflow-wrap:anywhere; }
+#mg.trafficActivity .trafficReserve[hidden],
+#mg.trafficActivity .trafficActions[hidden],
+#mg.trafficActivity:not([data-phase="play"]) :is(.trafficStatus,.trafficQueue,.trafficReserve),
+#mg.trafficActivity:is([data-phase="ready"],[data-phase="paused"]) .trafficActions { display:none; }
+#mg.trafficActivity :is(.trafficReserve,.trafficActions .mgbtn):disabled { opacity:.55; }
+@media (orientation:landscape) and (max-height:460px) {
+  #mg.trafficActivity canvas { grid-row:2 / span 6; }
+  #mg.trafficActivity :is(.trafficStatus,.trafficQueue,.trafficActions) { grid-column:2; }
+}

@@ -1,4 +1,5 @@
 import { TS } from './config.js';
+import { trafficRecords } from './trafego-aereo.js';
 
 export const AIRPORT = {
   name: 'Aeroporto Costa do Sol',
@@ -69,6 +70,7 @@ export function airState(raw) {
     .sort(([a],[b])=>b.localeCompare(a)).slice(0,7).map(([day,points])=>[day,airPoints(points)]));
   const state={ records, story:raw?.story===true, uniform:raw?.uniform===true, tower:airPoints(raw?.tower), days, spots:AIR_SPOT_IDS.filter(id=>Array.isArray(raw?.spots)&&raw.spots.includes(id)), landings:Math.min(9999,Math.max(0,Number.isSafeInteger(raw?.landings)?raw.landings:0)), livery:'original' };
   if (airLiveries(state).includes(raw?.livery)) state.livery=raw.livery;
+  if(raw?.traffic)state.traffic=trafficRecords(raw.traffic);
   return state;
 }
 

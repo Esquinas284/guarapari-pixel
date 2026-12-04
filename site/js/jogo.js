@@ -1303,7 +1303,7 @@ return;}
     if (this.city.eleicao?.vencedor && this.w.social?.praca) {
       const q=this.w.social.praca, x=q.cx, y=q.cy+21;
       if(x>view.x-30&&x<view.x+view.w+30&&y>view.y-30&&y<view.y+view.h+30){
-        P(x-7,y+4,14,2,'#73503A');P(x-5,y-8,10,12,'#336B74');P(x-1,y-7,3,11,'#F6E0A2');
+        P(x-7,y+4,14,2,'#73503A');P(x-5,y-8,10,12,'#336B74');P(x+2,y-7,2,2,'#F6E0A2');P(x,y-5,2,2,'#F6E0A2');P(x-2,y-3,2,2,'#F6E0A2');P(x-4,y-1,2,2,'#F6E0A2');
         P(x-5,y-11,10,3,'#F5CA48');P(x-3,y-14,2,3,'#F5CA48');P(x+1,y-14,2,3,'#F5CA48');
         pixelText(ctx,'PREFEITO: '+this.city.eleicao.vencedor.nome.slice(0,18).toUpperCase(),x-42,y-22,'#FFE29A');
       }

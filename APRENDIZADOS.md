@@ -35,3 +35,6 @@
 ## Eleição fictícia (Léo) — GUA-16
 - Voto e candidatura no SQLite do multiplayer, com unicidade por conta e datas no servidor; resultado no mapa só após o fechamento. Um estado estático em `cidade.json` não serve como fonte da urna.
 - Se houver mais de 12 inscritos, a urna espera `ELEICAO_FINALISTAS` (12 @ ou IDs ordenados pelas curtidas do anúncio); o servidor não presume curtidas que não consegue verificar.
+## Gothapari — GUA-9
+- A vitória do chefe ficou presa porque um callback usava `me` sem referência; capturar a cena e bloquear entradas no estado final torna a transição segura.
+- Reduzir repetição e retomar perto da falha mantém o desafio sem apagar fases salvas; teste de navegador com save antigo detecta o erro terminal.

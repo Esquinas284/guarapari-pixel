@@ -11,7 +11,8 @@ test('aviso oficial no chat', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'gp-aviso-')), CHAVE = 'chave-de-teste-1234567890abcdef';
   writeFileSync(path.join(dir, 'admin-chat.token'), CHAVE + '\n');
   const cidade = path.join(dir, 'cidade.json'); writeFileSync(cidade, JSON.stringify({ moradores: [] }));
-  const port = 6300 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+  // A faixa fica fora das portas bloqueadas pelo fetch, como 6000 e 6566.
+  const port = 6300 + Math.floor(Math.random() * 250), base = `http://127.0.0.1:${port}`;
   const srv = spawn(process.execPath, ['multiplayer.mjs'], { env: { ...process.env, PORT: String(port), DATA_DIR: dir, CIDADE_FILE: cidade, ORIGINS: 'http://teste.local' }, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/api/saude'); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
   const aviso = (h, texto = '🦇 Teste de aviso') => fetch(base + '/api/admin/aviso', { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify({ texto }) });
