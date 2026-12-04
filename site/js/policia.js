@@ -1,5 +1,5 @@
 import {gameNow,gameFrame,normalizePolice,pursuitTuning,updateCapture,nearestTarget} from './estabilidade55.js';
-import {communityCases,communityGrade,evidenceMatches,inspectionDecision,uniquePlate,radioRequestKey,nextPatrolTarget,ACADEMY,shuffled} from './policia56.js';
+import {communityCases,communityGrade,evidenceMatches,inspectionDecision,uniquePlate,nextPatrolTarget,operationCheckpoint,ACADEMY,shuffled} from './policia56.js';
 // QG DA POLÍCIA de Guarapari Pixel: o quartel por dentro, a carreira com 13 patentes e as ocorrências
 // (perseguição de viatura pela cidade, investigação com perícia e reconhecimento, blitz na Rodovia do Sol)
 // e o rádio 190, que chama reforço dos outros policiais online.
@@ -40,7 +40,7 @@ const MEDALHAS = {
   cinquenta: ['🏆', '50 prisões', d => d.presos >= 50],
   detetive: ['🕵️', 'Detetive (5 investigações perfeitas)', d => (d.perf?.investigacao || 0) >= 5],
   ferro: ['🚧', 'Fiscal de Ferro (blitz 10 de 10)', d => d.blitz8],
-  relampago: ['⚡', 'Prisão relâmpago (menos de 40 s)', d => d.relampago],
+  relampago: ['⚡', 'Identificação relâmpago (menos de 40 s)', d => d.relampago],
   reforco: ['📻', 'Parceiro de rádio (deu reforço)', d => d.reforco >= 1],
 };
 const LS = 'gp_policia';
@@ -192,12 +192,21 @@ function painel(titulo, cls = '') {
 }
 // canvas nítido (desenho vetorial em 320 x A, escalado pela tela)
 function tela(alt = 180) {
-  const cv = document.createElement('canvas'), k = Math.min(4, Math.max(2, Math.round((devicePixelRatio || 1) * 1.5)));
+  const cv = document.createElement('canvas'), k = document.body.classList.contains('graphics-light') ? 1 : 2;
   cv.width = 320 * k; cv.height = alt * k; cv.className = 'polcv';
   const c = cv.getContext('2d'); c.scale(k, k); c.imageSmoothingEnabled = false;
   return { cv, c, alt, pos: e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 320, y: (e.clientY - r.top) / r.height * alt }; } };
 }
-const loop = (el, f) => { const t0 = gameNow(); const go = n => { if (!el.isConnected) return; f((n - t0) / 1000); gameFrame(go); }; gameFrame(go); };
+const loop = (el, draw) => {
+  const start = gameNow(), interval = document.body.classList.contains('graphics-light') ? 32 : 15;
+  let last = -Infinity;
+  const frame = now => {
+    if (!el.isConnected || !el.querySelector('canvas')) return;
+    if (now - last >= interval) { last = now; draw((now - start) / 1000); }
+    gameFrame(frame);
+  };
+  gameFrame(frame);
+};
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function luzes(c, x, y, t, raio = 60, forca = .35) { // giroflex iluminando a cena
   const f = Math.floor(t * 6) % 2; c.save(); c.globalCompositeOperation = 'lighter';
@@ -318,6 +327,18 @@ function maquina(el, txt, vel = 22) { el.textContent = ''; let i = 0; return new
 export class Policia {
   constructor(jogo) { this.j = jogo; this.d = ler(); this.ativa = null; this.sus = null; this.ofertaT = 0; this.recusas = 0; this.radioEnvio = 0; this._hudT = 0; this.convite = false;this.radioEnabled=this.d.radioEnabled!==false;this._radioSeen=new Map(); }
   salvar() { try { localStorage.setItem(LS, JSON.stringify(this.d)); } catch {} try { online.scheduleSave(); } catch {} }
+  checkpoint(value) {
+    this.d.operacao = operationCheckpoint(value, this.d.feitas);
+    this.salvar();
+  }
+  restaurar() {
+    if (!this.sou) return;
+    const active = operationCheckpoint(this.d.operacao, this.d.feitas);
+    if (active) {
+      this.ativa = active;
+      this.hud();
+    }
+  }
   get sou() { return this.j.carreira?.atual === 'policial'; }
   get pat() { return PATENTES[Math.min(this.d.pat, PATENTES.length - 1)]; }
   get prox() { return PATENTES[this.d.pat + 1] || null; }
@@ -351,15 +372,23 @@ export class Policia {
   }
   aceitar(o) {
     const j=this.j;if(!this.sou||!j.on||!o||this.d.feitas.includes(o.id)||this.ativa?.fase==='abordagem'||this.ativa?.fase==='cena')return false;if(this.ativa?.id===o.id)return false;let pos={x:o.x,y:o.y};if(['investigacao','blitz','comunidade'].includes(o.tipo)&&!j.livre(pos.x,pos.y,'pe')){outer:for(let r=2;r<=24;r+=2)for(let i=0;i<16;i++){const a=i*Math.PI/8,x=o.x+Math.cos(a)*r,y=o.y+Math.sin(a)*r;if(j.livre(x,y,'pe')){pos={x,y};break outer;}}}
-    if(['investigacao','blitz','comunidade'].includes(o.tipo)&&!j.livre(pos.x,pos.y,'pe')){j.ui.toast('Local temporariamente indisponível. Escolha outra ocorrência.');return false;}this.cancelarPerseguicao();this.ativa = { ...o,...pos, fase: 'ir', t0: this.j.t || 0 }; this.j.stopRoute();this.j.ui.limparChegada?.(); this.j.som('missao'); this.recusas = 0;
+    if(['investigacao','blitz','comunidade'].includes(o.tipo)&&!j.livre(pos.x,pos.y,'pe')){j.ui.toast('Local temporariamente indisponível. Escolha outra ocorrência.');return false;}this.cancelarPerseguicao();this.ativa = { ...o,...pos, fase: 'ir', t0: this.j.t || 0 }; this.checkpoint(this.ativa);this.j.stopRoute();this.j.ui.limparChegada?.(); this.j.som('missao'); this.recusas = 0;
     this.j.ui.banner(`${EMOJI_OC[o.tipo]} ${NOME_OC[o.tipo]}`, o.tipo === 'perseguicao' ? 'Siga a seta vermelha. De viatura!' : 'Siga a seta vermelha até o local');
     if (o.tipo === 'perseguicao' && this.j.p?.modo !== 'carro') setTimeout(() => this.j.ui.toast('🚓 Pegue a viatura no pátio do QG: ela é bem mais rápida que carro comum.'), 2200);
     this.hud();return true;
   }
-  alvo() { const A = this.ativa; if (!this.sou||!A || this.j.dentro || this.j.ilha || !this.j.on) return null; if (A.fase === 'perseguicao' && this.sus) return { x: this.sus.x, y: this.sus.y, missao: true, pol: true }; if (A.fase === 'ir') return { x: A.x, y: A.y, missao: true, pol: true }; return null; }
+  alvo() { const A = this.ativa; if (!this.sou||!A || this.j.dentro || this.j.ilha || !this.j.on) return null; if (A.fase === 'perseguicao' && this.sus) return { x: this.sus.x, y: this.sus.y, missao: true, pol: true }; if (['ir','identificacao','relatorio'].includes(A.fase)) return { x: A.x, y: A.y, missao: true, pol: true }; return null; }
   viaturaLivre() { const p = this.j.p; return !(p?.modo === 'carro' && p.veic?.proprio === 'viatura'); }
 
-  pertoCena(p) { const A = this.ativa; if (this.sou&&!this.j.dentro&&!this.j.ilha&&!this.j.corrida&&p.modo!=='jet'&&A?.fase === 'ir' && ['investigacao','blitz','comunidade'].includes(A.tipo) && dist(A, p) <= 18) return { tipo: 'pol:cena', ocorrenciaId:A.id, label: A.tipo==='comunidade'?'🤝 Atender moradores':A.tipo==='blitz'?'🚧 Montar a blitz aqui':'🔎 Entrar na cena do crime' }; return null; }
+  pertoCena(p) {
+    const A = this.ativa, j = this.j;
+    if (!this.sou || !A || j.dentro || j.ilha || j.corrida || p.modo === 'jet' || dist(A, p) > 18) return null;
+    const label = A.fase === 'identificacao' ? '🔍 Conferir o veículo' :
+      A.fase === 'relatorio' ? '📋 Entregar relatório à Central' :
+      A.fase === 'ir' ? ({ comunidade: '🤝 Atender moradores', blitz: '🚧 Abrir inspeção virtual', investigacao: '🔎 Examinar a cena' })[A.tipo] : null;
+    return label ? { tipo: 'pol:cena', ocorrenciaId: A.id, label } : null;
+  }
+
   perto(p) {
     if (!QG_PORTA || this.j.ilha) return null;
     const A = this.ativa;
@@ -386,7 +415,9 @@ export class Policia {
     if (k === 'viatura') { if (!this.sou) { j.ui.toast('🚓 Só policiais dirigem a viatura. Aliste-se na recepção do QG!'); return; }
       Object.assign(j.p, { modo: 'carro', veic: { cor: '#F4F6F8', proprio: 'viatura' }, ang: 0, vx: 0, vy: 0, x: QG_VIATURA.x, y: QG_VIATURA.y }); j.som('motor'); j.ui.zoom(-1); this.sirene(true); setTimeout(() => { if (this.ativa?.fase !== 'perseguicao') this.sirene(false); }, 1400);
       j.ui.toast(this.ativa ? '🚓 Viatura na rua! Siga a seta vermelha.' : '🚓 Viatura na rua! A Central vai te chamar pelo rádio.'); j.evento('viatura'); return; }
-    if (k === 'cena') {if(!this.pertoCena(j.p)||a.ocorrenciaId!==this.ativa?.id)return j.ui.toast('📻 Aproxime-se da ocorrência indicada pela seta vermelha.');return this.ativa.tipo==='comunidade'?this.comunidade():this.ativa.tipo==='blitz'?this.blitz():this.investigacao();}
+    if (k === 'cena') {if(!this.pertoCena(j.p)||a.ocorrenciaId!==this.ativa?.id)return j.ui.toast('📻 Aproxime-se da ocorrência indicada pela seta vermelha.');if (this.ativa.fase === 'identificacao') return this.identificarVeiculo();
+      if (this.ativa.fase === 'relatorio') return this.relatorioComunitario();
+      return this.ativa.tipo==='comunidade'?this.comunidade():this.ativa.tipo==='blitz'?this.blitz():this.investigacao();}
     if (k === 'alistar') return this.alistamento();
     if (k === 'ficha') return this.ficha();
     if(k==='quadro')return this.painelQuadro();
@@ -418,11 +449,22 @@ export class Policia {
 
   // ---------- loop do mapa ----------
   update(dt, t) {
-    const j=this.j,p=j.p;if(!p)return;if(!this.sou&&this.ativa)this.cancelarPerseguicao();
+    const j=this.j,p=j.p;if(!p)return;if (!this.sou && this.ativa) this.cancelarPerseguicao();
+    if (this.ativa?.fase === 'perseguicao') this.sirene(!document.hidden);
     if (!this._farda) { this._farda = true; this.aplicarFarda(); }
     const A = this.ativa;
-    if (A?.fase === 'ir' && A.tipo === 'perseguicao' && dist(A, p) < 80) { if (p.modo === 'carro') this.iniciarPerseguicao(t); else if (!A.avisou) { A.avisou = true; j.ui.toast('🚓 Você precisa de um carro pra perseguir! A viatura fica no pátio do QG.'); } }
-    if (this.sou&&A?.tipo === 'reforco' && A.fase === 'ir') { if (Date.now() > A.ate) { this.ativa = null; j.ui.toast('📻 Central: reforço dispensado, a ocorrência foi encerrada.'); } else if (dist(A, p) < 40) { this.d.reforco++;const r=this.premiar('reforco',3);this.ativa=null; j.ui.banner('📻 Reforço prestado!', `+${r.xp} XP de polícia · +${r.moedas} 🪙`); } }
+    if (p.modo === 'jet') return;
+    if (A?.fase === 'ir' && A.tipo === 'perseguicao' && dist(A, p) < 80) { if (p.modo === 'carro' && t >= (A.retryAt || 0)) this.iniciarPerseguicao(t); else if (p.modo !== 'carro' && !A.avisou) { A.avisou = true; j.ui.toast('🚓 Você precisa de um carro pra perseguir! A viatura fica no pátio do QG.'); } }
+    if (A?.tipo === 'reforco') {
+      const now = Date.now();
+      if (now > A.ate) {
+        this.cancelarPerseguicao();
+        j.ui.toast('Chamado de apoio encerrado.');
+      } else if (dist(A, p) < 40 && now >= (A.lastCheck || 0)) {
+        A.lastCheck = now + 1500;
+        online.sendPolice('police_arrive', A.id);
+      }
+    }
     if (A?.fase === 'perseguicao') this.passoPerseguicao(dt, t);
     // a Central chama quem está de serviço (sempre tem o que fazer)
     const livre = !A && !j.corrida && !document.querySelector('#mg') && !document.querySelector('#polRadio');
@@ -437,19 +479,33 @@ export class Policia {
     el.innerHTML = `<div class="prh"><span class="prled"></span>📻 ${reforco ? 'RÁDIO 190 · PEDIDO DE REFORÇO' : 'CENTRAL 190'}</div><p></p><div class="prb"><button class="ok">${convite ? '🧭 Ir ao QG' : reforco ? '🚓 Dar reforço' : '✅ Atender'}</button><button class="no">Agora não</button></div>`;
     document.body.appendChild(el); maquina(el.querySelector('p'), texto, 45);
     let closed=false;const fecha=()=>{if(closed)return false;closed=true;el.querySelectorAll('button').forEach(b=>b.disabled=true);el.classList.add('sai');setTimeout(()=>el.remove(),300);return true;};
-    el.querySelector('.ok').onclick = () => { if(!fecha()||!this.j.on||(!convite&&(!this.sou||this.ativa)))return; if (convite) { this.j.alvoFixo={...QG_PORTA,label:'QG da Polícia'};this.j.rotaAte(QG_PORTA.x,QG_PORTA.y); this.j.ui.toast('🧭 Siga a seta até o QG da Polícia'); } else if (reforco) { this.j.stopRoute();this.ativa = { tipo: 'reforco', fase: 'ir', ...reforco, ate: Date.now() + 150e3, id: 'ref' + Date.now() }; this.j.ui.banner('📻 Reforço a caminho', `Chegue em ${reforco.bairro} em até 2:30`); } else if (oc) this.aceitar(oc); };
+    el.querySelector('.ok').onclick = () => { if(!fecha()||!this.j.on||(!convite&&(!this.sou||this.ativa)))return; if (convite) { this.j.alvoFixo={...QG_PORTA,label:'QG da Polícia'};this.j.rotaAte(QG_PORTA.x,QG_PORTA.y); this.j.ui.toast('🧭 Siga a seta até o QG da Polícia'); } else if (reforco) { this.j.stopRoute();this.ativa = { tipo: 'reforco', fase: 'ir', ...reforco }; this.j.ui.banner('📻 Reforço a caminho', `Encontre o outro jogador em ${reforco.bairro}.`); } else if (oc) this.aceitar(oc); };
     el.querySelector('.no').onclick=()=>{if(fecha())this.recusas++;};
     setTimeout(() => el.isConnected && fecha(), 16000);
   }
-  ouvirRadio(m) { // mensagem do chat de outro policial pedindo reforço
-    try {
-      if(!m?.texto||!/^📻 190/.test(m.texto)||online.souEu(m.de)||!this.sou||!this.radioEnabled||!this.j.on||this.ativa||Date.now()-Number(m.at||Date.now())>90e3)return;const key=radioRequestKey(m);if(!key||this._radioSeen.has(key))return;
-      const b = BAIRROS.find(b => b.lx != null && m.texto.includes(b.nome)); if (!b) return;
-      const p = this.rua(b.lx * TS, b.ly * TS) || { x: b.lx * TS, y: b.ly * TS };
-      this._radioSeen.set(key,Date.now());while(this._radioSeen.size>100)this._radioSeen.delete(this._radioSeen.keys().next().value);this.radio(m.texto.replace(/^📻 190 · /,''),null,false,{x:p.x,y:p.y,bairro:b.nome});
-    } catch {}
+  ouvirRadio(m) {
+    if (m?.type === 'police_assist_done' && this.ativa?.tipo === 'reforco' && this.ativa.id === m.ref) {
+      this.cancelarPerseguicao();
+      this.d.reforco++;
+      if (!this.d.medalhas.includes('reforco')) this.d.medalhas.push('reforco');
+      this.salvar();
+      this.j.ui.banner('Apoio confirmado', 'A Central registrou o encontro entre os jogadores.');
+      return;
+    }
+    if (m?.type !== 'police_assist' || !this.j.on || !this.sou || !this.radioEnabled || this.ativa ||
+        this.j.dentro || this.j.ilha || !Number.isFinite(m.x) || !Number.isFinite(m.y) || Date.now() - m.at > 90000 ||
+        this._radioSeen.has(m.ref)) return;
+    const bairro = this.bairroEm(m.x, m.y)?.nome || 'Guarapari';
+    const point = { x: m.x, y: m.y };
+    this._radioSeen.set(m.ref, Date.now());
+    if (this._radioSeen.size > 32) this._radioSeen.delete(this._radioSeen.keys().next().value);
+    this.radio('Um jogador pediu apoio em ' + bairro + '.', null, false, { ...point, bairro, id: m.ref, ate: m.at + 150000 });
   }
-  pedirReforco(bairro) { try { if (!online.conectadoChat() || Date.now() - this.radioEnvio < 180e3) return; this.radioEnvio = Date.now(); online.enviarChat(`📻 190 · ${this.pat.s} ${this.nome()}: perseguição em ${bairro}! Preciso de reforço!`.slice(0, 120)); } catch {} }
+  pedirReforco() {
+    if (Date.now() - this.radioEnvio < 180000 || !online.sendPolice('police_call')) return false;
+    this.radioEnvio = Date.now();
+    return true;
+  }
   hud() {
     let el = document.querySelector('#polHud'); const A = this.ativa, j = this.j;
     if (!A || j.dentro || j.ilha || !j.on || ['abordagem','cena'].includes(A.fase)) { if (el) el.remove(); return; }
@@ -457,8 +513,12 @@ export class Policia {
     if (!el || el.dataset.modo !== modo + A.id) {
       el?.remove(); el = document.createElement('div'); el.id = 'polHud'; el.dataset.modo = modo + A.id; document.body.appendChild(el);
       el.innerHTML = modo === 'chase' ? `<div class="ph"><b>🚨 PERSEGUIÇÃO</b><span class="pt"></span></div><div class="pbar"><i></i><em></em></div><small class="pf"></small><small class="pd"></small><button class="pcan">Encerrar perseguição</button>`
-        : `<div class="ph"><b>${EMOJI_OC[A.tipo]} ${NOME_OC[A.tipo]}</b><span class="pt"></span></div><small class="pf"></small><div class="polActions55"><button class="proute">🧭 Traçar rota</button><button class="pcan">Cancelar</button></div>`;
+        : `<div class="ph"><b>${EMOJI_OC[A.tipo]} ${NOME_OC[A.tipo]}</b><span class="pt"></span></div><small class="pf"></small><div class="polActions55"><button class="proute">🧭 Traçar rota</button>${A.tipo === 'comunidade' ? '<button class="phelp">Pedir apoio</button>' : ''}<button class="pcan">Cancelar</button></div>`;
       el.querySelector('.pcan')?.addEventListener('click',()=>{this.cancelarPerseguicao();j.ui.toast('📻 Ocorrência devolvida à Central.');});el.querySelector('.proute')?.addEventListener('click',()=>this.routeToScene());
+      el.querySelector('.phelp')?.addEventListener('click',()=> {
+        if (dist(this.ativa, j.p) > 40) return j.ui.toast('Aproxime-se do atendimento para pedir apoio.');
+        j.ui.toast(this.pedirReforco() ? 'Solicitação enviada pelo rádio.' : 'Rádio indisponível ou chamado recente.');
+      });
     }
     const p = j.p, m = Math.round((this.sus ? dist(this.sus, p) : dist(A, p)) / TS * 4), q = s => el.querySelector(s);
     if (modo === 'chase') {
@@ -480,9 +540,9 @@ export class Policia {
     for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) { const x = cx0 + dx, y = cy0 + dy; if (!this.ok(x, y)) continue; const d = Math.hypot(dx, dy); if (d < 4 || d > 8) continue; const fr = (dx * Math.cos(p.ang || 0) + dy * Math.sin(p.ang || 0)) / d; const sc = fr + Math.random() * .3; if (sc > bs) { bs = sc; best = { x, y }; } }
     if(!best){if(!A.spawnWarn){A.spawnWarn=true;j.ui.toast('📻 Vá até uma rua próxima para iniciar a perseguição.');}return;}
     j.stopRoute();this.carro=A.carro;A.fase='perseguicao';A.t1=t;A.elapsed=0;A.tuning=pursuitTuning(this.carMax(),j.driveStyle);
-    this.sus = { cx: best.x, cy: best.y, x: best.x * TS + TS / 2, y: best.y * TS + TS / 2, dx: 0, dy: 0, nx: best.x, ny: best.y, v: 60, ang: 0, cerco: 0, longe: 0, falaT: t, fala: '📻 Central: suspeito avistado! Encoste nele pra fechar o cerco.', bat: 0 };
+    this.sus = { cx: best.x, cy: best.y, x: best.x * TS + TS / 2, y: best.y * TS + TS / 2, dx: 0, dy: 0, nx: best.x, ny: best.y, v: 60, ang: 0, cerco: 0, longe: 0, falaT: t, fala: '📻 Central: veículo avistado! Acompanhe de perto e mantenha espaço.', bat: 0 };
     this.escolher(); this.sirene(true); j.som('buzina'); j.ui.banner('🚨 PERSEGUIÇÃO!', `${A.carro.mod} ${A.carro.corN} · ${fmtPlaca(A.carro.placa)}`); j.ui.shake?.();
-    this.pedirReforco(A.bairro || this.bairroEm(p.x, p.y)?.nome || 'Guarapari');
+    this.pedirReforco();
   }
   escolher() {
     const s = this.sus, p = this.j.p; let best = null, bs = -1e9;
@@ -498,7 +558,7 @@ export class Policia {
     s.dx = best[0]; s.dy = best[1]; s.nx = s.cx + s.dx; s.ny = s.cy + s.dy;
   }
   carMax(){return perfilCarro(this.j.p?.veic?.proprio).max;}
-  routeToScene(){const j=this.j,A=this.ativa;if(!A||A.fase!=='ir'||!this.sou||j.dentro||j.ilha||j.corrida)return false;const ok=j.rotaAte(A.x,A.y);if(ok){j.alvoFixo={x:A.x,y:A.y,label:NOME_OC[A.tipo],pol:true};j.ui.toast('🧭 Rota até a ocorrência.');}else j.ui.toast('Aproxime-se pelo joystick ou use o ônibus.');return ok;}
+  routeToScene(){const j=this.j,A=this.ativa;if(!A||!['ir','identificacao','relatorio'].includes(A.fase)||!this.sou||j.dentro||j.ilha||j.corrida)return false;const ok=j.rotaAte(A.x,A.y);if(ok){j.alvoFixo={x:A.x,y:A.y,label:NOME_OC[A.tipo],pol:true};j.ui.toast('🧭 Rota até a ocorrência.');}else j.ui.toast('Aproxime-se pelo joystick ou use o ônibus.');return ok;}
   passoPerseguicao(dt,t){
     const j=this.j,s=this.sus,p=j.p,A=this.ativa;if(!s||!A)return;A.elapsed=(A.elapsed||0)+dt;const tuning=A.tuning||pursuitTuning(this.carMax(),j.driveStyle);
     if (!s.parado) {
@@ -512,17 +572,44 @@ export class Policia {
       }
       if (s.dx || s.dy) { const alvo = Math.atan2(s.dy, s.dx); let da = alvo - s.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI; s.ang += da * Math.min(1, dt * 12); }
     }
-    const d = dist(s, p), sp = Math.hypot(p.vx, p.vy);
+    const d = dist(s, p);
     s.cerco=updateCapture(s.cerco,d,dt,p.modo==='carro',tuning.radius);
     if(d<tuning.radius&&p.modo==='carro'&&t-s.bat>2){s.bat=t;s.fala='📻 Mantenha a distância e acompanhe o veículo para completar o cerco.';}
     if (d > 220) s.longe += dt; else s.longe = Math.max(0, s.longe - dt * 2);
     if (t - s.falaT > 7) { s.falaT = t; const b = this.bairroEm(s.x, s.y)?.nome || 'a Rodovia do Sol', sent = Math.abs(s.dy) > Math.abs(s.dx) ? (s.dy > 0 ? 'sentido sul' : 'sentido norte') : (s.dx > 0 ? 'sentido praia' : 'sentido rodovia');
       s.fala = pick(Math.random, [`📻 Central: suspeito passando por ${b}, ${sent}.`, `📻 Câmera da prefeitura viu o ${this.carro.mod} em ${b}!`, `📻 Atenção, ${this.pat.s} ${this.nome()}: ele tá ${sent}, cuidado com pedestre!`, `📻 Testemunha diz que ele furou o sinal em ${b}.`]); }
-    if (s.cerco >= 1 && !s.parado) { s.parado = true; s.v = 0; A.fase = 'abordagem'; this.sirene(false); j.keys.clear(); p.vx *= .2; p.vy *= .2; j.som('missao'); j.ui.banner('🛑 ENCOSTOU!', 'Hora da abordagem'); j.stopRoute();document.dispatchEvent(new Event('gp:reset-controls'));setTimeout(()=>{if(this.ativa===A&&j.on&&this.sou&&!document.querySelector('#mg'))this.abordagem(A.elapsed);else if(this.ativa===A) this.cancelarPerseguicao();},350); return; }
-    if (s.longe>tuning.loss||A.elapsed>tuning.limit)this.falhou(s.longe>tuning.loss? 'O suspeito sumiu no meio do trânsito…' : 'Acabou o tempo: o suspeito escapou pela rodovia.');
+    if (s.cerco >= 1) {
+      this.sus = null;
+      this.sirene(false);
+      Object.assign(A, { fase: 'identificacao', x: p.x, y: p.y, txt: 'Acompanhamento concluído. Compare a placa e registre o veículo.' });
+      j.stopRoute();
+      j.som('missao');
+      this.checkpoint(A);
+      this.hud();
+      return;
+    }
+    if (s.longe > tuning.loss || A.elapsed > tuning.limit) this.falhou();
   }
-  falhou(msg) { this.sirene(false); const A = this.ativa; this.sus = null; this.ativa = null; this.hud(); if (A) { this.d.feitas.push(A.id); this.d.feitas=this.d.feitas.slice(-100); this.salvar(); } this.j.som('erro'); this.j.ui.banner('😤 Ele fugiu!', msg); setTimeout(() => this.j.ui.toast('📻 Central: tem mais ocorrência no quadro do QG. Bora de novo!'), 2600); }
-  cancelarPerseguicao(){const active=this.ativa;this.sirene(false);this.sus=null;this.ativa=null;document.querySelector('#polRadio')?.remove();if(active&&this.j.alvoFixo?.pol)this.j.stopRoute();this.hud();}
+  falhou() {
+    const A = this.ativa;
+    this.sirene(false);
+    this.sus = null;
+    if (!A) return;
+    Object.assign(A, { fase: 'ir', retryAt: (this.j.t || 0) + 3, elapsed: 0 });
+    this.checkpoint(A);
+    this.hud();
+    this.j.som('erro');
+    this.j.ui.banner('Veículo saiu de vista', 'Volte ao ponto indicado para tentar novamente ou devolva o chamado à Central.');
+  }
+  cancelarPerseguicao({ preserve = false } = {}) {
+    this.sirene(false);
+    this.sus = null;
+    this.ativa = null;
+    if (!preserve && this.d.operacao) this.checkpoint(null);
+    document.querySelector('#polRadio')?.remove();
+    if (this.j.alvoFixo?.pol) this.j.stopRoute();
+    this.hud();
+  }
   sirene(on) {
     const j = this.j;
     if (on && !this._sir && !j.mudo) { try { const a = j.audio ||= new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(), l = a.createOscillator(), lg = a.createGain(), g = a.createGain(), f = a.createBiquadFilter();
@@ -544,7 +631,7 @@ export class Policia {
     const ctx = P.ctx, horiz = Math.abs(Math.cos(ang)) >= Math.abs(Math.sin(ang)), f = ligado ? Math.floor(t * 7) % 2 : 2;
     const bx = horiz ? x - 2 : x - 2, by = horiz ? y - 5 : y - .5;
     P(bx - .3, by - .3, 4.6, 1.6, '#2B2F36'); P(bx, by, 2, 1, f === 0 ? '#FF4D5A' : '#7A1E26'); P(bx + 2, by, 2, 1, f === 1 ? '#4DB2FF' : '#1B3A66');
-    if (ligado && ctx) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const cor = f ? '46,134,193' : '230,57,70', g = ctx.createRadialGradient(x, by, .5, x, by, 22); g.addColorStop(0, `rgba(${cor},.45)`); g.addColorStop(1, `rgba(${cor},0)`); ctx.fillStyle = g; ctx.fillRect(x - 22, by - 22, 44, 44); ctx.restore(); }
+    if (ligado && ctx && !document.body.classList.contains('graphics-light')) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; const cor = f ? '46,134,193' : '230,57,70', g = ctx.createRadialGradient(x, by, .5, x, by, 22); g.addColorStop(0, `rgba(${cor},.45)`); g.addColorStop(1, `rgba(${cor},0)`); ctx.fillStyle = g; ctx.fillRect(x - 22, by - 22, 44, 44); ctx.restore(); }
   }
 
   // ---------- recompensa, medalhas e promoção ----------
@@ -559,7 +646,7 @@ export class Policia {
     try { j.carreira.d.xp.policial = (j.carreira.d.xp.policial || 0) + Math.round(xp * .5); j.carreira.salvar(); } catch {}
     j.evento('policia'); j.evento('policia:' + tipo);
     const novas = Object.entries(MEDALHAS).filter(([k, [, , ok]]) => !this.d.medalhas.includes(k) && ok(this.d)).map(([k]) => k);
-    this.d.medalhas.push(...novas); this.salvar();
+    this.d.medalhas.push(...novas); this.checkpoint(null);
     novas.forEach((k, i) => setTimeout(() => { j.som('missao'); j.ui.banner(`${MEDALHAS[k][0]} Medalha!`, MEDALHAS[k][1]); }, 2800 + i * 2600));
     if (this.promo()) setTimeout(() => { j.ui.toast(`🎖️ Promoção a ${this.prox.n} liberada! Vá ao Gabinete do Comandante no QG.`); }, 3200 + novas.length * 2600);
     return { xp, moedas, novas };
@@ -574,56 +661,41 @@ export class Policia {
   barraXP() { const a = this.pat, p = this.prox; if (!p) return `<b>${a.n}</b> · topo da carreira`; const pc=Math.max(0,Math.min(100,Math.round((this.d.xp-a.xp)/(p.xp-a.xp)*100))), f = this.falta(p);
     return `<div class="xpl"><span>${a.n}</span><span>${p.n}</span></div><div class="xpt"><i style="width:${pc}%"></i></div><small>${this.d.xp >= p.xp ? (f ? `Falta: ${f.txt} (${f.tem}/${f.v})` : '🎖️ Promoção pronta! Vá ao Gabinete do Comandante') : `${p.xp - this.d.xp} XP pra ${p.n}`}</small>`; }
 
-  // ---------- abordagem (fim da perseguição) ----------
-  async abordagem(tempo) {
-    const j=this.j,A=this.ativa;if(!A||A.fase!=='abordagem'||!this.sou||!j.on)return;const pn=painel('ABORDAGEM','abord'),sc=tela(170);const valid=()=>pn.el.isConnected&&this.ativa===A&&this.sou&&j.on&&!A.paid;
-    const sus = { nome: pick(Math.random, APELIDOS), crime: 'Roubo de veículo', look: lookDe({ cab: pick(Math.random, Object.keys(CAB)), camisa: pick(Math.random, Object.keys(CAMISA)), chapeu: pick(Math.random, Object.keys(CHAPEU)), oculos: pick(Math.random, Object.keys(OCULOS)) }, pick(Math.random, SKINS)) };
-    const PASSOS = [['🗣️', '"Polícia! Desliga o carro e mostra as mãos!"'], ['✋', 'Mandar descer e pôr as mãos na cabeça'], ['🔍', 'Busca pessoal (revista)'], ['🔗', 'Algemar e informar os direitos']];
-    pn.set(''); pn.body.appendChild(sc.cv);
-    const box = document.createElement('div'); box.className = 'polsteps'; pn.body.appendChild(box);
-    const PRAZO = 10000; let k = 0, erros = 0, fugiu = false, cena = 0, maos = 0, prazo = Infinity;
-    loop(pn.el, t => { const c = sc.c; ceuRua(c, t, 170); asfalto(c, 128, 170); luzes(c, 70, 100, t, 110, .22);
-      carroLado(c, 80, 150, '#F4F6F8', { viatura: true, t, dir: 1 }); carroLado(c, 228, 150, this.carro?.cor || '#AEB6BF', { placa: this.carro?.placa || '', t, dir: 1, motorista: k < 2 ? sus.look : null, cinto: false });
-      if (k >= 2) { c.save(); retrato(c, 168, 82 - (maos ? 3 : 0), 3.6, sus.look, false); if (k >= 2) { c.fillStyle = '#F5D0B5'; } c.restore(); }
-      retrato(c, 112, 86, 3.6, j.p.look, false);
-      if (k >= 4) { c.fillStyle = '#C9CED6'; c.beginPath(); c.arc(188, 128, 3, 0, 7); c.arc(196, 128, 3, 0, 7); c.lineWidth = 1.4; c.strokeStyle = '#C9CED6'; c.stroke(); }
-      if (fugiu) { c.fillStyle = 'rgba(230,57,70,.18)'; c.fillRect(0, 0, 320, 170); }
-      c.fillStyle = 'rgba(11,23,48,.75)'; c.fillRect(0, 0, 320, 16); c.fillStyle = '#FFD166'; c.font = 'bold 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.fillText(`Suspeito: ${sus.nome}`, 6, 11); c.textAlign = 'right'; c.fillText(`Procedimento ${Math.min(k + 1, 4)}/4`, 314, 11);
-      if (!fugiu && k < 4 && prazo < Infinity) { const r = Math.max(0, (prazo - gameNow()) / PRAZO); c.fillStyle = 'rgba(11,23,48,.55)'; rr(c, 6, 19, 308, 4, 2); c.fill(); c.fillStyle = r < .35 ? '#FF5A5F' : '#FFD166'; rr(c, 6, 19, Math.max(4, 308 * r), 4, 2); c.fill();
-        if (r <= 0) { prazo = Infinity; fuga('⏱️ Demorou demais! Ele tentou correr!'); } }
-    });
-    let ordem = embaralha(PASSOS.map((p, i) => i));
-    const desenhar = msg => { ordem = embaralha(PASSOS.map((p, i) => i)); prazo = gameNow() + PRAZO; box.innerHTML = `<p class="polmsg">${msg}</p>${ordem.map(i => `<button class="polstep ${i < k ? 'feito' : ''}" data-i="${i}" ${i < k ? 'disabled' : ''}><span>${PASSOS[i][0]}</span>${PASSOS[i][1]}</button>`).join('')}`;
-      box.querySelectorAll('[data-i]').forEach(b => b.onclick = () => escolher(+b.dataset.i)); };
-    const t0 = gameNow();
-    const escolher = async i => {
-      if(fugiu||!valid())return;
-      if (i === k) { k++; j.som('oi'); if (k === 2) maos = 1; if (k >= 4) { prazo = Infinity; return fim(); } desenhar(['', '✅ Ele desligou o carro. E agora?', '✅ Mãos na cabeça. Próximo passo?', '✅ Revistado: nada de arma. Falta…'][k]); return; }
-      fuga('⚠️ Procedimento errado! Ele tentou correr!');
+  identificarVeiculo() {
+    const j = this.j, active = this.ativa;
+    if (!active || active.fase !== 'identificacao' || !this.pertoCena(j.p)) return;
+    const pn = painel('🚘 CONFERÊNCIA DE VEÍCULO');
+    const correct = active.carro.placa;
+    const used = new Set([correct]);
+    const options = shuffled([correct, uniquePlate(used, () => mexePlaca(correct)), uniquePlate(used, () => mexePlaca(correct))]);
+    let attempts = 0;
+    pn.set(`<h3>Registro da Central</h3><div class="communityTicket56">${esc(active.carro.mod)} · ${esc(active.carro.corN)} · ${fmtPlaca(correct)}</div>
+      <p>Selecione o veículo que corresponde à ficha do jogo.</p>
+      ${options.map((plate, i) => `<button class="polstep" data-plate="${i}">${fmtPlaca(plate)}</button>`).join('')}
+      <p id="polPlateFeedback" role="status"></p>`);
+    for (const button of pn.$$('[data-plate]')) button.onclick = () => {
+      if (this.ativa !== active || button.disabled) return;
+      if (options[Number(button.dataset.plate)] !== correct) {
+        attempts++;
+        button.disabled = true;
+        pn.$('#polPlateFeedback').textContent = 'Compare letra por letra com a ficha da Central.';
+        j.som('erro');
+        return;
+      }
+      const stars = attempts ? 1 : active.elapsed < 85 ? 3 : 2;
+      if (!attempts && active.elapsed < 40) this.d.relampago = true;
+      const reward = this.premiar('perseguicao', stars);
+      this.ativa = null;
+      this.hud();
+      j.som('missao');
+      this.resultado(pn, { titulo: 'VEÍCULO IDENTIFICADO', sub: 'O registro seguiu para a Central e o veículo será devolvido.', estrelas: stars, r: reward });
     };
-    const fuga = async aviso => {
-      if (fugiu) return; erros++; j.som('erro'); fugiu = true; vib(120); prazo = Infinity;
-      box.innerHTML = `<p class="polmsg alerta">${aviso}<br><b>TOQUE RÁPIDO pra segurar!</b></p><button class="polbtn grande" id="pSeg">✊ SEGURA!</button><div class="xpt"><i id="pSegB" style="width:0%"></i></div>`;
-      let n = 0; const ate = gameNow() + 2600;
-      await new Promise(res => { const b = pn.$('#pSeg'); b.onpointerdown = e => { e.preventDefault(); n++; pn.$('#pSegB').style.width = Math.min(100, n / 7 * 100) + '%'; vib(15); if (n >= 7) res(); }; const chk = () => { if (!pn.el.isConnected) return res(); if (gameNow() > ate) res(); else setTimeout(chk, 80); }; chk(); });
-      if(!valid())return;fugiu=false;
-      if(n<7){j.som('erro');const r=this.premiar('perseguicao',0);this.sus=null;this.ativa=null;this.hud();
-        return this.resultado(pn, { titulo: 'FUGIU A PÉ', sub: `${sus.nome} escapou pelo meio das casas. Siga o procedimento na próxima!`, estrelas: 0, r, linhas: ['Ordem certa: comando verbal → mãos na cabeça → revista → algemas.'] }); }
-      desenhar('😮‍💨 Segurou! Agora, com calma: qual o próximo passo?');
-    };
-    const fim=()=>{if(!valid())return;
-      const seg=(gameNow()-t0)/1000,est=erros?1:tempo<85?3:2;
-      if (tempo < 40) this.d.relampago = true;
-      this.sus = null; const r = this.premiar('perseguicao', est, { preso: sus }); this.ativa = null; this.hud();
-      j.som('missao'); this.resultado(pn, { titulo: 'PRESO!', sub: `${sus.nome} vai pra carceragem do QG. O ${this.carro?.mod || 'carro'} volta pro dono.`, estrelas: est, r, linhas: [`⏱️ Perseguição: ${mmss(tempo)} · abordagem em ${seg.toFixed(0)} s${erros ? ' · 1 erro de procedimento' : ' · procedimento perfeito'}`] });
-    };
-    desenhar('O suspeito parou. Faça a abordagem na ordem certa <b>(10 s por etapa!)</b>:');
-    const v = await pn.fim; if (v === null && this.ativa===A) { this.sus = null; this.ativa = null; this.hud(); }
+    return pn.fim;
   }
 
   // ---------- investigação ----------
   async investigacao() {
-    const j=this.j,A=this.ativa;if(!A||A.fase!=='ir'||!this.sou)return;A.fase='cena';j.stopRoute();this.hud();
+    const j=this.j,A=this.ativa;if(!this.sou||A?.fase!=='ir')return;A.fase='cena';j.stopRoute();this.hud();
     const ks = { cab: Object.keys(CAB), camisa: Object.keys(CAMISA), chapeu: Object.keys(CHAPEU), oculos: Object.keys(OCULOS) };
     const culp = Object.fromEntries(Object.entries(ks).map(([k, v]) => [k, pick(Math.random, v)]));
     const igual = (a, b) => Object.keys(ks).every(k => a[k] === b[k]), sus = [culp];
@@ -683,7 +755,7 @@ export class Policia {
 
   // ---------- blitz ----------
   async blitz() {
-    const j=this.j,A=this.ativa;if(!A||A.fase!=='ir'||!this.sou)return;A.fase='cena';j.stopRoute();this.hud();
+    const j=this.j,A=this.ativa;if(!this.sou||A?.fase!=='ir')return;A.fase='cena';j.stopRoute();this.hud();
     const N=10,LIM=18,procurado=placaNova(),hoje=Date.now(),ano=new Date().getFullYear(),carros=[],used=new Set([procurado]);
     const iProc = 2 + Math.floor(Math.random() * 5);
     for (let i = 0; i < N; i++) {
@@ -764,12 +836,68 @@ export class Policia {
       ${ab.length ? ab.map(o => `<div class="oc ${o.tipo}"><span class="oe">${EMOJI_OC[o.tipo]}</span><div><b>${NOME_OC[o.tipo]} <em class="prio">${o.prio}</em></b><p>${esc(o.txt)}</p><small>📍 ${Math.round(dist(o,j.p)/TS*4)} m de você · até ${{ perseguicao:95,investigacao:85,blitz:70,comunidade:45 }[o.tipo]}🪙</small></div><button class="polbtn" data-o="${o.id}">Atender</button></div>`).join('')
         : '<p class="polmsg">Tudo resolvido por aqui! 👏</p>'}<p class="hint">Novas ocorrências chegam em ${prox} min. Fora do QG, a Central te chama pelo rádio.</p>`);
     pn.$('#polCancel55')?.addEventListener('click',()=>{this.cancelarPerseguicao();pn.close(true);this.painelQuadro();});pn.$('#polHistory55').onclick=()=>{pn.close(true);this.historyPanel();};
-    pn.$('[data-o]').forEach(b=>b.onclick=()=>{const o=ab.find(x=>x.id===b.dataset.o);if(!o)return;pn.close(true);if(!this.aceitar(o))return;if(o.tipo==='perseguicao') j.ui.toast('🚓 Pegue a viatura no pátio, do lado direito do QG.'); });
+    pn.$$('[data-o]').forEach(b=>b.onclick=()=>{const o=ab.find(x=>x.id===b.dataset.o);if(!o)return;pn.close(true);if(!this.aceitar(o))return;if(o.tipo==='perseguicao') j.ui.toast('🚓 Pegue a viatura no pátio, do lado direito do QG.'); });
     return pn.fim;
   }
   central(){const j=this.j;if(!j.on)return;const pn=painel('🚓 CENTRAL POLICIAL');const a=this.ativa;pn.set('<div class="polCentral56"><h3>'+esc(this.sou?this.pat.n+' · '+this.nome():'Polícia de Guarapari Pixel')+'</h3><p>'+esc(a?NOME_OC[a.tipo]+' · '+a.fase:'Nenhuma ocorrência em andamento')+'</p><button class="polbtn" id="polDeskQ">📋 Ocorrências abertas</button><button class="polbtn" id="polDeskH">📒 Histórico</button><button class="polbtn" id="polDeskT">🎓 Academia de treinamento</button><button class="polbtn sec" id="polDeskRadio">📻 Rádio automático: '+(this.radioEnabled?'ligado':'desligado')+'</button><button class="polbtn" id="polDeskGo">🧭 '+(a?'Ir à ocorrência':'Ir ao QG')+'</button></div>');pn.$('#polDeskQ').onclick=()=>{pn.close(true);if(this.sou)this.painelQuadro();else j.ui.toast('Aliste-se no QG primeiro.');};pn.$('#polDeskH').onclick=()=>{pn.close(true);this.historyPanel();};pn.$('#polDeskT').onclick=()=>{pn.close(true);this.academy();};pn.$('#polDeskRadio').onclick=()=>{this.radioEnabled=!this.radioEnabled;this.d.radioEnabled=this.radioEnabled;this.salvar();if(!this.radioEnabled)document.querySelector('#polRadio')?.remove();pn.close(true);this.central();};pn.$('#polDeskGo').onclick=()=>{pn.close(true);if(j.dentro||j.ilha)return j.ui.toast('Saia para a cidade primeiro.');if(a)return this.routeToScene();if(QG_PORTA&&j.rotaAte(QG_PORTA.x,QG_PORTA.y))j.alvoFixo={...QG_PORTA,label:'QG da Polícia'};else j.ui.toast('Aproxime-se do QG pelo mapa.');};return pn.fim;}
-  academy(){const pn=painel('🎓 ACADEMIA POLICIAL');let i=0,score=0;const render=()=>{if(!pn.el.isConnected)return;if(i===ACADEMY.length){pn.set('<h3>Treinamento concluído: '+score+'/'+ACADEMY.length+'</h3><p>Treino gratuito, sem alterar moedas, XP ou patentes.</p><button class="polbtn" id="academyEnd">Voltar à central</button>');pn.$('#academyEnd').onclick=()=>{pn.close(true);this.central();};return;}const q=ACADEMY[i];pn.set('<p class="hint">TREINO '+(i+1)+'/'+ACADEMY.length+'</p><h3>'+esc(q.title)+'</h3><p>'+esc(q.q)+'</p>'+shuffled(q.opts.map((v,k)=>({v,k}))).map(o=>'<button class="polstep" data-ac="'+o.k+'">'+esc(o.v)+'</button>').join('')+'<div id="academyFeedback"></div>');pn.$('[data-ac]').forEach(b=>b.onclick=()=>{if(b.disabled)return;pn.$('[data-ac]').forEach(x=>x.disabled=true);const ok=+b.dataset.ac===q.correct;if(ok)score++;this.j.som(ok?'concha':'erro');pn.$('#academyFeedback').innerHTML='<p>'+esc((ok?'✅ ':'↻ ')+q.why)+'</p><button class="polbtn" id="academyNext">Continuar</button>';pn.$('#academyNext').onclick=()=>{i++;render();};});};render();return pn.fim;}
-  async comunidade(){const j=this.j,A=this.ativa;if(!A||A.tipo!=="comunidade"||A.fase!=="ir"||!this.sou)return;A.fase="cena";j.stopRoute();this.hud();const pn=painel("🤝 ACHADOS E PERDIDOS"),cases=communityCases();let i=0,score=0;const render=()=>{if(!pn.el.isConnected||this.ativa!==A||A.paid||!this.sou||!j.on)return;if(i===cases.length){const estrelas=communityGrade(score,cases.length),r=this.premiar("comunidade",estrelas);this.ativa=null;this.hud();this.resultado(pn,{titulo:"ATENDIMENTO CONCLUÍDO",sub:score+" de "+cases.length+" objetos devolvidos corretamente.",estrelas,r});return;}const q=cases[i];pn.set(`<p class="hint">FICHA ${i+1}/${cases.length} · ${score} devoluções certas</p><h3>Objeto procurado</h3><div class="communityTicket56">${q.target.map(esc).join(" · ")}</div><p>Qual objeto corresponde à ficha?</p>${q.options.map((o,k)=>`<button class="polstep" data-item="${k}">📦 ${o.map(esc).join(" · ")}</button>`).join("")}<div id="communityFeedback"></div>`);pn.$('[data-item]').forEach(b=>b.onclick=()=>{if(b.disabled||this.ativa!==A)return;pn.$('[data-item]').forEach(x=>x.disabled=true);const ok=q.options[+b.dataset.item]===q.target;if(ok)score++;j.som(ok?'concha':'erro');pn.$('#communityFeedback').innerHTML='<p>'+esc(ok?'✅ Objeto devolvido!':'Objeto diferente. Compare tipo, cor e símbolo.')+'</p><button class="polbtn" id="communityNext">Continuar</button>';pn.$('#communityNext').onclick=()=>{i++;render();};});};render();await pn.fim;if(this.ativa===A){A.fase="ir";this.hud();}}
+  academy(){const pn=painel('🎓 ACADEMIA POLICIAL');let i=0,score=0;const render=()=>{if(!pn.el.isConnected)return;if(i===ACADEMY.length){pn.set('<h3>Treinamento concluído: '+score+'/'+ACADEMY.length+'</h3><p>Simulação da cidade. Treino gratuito com resultado de prática.</p><button class="polbtn" id="academyEnd">Voltar à central</button>');pn.$('#academyEnd').onclick=()=>{pn.close(true);this.central();};return;}const q=ACADEMY[i];pn.set('<p class="hint">TREINO '+(i+1)+'/'+ACADEMY.length+'</p><h3>'+esc(q.title)+'</h3><p>'+esc(q.q)+'</p>'+shuffled(q.opts.map((v,k)=>({v,k}))).map(o=>'<button class="polstep" data-ac="'+o.k+'">'+esc(o.v)+'</button>').join('')+'<div id="academyFeedback"></div>');pn.$$('[data-ac]').forEach(b=>b.onclick=()=>{if(b.disabled)return;pn.$$('[data-ac]').forEach(x=>x.disabled=true);const ok=+b.dataset.ac===q.correct;if(ok)score++;this.j.som(ok?'concha':'erro');pn.$('#academyFeedback').innerHTML='<p>'+esc((ok?'✅ ':'↻ ')+q.why)+'</p><button class="polbtn" id="academyNext">Continuar</button>';pn.$('#academyNext').onclick=()=>{i++;render();};});};render();return pn.fim;}
+  async comunidade() {
+    const j = this.j, active = this.ativa;
+    if (active?.tipo !== 'comunidade' || active.fase !== 'ir' || !this.sou) return;
+    active.fase = 'cena';
+    j.stopRoute();
+    this.hud();
+
+    const pn = painel('🤝 ACHADOS E PERDIDOS');
+    const cases = communityCases(), icons = { Mochila: '🎒', Carteira: '👛', Chaveiro: '🔑', Bolsa: '👜' };
+    let index = 0, score = 0;
+    const render = () => {
+      if (!pn.el.isConnected || this.ativa !== active || !this.sou || !j.on) return;
+      if (index === cases.length) {
+        Object.assign(active, QG_PORTA, { fase: 'relatorio', score, txt: 'Leve o relatório de devoluções à entrada do QG.' });
+        this.checkpoint(active);
+        this.hud();
+        pn.set(`<h3>Atendimento registrado</h3><p>${score} de 3 objetos devolvidos corretamente. Leve o relatório ao QG para encerrar o chamado.</p>
+          <button class="polbtn" id="polReportRoute">Retornar ao mapa</button>`);
+        pn.$('#polReportRoute').onclick = () => { pn.close(true); this.routeToScene(); };
+        return;
+      }
+      const item = cases[index];
+      pn.set(`<p class="hint">Ficha ${index + 1}/${cases.length} · ${score} devoluções certas</p>
+        <h3>Objeto procurado</h3><div class="communityTicket56">${item.target.map(esc).join(' · ')}</div>
+        <p>Qual objeto corresponde à ficha?</p>
+        ${item.options.map((option, i) => `<button class="polstep" data-item="${i}">${icons[option[0]]} ${option.map(esc).join(' · ')}</button>`).join('')}
+        <div id="communityFeedback" role="status"></div>`);
+      const options = pn.$$('[data-item]');
+      for (const option of options) option.onclick = () => {
+        if (option.disabled || this.ativa !== active) return;
+        for (const button of options) button.disabled = true;
+        const ok = item.options[Number(option.dataset.item)] === item.target;
+        score += Number(ok);
+        j.som(ok ? 'concha' : 'erro');
+        pn.$('#communityFeedback').innerHTML = `<p>${ok ? 'Objeto devolvido!' : 'Compare tipo, cor e símbolo da ficha.'}</p><button class="polbtn" id="communityNext">Continuar</button>`;
+        pn.$('#communityNext').onclick = () => { index++; render(); };
+      };
+    };
+    render();
+    await pn.fim;
+    if (this.ativa === active && active.fase === 'cena') { active.fase = 'ir'; this.hud(); }
+  }
+  relatorioComunitario() {
+    const active = this.ativa;
+    if (!active || active.fase !== 'relatorio' || !this.pertoCena(this.j.p)) return;
+    const pn = painel('📋 ENTREGA DO RELATÓRIO');
+    pn.set(`<h3>Achados e perdidos</h3><p>${active.score} de 3 fichas conferidas no bairro. Arquive o relatório para encerrar a ocorrência.</p><button class="polbtn" id="polReportFinish">Arquivar relatório</button>`);
+    pn.$('#polReportFinish').onclick = () => {
+      if (this.ativa !== active) return;
+      const stars = communityGrade(active.score, 3);
+      const reward = this.premiar('comunidade', stars);
+      this.ativa = null;
+      this.hud();
+      this.resultado(pn, { titulo: 'RELATÓRIO ARQUIVADO', sub: active.score + ' de 3 objetos devolvidos corretamente.', estrelas: stars, r: reward });
+    };
+    return pn.fim;
+  }
   historyPanel(){const pn=painel('📒 HISTÓRICO DE OCORRÊNCIAS');pn.set('<p class="hint">Últimas 25 ocorrências registradas nesta atualização.</p>'+((this.d.historico||[]).map(v=>'<div class="oc"><div><b>'+esc(NOME_OC[v.tipo]||v.tipo)+' · '+('★'.repeat(Math.max(0,Math.min(3,v.estrelas))))+'</b><small>'+new Date(v.at).toLocaleDateString('pt-BR')+' · +'+esc(v.moedas)+' 🪙 · +'+esc(v.xp)+' XP policial</small></div></div>').join('')||'<p>Nenhuma ocorrência registrada ainda.</p>')+'<button class="polbtn" id="polHistBack">Voltar ao quadro</button>');pn.$('#polHistBack').onclick=()=>{pn.close(true);this.painelQuadro();};return pn.fim;}
   async gabinete() {
     const j = this.j;

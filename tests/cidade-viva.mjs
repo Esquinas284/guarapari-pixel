@@ -179,3 +179,38 @@ assert.equal(inspectionDecision(car56,2026,1000,'XXX'), 'ok');assert.equal(inspe
 const used56=new Set(['AAA1B22']);assert.notEqual(uniquePlate(used56,()=> 'AAA1B22'),'AAA1B22');assert.equal(used56.size,2);
 assert.equal(radioRequestKey({de:'a',texto:'oi',at:1000}),radioRequestKey({de:'a',texto:'oi',at:2000}));assert.equal(nextPatrolTarget([{id:'a',x:1,y:0},{id:'b',x:2,y:0}],{x:0,y:0},['a']).id,'b');assert.equal(ACADEMY.length,5);
 console.log('Community mission, evidence, vehicle inspection, radio deduplication and academy passed');
+
+const { jetCourse, marJet } = await import('../site/js/jet-ski.js');
+const waterStart = { x: (w.coast[132] + 2) * TS, y: 132 * TS + 4 };
+const gates57 = jetCourse(w, waterStart);
+assert.equal(gates57.length, 5);
+assert.ok(gates57.every(g => marJet(w, g.x, g.y)));
+for (let i = 1; i < gates57.length; i++) {
+ const from = gates57[i - 1], to = gates57[i];
+ for(let f = 0; f <= 1; f += .05) assert.ok(marJet(w, from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f));
+}
+
+const { deliveryRun, deliveryStop, deliveryAnswer } = await import('../site/js/campo.js');
+let delivery57 = deliveryRun([{id:'mercado',x:12,y:18},{id:'cozinha',x:42,y:60},{id:'residencia',x:56,y:100}], point => point);
+assert.equal(deliveryStop(delivery57).name, 'Mercado do Peixe');
+assert.equal(deliveryAnswer(delivery57,{x:0,y:0,modo:'pe'},'Envelope verde',true),null);
+assert.equal(deliveryAnswer(delivery57,{x:12,y:18,modo:'carro'},'Envelope verde',true),null);
+assert.equal(deliveryAnswer(delivery57,{x:12,y:18,modo:'pe'},'Envelope verde',false),null);
+delivery57=deliveryAnswer(delivery57,{x:12,y:18,modo:'pe'},'Caixa azul',true);
+assert.equal(delivery57.index,0);
+assert.equal(delivery57.errors,1);
+for(let i=0;i<3;i++){
+ const stop=deliveryStop(delivery57);
+ delivery57=deliveryAnswer(delivery57,{...stop,modo:'pe'},stop.parcel,true);
+}
+assert.equal(delivery57.index,3);
+assert.equal(deliveryStop(delivery57),null);
+
+const { operationCheckpoint } = await import('../site/js/policia56.js');
+const report57={id:'comunidade2999999',tipo:'comunidade',fase:'relatorio',score:2,x:340,y:800,txt:'Entregue o relatório'};
+assert.equal(operationCheckpoint(report57).score,2);
+assert.equal(operationCheckpoint(report57,[report57.id]),null);
+assert.equal(operationCheckpoint({...report57,x:Infinity}),null);
+assert.equal(operationCheckpoint({...report57,fase:'cena'}),null);
+assert.equal(operationCheckpoint({id:'perseguicao2999999',tipo:'perseguicao',fase:'identificacao',x:340,y:800,elapsed:16,carro:{placa:'GPX2A13'}}).elapsed,16);
+console.log('Jet course, location-gated delivery and operation checkpoints passed');

@@ -62,7 +62,7 @@ export class Carreira {
   }
   registrarTurno(id,mode,res,pay){this.d.log=addShiftLog(this.d.log,id,mode,res,pay);this.salvar();}
   registrarAtendimento(id,stars){if(!Object.hasOwn(TRABALHOS,id))return;const all=this.d.atendimentos||={},v=all[id]||={total:0,perfeitos:0};v.total++;if(stars===3)v.perfeitos++;this.salvar();}
-  claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};(s.claimed||=[]).push(key);this.salvar();return x.coins;}
+  claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};s.claimed=[...validList(s.claimed),key];this.salvar();return x.coins;}
   // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
   pagar(res, hora, comoId = null) {
     const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !tr || !res || !Number.isFinite(Number(res.pontos??0))) return null;
@@ -148,6 +148,13 @@ export const QUESTS = [
     passos:[{txt:'Visite a Igreja de 1677',ev:'visita:igreja',meta:1,alvo:()=>frente('igreja')},{txt:'Visite o Radium Hotel',ev:'visita:radium',meta:1,alvo:()=>frente('radium')},{txt:'Doe um artefato ao Museu',ev:'doar',meta:1,alvo:c=>c.lg?.museu}],premio:{moedas:240,xp:160,titulo:'Guardião(ã) da Memória'} },
   { id:'capitulo-mercado',req:['capitulo-centro'],titulo:'Capítulo 3 · Sabores da cidade',de:giver(setor('panela'),'hist-cozinha'),desc:'Da horta à mesa: descubra como os pequenos produtores alimentam Guarapari.',
     passos:[{txt:'Plante algo na horta',ev:'plantar',meta:1,alvo:c=>c.lg?.horta&&{x:c.lg.horta.x+c.lg.horta.w/2,y:c.lg.horta.y+c.lg.horta.h+4}},{txt:'Venda um produto no Mercado do Peixe',ev:'vender',meta:1,alvo:c=>c.lg?.mercado},{txt:'Cozinhe um prato em Meaípe',ev:'cozinhar',meta:1,alvo:c=>c.lg?.cozinha}],premio:{moedas:220,xp:150,titulo:'Sabores Capixabas'} },
+  { id: 'mare-de-memorias', titulo: 'Maré de memórias', de: npc('cida'), npc: true,
+    desc: 'No meu caderno de marés cabem duas histórias. A primeira é dos caranguejos da Areia Preta. A outra está no píer, onde a gente aprendeu a ler a água pelo movimento da boia. Você me ajuda a registrar as duas?',
+    passos: [
+      { txt: 'Faça 15 pontos observando caranguejos na Areia Preta', ev: 'carang15', meta: 1, alvo: c => c.spotsJogo?.carang },
+      { txt: 'Pesque na ponta do Píer de Perocão', ev: 'pier', meta: 1, alvo: c => c.pier?.ponta }
+    ],
+    premio: { moedas: 145, xp: 100, titulo: 'Cronista das Marés' } },
   { id:'capitulo-ilhas',req:['capitulo-centro'],titulo:'Capítulo 4 · Além da orla',de:npc('tito'),npc:true,desc:'O mar guarda paisagens e pequenos seres incríveis. Vamos explorar as ilhas e conhecer a vida marinha.',
     passos:[{txt:'Visite uma ilha de barco',ev:'ilha',meta:1,alvo:c=>c.pier?.ponta},{txt:'Registre 2 bichos nas poças de maré',ev:'bicho',meta:2,alvo:c=>c.pier?.ponta},{txt:'Visite o farol',ev:'farol',meta:1,alvo:c=>c.pier?.ponta}],premio:{moedas:280,xp:180,titulo:'Explorador(a) das Ilhas'} },
 ];
@@ -163,7 +170,7 @@ export class Quests {
   feita(id) { return this.d.feitas.includes(id); }
   ativa(id) { return !!this.d.ativas[id]; }
   livre(q) { return !this.feita(q.id) && !this.ativa(q.id) && (q.req || []).every(r => this.feita(r)); }
-  doador(q, moradores) { if(this._moradores!==moradores){this._moradores=moradores;this._cache=new Map();} return (this._cache ||= new Map()).get(q.id) || (() => { const m = q.de(moradores); if (m) this._cache.set(q.id, m); return m; })(); }
+  doador(q, moradores) { if(this._moradores!==moradores){this._moradores=moradores;this._cache=new Map();} return (this._cache ||= new Map()).get(q.id) || (() => { const m = q.de(moradores) || NPCS.cida; if (m) this._cache.set(q.id, m); return m; })(); }
   disponiveis(moradores) { return QUESTS.filter(q => this.livre(q)).map(q => ({ q, m: this.doador(q, moradores) })).filter(x => x.m); }
   ativas() { return Object.entries(this.d.ativas).map(([id, st]) => ({ q: QID[id], st })).filter(x => x.q); }
   passoAtual(id) { const st = this.d.ativas[id], q = QID[id]; if (!st || !q) return null; return q.passos[st.passo] || null; }
@@ -185,6 +192,24 @@ export class Quests {
     }
     if (alterou) this.salvar();
     return mudou;
+  }
+  recuperar(facts) {
+    let changed = false;
+    for (const { q, st } of this.ativas()) {
+      while (st.passo < q.passos.length) {
+        const step = q.passos[st.passo];
+        const known = Math.min(step.meta, Math.max(st.n, Number(facts[step.ev]) || 0));
+        if (known < step.meta) {
+          if (known !== st.n) { st.n = known; changed = true; }
+          break;
+        }
+        st.passo++;
+        st.n = 0;
+        changed = true;
+      }
+    }
+    if (changed) this.salvar();
+    return changed;
   }
   // entregar a quest pro doador: dá o prêmio
   entregar(id) {
@@ -216,13 +241,13 @@ export class Quests {
   alvo(ctx, moradores, gente) {
     const id = this.d.rastreada; if (!id || !this.d.ativas[id]) return null;
     const q = QID[id];if(!q)return null;
-    if (this.pronta(id) && q.npc) { const a = ctx.npc(q.de().u.slice(4)); return a ? { x: a.x, y: a.y, quest: q, entregar: true } : null; }
+    if (this.pronta(id) && this.doador(q, moradores)?.u.startsWith('npc:')) { const a = ctx.npc(this.doador(q, moradores).u.slice(4)); return a ? { x: a.x, y: a.y, quest: q, entregar: true } : null; }
     if (this.pronta(id)) { const m = this.doador(q, moradores), st = m && gente.cur.get(m); return st && !st.hidden ? { x: st.x, y: st.y, quest: q, entregar: true } : m?.home ? { x: m.home.x * TS + 8, y: m.home.y * TS + 16, quest: q, entregar: true } : null; }
     const p = this.passoAtual(id);
     const job=p?.ev?.startsWith('turno:')&&p.ev.split(':')[1];
     let a=job&&TRABALHOS[job]?TRABALHOS[job].onde(ctx):p?.alvo?.(ctx);
     if(!a&&p?.ev==='falar') {const candidates=[...gente.cur].filter(([m,s])=>!s.hidden&&!s.car&&m.u!==gente.oculto&&!ctx.conversas?.includes(m.u));const pos=ctx.pos;candidates.sort(([,x],[,y])=>pos?Math.hypot(x.x-pos.x,x.y-pos.y)-Math.hypot(y.x-pos.x,y.y-pos.y):0);a=candidates[0]?.[1];}
-    if(!a&&p?.ev==='praia')a=ctx.beira(false);
+    if(!a&&p?.ev==='praia')a=ctx.proximaPraia?.() || ctx.beira(false);
     return a&&Number.isFinite(a.x)&&Number.isFinite(a.y) ? { x: a.x, y: a.y, quest: q } : null;
   }
 }

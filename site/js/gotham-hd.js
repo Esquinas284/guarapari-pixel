@@ -2,6 +2,7 @@
 // Desenho vetorial suave (sem pixel), luz, chuva, parallax e efeitos; roda em qualquer celular (canvas 2D, sem filtros pesados).
 // 5 fases mais difíceis: enigmas de lógica, briga com finta e fúria, telhados com pulo segurado e drones, cofre que embaralha, chefão em 3 fases.
 // O progresso fica salvo por fase (gp_gotham: fase, tempo, inicio, fim). O servidor registra quem zera primeiro: é ele quem diz quem foi o 1º.
+import { gameNow } from './estabilidade55.js';
 import { overlay, vib } from './minigames.js';
 import { codigoVitoria } from './gotham-codigo.js';
 import { desenharBonecoHD } from './boneco.js';
@@ -13,7 +14,7 @@ const salvar = o => { try { localStorage.setItem(LS, JSON.stringify(o)); } catch
 export const gothamAberto = () => Date.now() >= GOTHAM.abre || /^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /gotham=teste/.test(location.search);
 
 // ================= utilidades =================
-const W = 300, H = 190, K = 3; // coordenadas lógicas 300x190, canvas real 900x570
+const W = 300, H = 190, K = 1; // coordenadas lógicas 300x190, camadas em resolução lógica
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 const easeOut = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
 const embaralha = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -227,10 +228,10 @@ export function drMareHD(c, x, y, s, t, { dano = 0, furia = 0, ataque = 0 } = {}
 }
 
 // ================= efeitos =================
-function fxNovo() {
+function fxNovo(limit) {
   const lista = [];
   return {
-    faisca(x, y, cor, n = 12, v = 120) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, vv = v * (.4 + Math.random()); lista.push({ k: 'f', x, y, vx: Math.cos(a) * vv, vy: Math.sin(a) * vv - 30, t: 0, max: .35 + Math.random() * .35, cor, r: .8 + Math.random() * 1.4 }); } },
+    faisca(x, y, cor, n = 12, v = 120) { for (let i = 0; i < n && lista.length < limit; i++) { const a = Math.random() * 6.28, vv = v * (.4 + Math.random()); lista.push({ k: 'f', x, y, vx: Math.cos(a) * vv, vy: Math.sin(a) * vv - 30, t: 0, max: .35 + Math.random() * .35, cor, r: .8 + Math.random() * 1.4 }); } },
     anel(x, y, cor, r = 22) { lista.push({ k: 'a', x, y, t: 0, max: .35, cor, r }); },
     pop(x, y, s, cor = '#FFD166', tam = 12) { lista.push({ k: 't', x, y, s, cor, tam, t: 0, max: .8 }); },
     draw(c, dt) {
@@ -268,20 +269,24 @@ const ENIGMAS = [
 const FASES = ['Os enigmas do Dr. Maré', 'Briga no beco', 'Os telhados do Centro', 'O cofre do farol', 'Dr. Maré'];
 
 // ================= o jogo =================
-export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba = null, online = null, fugitivos = [] } = {}) {
+export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba = null, online = null } = {}) {
   return new Promise(resolve => {
-    const ui = overlay('🦇 GOTHAMPARI', 'TOCA AQUI');
+    const ui = overlay('🦇 GOTHAMPARI', 'TOCA AQUI', { pause: true });
     const btn = ui.el.querySelector('.mgbtn'); ui.el.classList.add('gotham');
-    const cv = ui.cv; cv.width = W * K; cv.height = H * K; cv.style.imageRendering = 'auto';
+    const cv = ui.cv, scale = ui.light ? 1 : 2; cv.width = W * scale; cv.height = H * scale; cv.style.imageRendering = 'auto';
     const c = ui.c; c.imageSmoothingEnabled = true;
     try { document.fonts?.load(`800 12px Montserrat`); document.fonts?.load(`900 12px Montserrat`); } catch {}
     const st = estadoGotham(); st.fase = Math.min(st.fase || 0, 6); st.tempo ||= 0; st.inicio ||= Date.now(); salvar(st);
-    const fx = fxNovo();
-    let cena = null, raf, last = performance.now(), closed = false, emJogo = false, tremor = 0, pausa = 0, flash = 0, flashCor = '255,255,255', segurando = false;
+    const fx = fxNovo(ui.light ? 12 : 42);
+    let cena = null, last = gameNow(), closed = false, emJogo = false, tremor = 0, pausa = 0, flash = 0, flashCor = '255,255,255', segurando = false;
     const treme = (v = 4) => (tremor = Math.max(tremor, v)), congela = (s = .06) => (pausa = Math.max(pausa, s)), pisca = (a = .5, cor = '255,255,255') => { flash = a; flashCor = cor; };
-    const sair = r => { if (closed) return; closed = true; cancelAnimationFrame(raf); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); salvar(st); ui.close(); resolve(r); };
+    let pointer = null;
+    const delays = [];
+    const after = (callback, ms) => { delays.push({ at: gameNow() + ms, callback }); };
+    const sair = r => { if (closed) return; closed = true; delays.length = 0; document.removeEventListener('visibilitychange', visibility); removeEventListener('blur', release); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); salvar(st); delete window.__frame; delete window.__gc; delete window.__gst; ui.close(); resolve(r); };
     ui.el.querySelector('.mgx').onclick = () => sair(st.fim ? { zerou: true } : null);
     const kd = e => {
+      if (ui.phase !== 'play' || e.target?.closest?.('.mgx,.mgPause')) return;
       const k = e.key, mapa = { ArrowLeft: -1, a: -1, A: -1, ArrowRight: 1, d: 1, D: 1 };
       if (k in mapa) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) cena?.lado?.(mapa[k]); return; }
       const sim = { '1': 0, '2': 1, '3': 2, '4': 3 };
@@ -291,10 +296,23 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     const ku = e => { if ([' ', 'Enter', 'e', 'E', 'w', 'W', 'ArrowUp'].includes(e.key)) { segurando = false; cena?.solta?.(); } };
     addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
     const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
-    const solta = () => { if (segurando) { segurando = false; cena?.solta?.(); } };
+    const release = () => { pointer = null; if (segurando) { segurando = false; cena?.solta?.(); } };
+    const visibility = () => { if (document.hidden) { release(); salvar(st); } };
+    const up = e => { if (e.pointerId === pointer) release(); };
+    document.addEventListener('visibilitychange', visibility);
+    addEventListener('blur', release);
+    ui.el.addEventListener('gp:release', release);
     for (const [alvo, comPos] of [[cv, true], [btn, false]]) {
-      alvo.addEventListener('pointerdown', e => { e.preventDefault(); try { alvo.setPointerCapture(e.pointerId); } catch {} segurando = true; cena?.toque?.(comPos ? pos(e) : null); });
-      alvo.addEventListener('pointerup', solta); alvo.addEventListener('pointercancel', solta); alvo.addEventListener('contextmenu', e => e.preventDefault());
+      alvo.addEventListener('pointerdown', e => {
+        if (pointer !== null || ui.phase !== 'play' || e.button !== 0) return;
+        e.preventDefault();
+        pointer = e.pointerId;
+        try { alvo.setPointerCapture(pointer); } catch {}
+        segurando = true;
+        cena?.toque?.(comPos ? pos(e) : null);
+      });
+      for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) alvo.addEventListener(event, up);
+      alvo.addEventListener('contextmenu', e => e.preventDefault());
     }
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { window.__gc = () => cena; window.__gst = st; } // só pra teste local
     const setBtn = t => { btn.style.display = t ? '' : 'none'; if (t) btn.textContent = t; };
@@ -307,11 +325,11 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
 
     // ---------- cartão entre fases ----------
     function cartao(titulo, linhas, botao, prox, { heroiOn = true, vilao = false } = {}) {
-      emJogo = false; setBtn(botao); ui.msg(''); const pode = performance.now() + 450, t0 = performance.now();
+      emJogo = false; setBtn(botao); ui.msg(''); const pode = gameNow() + 450, t0 = gameNow();
       cena = {
-        toque() { if (performance.now() < pode) return; som('oi'); prox(); },
+        toque() { if (gameNow() < pode) return; som('oi'); prox(); },
         draw(dt, t) { noite(c, t, dt, { off: t * 6 }); chuva(c, dt);
-          const e = easeOut((performance.now() - t0) / 450);
+          const e = easeOut((gameNow() - t0) / 450);
           c.save(); c.globalAlpha = e; c.translate(0, (1 - e) * 10);
           vidro(c, 16, 22, 196, 146, 12);
           let y = 40; for (const l of quebra(c, titulo, 176, 10.5, 900)) { texto(c, l, 114, y, { tam: 10.5, cor: '#FFD166', peso: 900 }); y += 13; }
@@ -328,25 +346,25 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
     // ---------- FASE 1: enigmas ----------
     function enigmas() {
       emJogo = true; setBtn(null); ui.msg('Lê com calma, mas não demora: <b>errar ou estourar o tempo tira 1 coração</b>.');
-      const lista = embaralha(ENIGMAS).slice(0, 6), LIM = 13; let i = 0, vidas = 3, t0 = performance.now(), ops, aviso = null, trava = 0;
-      const prepara = () => { const q = lista[i]; ops = embaralha(q.slice(1)).map(o => ({ o, ok: o === q[1] })); t0 = performance.now(); };
+      const lista = embaralha(ENIGMAS).slice(0, 6), LIM = 13; let i = 0, vidas = 3, t0 = gameNow(), ops, aviso = null, trava = 0;
+      const prepara = () => { const q = lista[i]; ops = embaralha(q.slice(1)).map(o => ({ o, ok: o === q[1] })); t0 = gameNow(); };
       const rects = () => ops.map((o, k) => ({ x: 14 + (k % 2) * 138, y: 112 + Math.floor(k / 2) * 36, w: 134, h: 31, ...o }));
-      const segue = () => { trava = performance.now() + 650; setTimeout(() => { if (cena !== me) return; if (++i >= lista.length) return venceuFase(); prepara(); }, 650); };
-      const erra = r => { vidas--; som('erro'); vib(60); treme(4); pisca(.35, '230,57,70'); aviso = { t: performance.now(), txt: 'ERROU! era: ' + lista[i][1], cor: '#FF6B7A', r }; if (vidas <= 0) return perdeu(enigmas, 'Errou demais nos enigmas do Dr. Maré.'); segue(); };
+      const segue = () => { trava = gameNow() + 650; after(() => { if (cena !== me) return; if (++i >= lista.length) return venceuFase(); prepara(); }, 650); };
+      const erra = r => { vidas--; som('erro'); vib(60); treme(4); pisca(.35, '230,57,70'); aviso = { t: gameNow(), txt: 'ERROU! era: ' + lista[i][1], cor: '#FF6B7A', r }; if (vidas <= 0) return perdeu(enigmas, 'Errou demais nos enigmas do Dr. Maré.'); segue(); };
       prepara();
       const me = cena = {
         get estado() { return { enigma: true, rects: rects(), i, vidas }; },
-        toque(p) { if (performance.now() < trava) return; const r = rects().find(r => dentro(p, r)); if (!r) return;
-          if (r.ok) { som('concha'); fx.faisca(r.x + r.w / 2, r.y + r.h / 2, '#64E9D3', 16); fx.anel(r.x + r.w / 2, r.y + r.h / 2, '#64E9D3', 30); aviso = { t: performance.now(), txt: 'CERTO!', cor: '#64E9D3', r }; segue(); } else erra(r); },
+        toque(p) { if (gameNow() < trava) return; const r = rects().find(r => dentro(p, r)); if (!r) return;
+          if (r.ok) { som('concha'); fx.faisca(r.x + r.w / 2, r.y + r.h / 2, '#64E9D3', 16); fx.anel(r.x + r.w / 2, r.y + r.h / 2, '#64E9D3', 30); aviso = { t: gameNow(), txt: 'CERTO!', cor: '#64E9D3', r }; segue(); } else erra(r); },
         draw(dt, t) {
           noite(c, t, dt, { off: t * 3, farol: false }); c.fillStyle = 'rgba(3,6,16,.45)'; c.fillRect(0, 0, W, H);
-          drMareHD(c, 34, 104, 1.45, t, { ataque: aviso && !aviso.r?.ok && performance.now() - aviso.t < 500 ? 1 : 0 });
+          drMareHD(c, 34, 104, 1.45, t, { ataque: aviso && !aviso.r?.ok && gameNow() - aviso.t < 500 ? 1 : 0 });
           vidro(c, 66, 28, 226, 70, 10);
           const ls = quebra(c, lista[i]?.[0] || '', 206, 8.2, 700); let y = 62 - (ls.length - 1) * 5.5; for (const l of ls) { texto(c, l, 179, y, { tam: 8.2, peso: 700, borda: null }); y += 11; }
-          const k = Math.max(0, 1 - (performance.now() - t0) / 1000 / LIM);
+          const k = Math.max(0, 1 - (gameNow() - t0) / 1000 / LIM);
           rr(c, 66, 101, 226, 4, 2); c.fillStyle = 'rgba(255,255,255,.08)'; c.fill(); rr(c, 66, 101, Math.max(4, 226 * k), 4, 2); c.fillStyle = k < .3 ? '#FF4D6D' : '#64E9D3'; c.fill();
-          if (k <= 0 && performance.now() > trava) { erra(null); return; }
-          const agora = performance.now();
+          if (k <= 0 && gameNow() > trava) { erra(null); return; }
+          const agora = gameNow();
           for (const r of rects()) { const mostra = aviso && agora - aviso.t < 650, cor = mostra && r.ok ? '#2E9E6E' : mostra && aviso.r === r && !r.ok ? '#C1121F' : null;
             vidro(c, r.x, r.y, r.w, r.h, 9, { fundo: cor || 'rgba(14,24,54,.85)', borda: cor ? '#FFFFFF' : 'rgba(100,233,211,.45)' });
             texto(c, r.o, r.x + r.w / 2, r.y + r.h / 2 + .5, { tam: r.o.length > 12 ? 7.4 : 8.6, peso: 800, borda: null }); }
@@ -357,6 +375,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       };
     }
 
+    const fugitivos = ['Capanga Concha', 'Capanga Farol', 'Capanga Ressaca'];
     // ---------- FASE 2: briga no beco (finta, brutão, fúria) ----------
     function beco() {
       emJogo = true; setBtn(null);
@@ -383,7 +402,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           if (combo === 6 && !furia) { furia = 4; pisca(.5, '255,209,102'); fx.pop(HX, CHAO - 80, 'FÚRIA!', '#FFD166', 16); som('missao'); }
           else if (combo > 1) fx.pop(alvo.x, CHAO - 58, `${combo}x`, '#FFD166', 9);
           if (alvo.hp <= 0) { alvo.fase = 'cai'; alvo.t = 0; derrub++; som('concha'); if (alvo.nome) ui.msg(`🚔 <b>${alvo.nome}</b> foi pego! Amanhã ele volta pra cidade como morador.`);
-            if (derrub >= META) { emJogo = false; setTimeout(() => cena === me && venceuFase(), 800); } }
+            if (derrub >= META) { emJogo = false; after(() => cena === me && venceuFase(), 800); } }
           else { alvo.x += d * 22; alvo.fase = 'anda'; alvo.t = 0; }
         },
         toque(p) { if (p) return this.lado(p.x < HX ? -1 : 1); const e = inim.filter(e => e.fase !== 'cai').sort((a, b) => Math.abs(a.x - HX) - Math.abs(b.x - HX))[0]; this.lado(e ? e.lado : lado); },
@@ -498,10 +517,10 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       nova();
       const posDo = (simb, kk = 1) => { const a = SLOT[de[simb]], b = SLOT[onde[simb]], e = easeOut(kk); return { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e) - Math.sin(e * Math.PI) * 10 }; };
       const escolhe = k => {
-        if (modo !== 'vez') return; aceso = k; acesoAte = performance.now() + 220; som('concha'); const p = posDo(k);
+        if (modo !== 'vez') return; aceso = k; acesoAte = gameNow() + 220; som('concha'); const p = posDo(k);
         if (k !== seq[i]) { vidas--; som('erro'); vib(70); treme(5); pisca(.35, '230,57,70'); if (vidas <= 0) return perdeu(cofre, 'O cofre travou: senha errada demais.'); fx.pop(150, 108, 'ERROU! OLHA DE NOVO', '#FF6B7A', 9); return nova(true); }
         fx.faisca(p.x + PW / 2, p.y + PH / 2, S[k][1], 10); fx.anel(p.x + PW / 2, p.y + PH / 2, S[k][1], 24);
-        if (++i >= seq.length) { fx.pop(150, 108, 'SENHA CERTA!', '#64E9D3', 11); if (++r >= RODADAS.length) { modo = 'fim'; emJogo = false; return setTimeout(() => cena === me && venceuFase(), 700); } modo = 'espera'; setTimeout(() => cena === me && nova(), 800); }
+        if (++i >= seq.length) { fx.pop(150, 108, 'SENHA CERTA!', '#64E9D3', 11); if (++r >= RODADAS.length) { modo = 'fim'; emJogo = false; return after(() => cena === me && venceuFase(), 700); } modo = 'espera'; after(() => cena === me && nova(), 800); }
       };
       const me = cena = {
         simbolo: k => { const simb = onde.indexOf(k); if (simb >= 0) escolhe(simb); }, // teclas 1–4 = posição na tela
@@ -514,7 +533,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           if (modo === 'mostra') { tm += dt; const passo = Math.max(.3, .62 - r * .08), k = Math.floor(tm / passo); aceso = tm >= 0 && k < seq.length && (tm % passo) < passo * .7 ? seq[k] : -1;
             if (k >= seq.length) { aceso = -1; if (r >= 2) { trocas = r >= 3 ? 2 : 1; embaralhar(); } else modo = 'vez'; } }
           else if (modo === 'troca') { troca += dt / .7; if (troca >= 1) { troca = 1; if (--trocas > 0) embaralhar(); else { de = [...onde]; modo = 'vez'; } } }
-          else if (performance.now() > acesoAte) aceso = -1;
+          else if (gameNow() > acesoAte) aceso = -1;
           for (let s = 0; s < 4; s++) { const p = posDo(s, modo === 'troca' ? troca : 1), on = aceso === s;
             if (on) brilho(c, p.x + PW / 2, p.y + PH / 2, 52, S[s][1] + 'AA');
             vidro(c, p.x, p.y, PW, PH, 10, { fundo: on ? S[s][1] : 'rgba(20,30,62,.95)', borda: on ? '#FFFFFF' : S[s][1] + '88' });
@@ -544,7 +563,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
           if (modo === 'ataque') {
             if (cur >= zona && cur <= zona + larg) { const crit = Math.abs(cur - (zona + larg / 2)) < 3.5, d = crit ? 2 : 1; hp = Math.max(0, hp - d); danoBoss = .5; socoT = .28; som('concha'); vib(30); congela(crit ? .12 : .06); treme(crit ? 6 : 3);
               fx.faisca(BX - 8, CHAO - 40, crit ? '#FFD166' : '#FFFFFF', crit ? 26 : 14, 150); fx.anel(BX - 8, CHAO - 40, crit ? '#FFD166' : '#64E9D3', 30); fx.pop(BX - 8, CHAO - 70, crit ? 'CRÍTICO! -2' : '-1', crit ? '#FFD166' : '#FFFFFF', crit ? 12 : 10); golpes++;
-              if (hp <= 0) { emJogo = false; modo = 'fim'; espera = 9; som('missao'); pisca(.8, '255,209,102'); return setTimeout(venceuFase, 1100); }
+              if (hp <= 0) { emJogo = false; modo = 'fim'; espera = 9; som('missao'); pisca(.8, '255,209,102'); return after(() => cena === me && venceuFase(), 1100); }
               const nf = faseBoss(); if (nf !== fase) { fase = nf; aviso = 1.6; pisca(.6, '230,57,70'); treme(8); som('erro'); }
               if (golpes % 2 === 0) defesa(); else novaZona(); }
             else { if (leva()) return; novaZona(); espera = .45; fx.pop(150, 62, 'FORA DO VERDE', '#FF6B7A', 9); }
@@ -644,7 +663,7 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       const FW = 1080, FH = 1920, fc = document.createElement('canvas'); fc.width = FW; fc.height = FH; const x = fc.getContext('2d');
       try { await document.fonts?.load('900 40px Montserrat'); } catch {}
       const g = x.createLinearGradient(0, 0, 0, FH); g.addColorStop(0, '#03050D'); g.addColorStop(.5, '#0B1433'); g.addColorStop(1, '#24194A'); x.fillStyle = g; x.fillRect(0, 0, FW, FH);
-      x.save(); x.translate(0, 560); x.scale(3.6, 3.6); cenaFinal(x, performance.now() / 1000, 0); x.restore();
+      x.save(); x.translate(0, 560); x.scale(3.6, 3.6); cenaFinal(x, gameNow() / 1000, 0); x.restore();
       texto(x, 'ZEREI', FW / 2, 210, { tam: 120, peso: 900, lw: 18 }); texto(x, 'GOTHAMPARI', FW / 2, 350, { tam: 120, cor: '#FFD166', peso: 900, lw: 18 });
       texto(x, arroba ? '@' + arroba : nome, FW / 2, 470, { tam: 62, peso: 800, lw: 12 });
       texto(x, `${posicao ? posicao + 'º a zerar · ' : ''}${mmss(st.tempo)}`, FW / 2, 1330, { tam: 58, cor: '#64E9D3', peso: 900, lw: 12 });
@@ -682,14 +701,23 @@ export function gothampari({ som = () => {}, look = null, nome = 'Você', arroba
       if (emJogo && !st.fim) st.tempo += dt * 1000;
       pausa = Math.max(0, pausa - dt); tremor = Math.max(0, tremor - dt * 30); flash = Math.max(0, flash - dt * 2.5);
       const sx = tremor ? rnd(-tremor, tremor) * .5 : 0, sy = tremor ? rnd(-tremor, tremor) * .5 : 0;
-      c.setTransform(K, 0, 0, K, sx * K, sy * K);
+      c.setTransform(scale, 0, 0, scale, sx * scale, sy * scale);
       try { cena?.draw(dt, tS); } catch (e) { console.error(e); }
       fx.draw(c, pausa > 0 ? 0 : dt);
       if (flash > 0) { c.fillStyle = `rgba(${flashCor},${flash * .5})`; c.fillRect(-10, -10, W + 20, H + 20); }
     };
-    const loop = now => { if (closed) return; const dt = Math.min(.05, (now - last) / 1000); last = now; quadro(dt, now / 1000); raf = requestAnimationFrame(loop); };
+    const loop = now => {
+      if (closed) return;
+      for (let i = delays.length - 1; i >= 0; i--) {
+        if (now >= delays[i].at) delays.splice(i, 1)[0].callback();
+      }
+      if (closed) return;
+      const dt = Math.min(.05, (now - last) / 1000);
+      last = now;
+      quadro(dt, now / 1000);
+      ui.frame(loop);
+    };
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { let tf = 0; window.__frame = (n = 1, dt = 1 / 30) => { for (let i = 0; i < n; i++) { tf += dt; quadro(dt, tf); } }; } // teste local: avança quadros sem depender da tela
-    raf = requestAnimationFrame(loop);
-    setInterval(() => !closed && salvar(st), 5000);
+    ui.frame(loop);
   });
 }

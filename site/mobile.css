@@ -93,3 +93,50 @@
 }
 
 body.jogando #gCorrer[data-driving="true"]{touch-action:manipulation;min-height:44px}
+
+/* Activity controls stay reachable when the phone rotates. */
+#mg.mgActivity .mgbox {
+  max-height: calc(var(--gp-visible-h, 100vh) - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#mg.mgActivity :is(.mgPause, .mgGate, .mgx) {
+  border: 1px solid #64869c;
+  border-radius: 9px;
+  background: #173552;
+  color: #f1f8fb;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font: 700 13px system-ui, sans-serif;
+}
+#mg.mgActivity .mghead { gap: 6px; }
+#mg.mgActivity .mghead b { flex: 1; }
+#mg.mgActivity .mgGate { width: 100%; background: #ffdb82; color: #142338; }
+#mg.mgActivity[data-phase="ready"] .mgbtn,
+#mg.mgActivity[data-phase="paused"] .mgbtn { display: none; }
+#mg.mgActivity[data-phase="paused"] canvas { opacity: .46; }
+#mg.mgActivity :is(button, canvas):focus-visible { outline: 2px solid #fff2b3; outline-offset: -3px; }
+#mg.mgActivity[data-phase="result"] .mgmsg { border-left: 3px solid #8de9cc; padding-left: 9px; }
+.graphics-light #mg:not(.gotham):not(.pol) { backdrop-filter: none; background: #0b1729ef; }
+@media (orientation: landscape) and (max-height: 460px) {
+  #mg.mgActivity .mgbox { width: min(640px, 100%); display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(135px, 1fr); gap: 6px 12px; align-items: start; }
+  #mg.mgActivity .mghead { grid-column: 1 / -1; margin: 0; }
+  #mg.mgActivity canvas { grid-row: 2 / span 3; grid-column: 1; }
+  #mg.mgActivity :is(.mgmsg, .mgbtn, .mgGate) { grid-column: 2; margin: 0; }
+}
+
+#mg.pol .polres .carimbo {
+  max-width: 95%;
+  font-size: clamp(16px, 5vw, 28px);
+  padding: 5px 12px;
+  text-align: center;
+  animation: carimbo-movel .28s ease-out both;
+}
+@keyframes carimbo-movel {
+  from { transform: rotate(-3deg) scale(.94); opacity: .4; }
+  to { transform: rotate(-3deg) scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mg.pol .polres .carimbo { animation: none; }
+}

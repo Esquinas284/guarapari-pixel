@@ -16,3 +16,26 @@ export const ACADEMY=[
  {title:'Central de ocorrências',q:'Você quer trocar de ocorrência. Qual o melhor caminho no jogo?',opts:['Cancelar a atual e escolher outra','Fechar o aplicativo','Aceitar vários chamados'],correct:0,why:'O jogo permite uma ocorrência ativa por vez.'},
  {title:'Achados e perdidos',q:'Duas bolsas parecem semelhantes. Como devolver a correta?',opts:['Pela cor apenas','Pela combinação de tipo, cor e símbolo','Pelo primeiro botão'],correct:1,why:'Compare os três atributos da ficha.'}
 ];
+
+const stages = {
+ perseguicao: ['ir', 'identificacao'],
+ investigacao: ['ir'],
+ blitz: ['ir'],
+ comunidade: ['ir', 'relatorio']
+};
+
+export function operationCheckpoint(value, completed = []) {
+ if (!value || !Object.hasOwn(stages, value.tipo) || !stages[value.tipo].includes(value.fase)) return null;
+ if (typeof value.id !== 'string' || !new RegExp('^' + value.tipo + '[0-9]{5,12}$').test(value.id) || completed.includes(value.id)) return null;
+ if (!Number.isFinite(value.x) || !Number.isFinite(value.y) || value.x < 0 || value.x >= 768 || value.y < 0 || value.y >= 1920) return null;
+ const text = (key, max) => typeof value[key] === 'string' ? value[key].slice(0, max) : '';
+ const result = { id: value.id, tipo: value.tipo, fase: value.fase, x: value.x, y: value.y, txt: text('txt', 220), lugar: text('lugar', 60), crime: text('crime', 60), bairro: text('bairro', 60) };
+ if (value.tipo === 'perseguicao') {
+  const car = value.carro;
+  if (typeof car?.placa !== 'string' || !/^[A-Z0-9]{7}$/.test(car.placa)) return null;
+  result.carro = { placa: car.placa, mod: String(car.mod || '').slice(0, 40), corN: String(car.corN || '').slice(0, 30), cor: /^#[0-9a-f]{6}$/i.test(car.cor) ? car.cor : '#AEB6BF' };
+  result.elapsed = Math.min(150, Math.max(0, Number(value.elapsed) || 0));
+ }
+ if (result.fase === 'relatorio') result.score = Math.min(3, Math.max(0, Math.floor(Number(value.score) || 0)));
+ return result;
+}

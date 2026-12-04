@@ -18,7 +18,7 @@ import { PATRIMONIO } from './balanco.js';
 import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,tourPoints} from './horizontes.js';
 import { metas, recomendar, etapaInicial } from './guia.js';
 import { cameraMapa,tela as mapaTela,mundo as mapaMundo,zoomMapa,moverMapa } from './mapnav.js';
-import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos } from './campo.js';
+import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos, deliveryRun, deliveryStop, deliveryAnswer } from './campo.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
@@ -28,7 +28,7 @@ import { montarEditor } from './avatar.js';
 import { Progresso, LOJA, PREMIO_DIA } from './progresso.js';
 import { visualDoMorador } from './boneco.js';
 import { codigoVisual } from './boneco.js';
-import { pescar, frescobol, surf, caranguejos, roleta, PEIXES } from './minigames.js';
+import { pescar, frescobol, surf, caranguejos, roleta, PEIXES, setActivityQuality } from './minigames.js';
 import { JOGOS_TRABALHO } from './trabalhos.js';
 import { CASOS, atendimento } from './atendimentos.js';
 import { PLANTOES,serviceOrders,cleanShiftLog,addShiftLog } from './plantao53.js';
@@ -52,6 +52,8 @@ const MANUAL = params.get('video') === 'manual';
 const QUAL = (() => { try { return localStorage.getItem('gp_qualidade'); } catch { return null; } })();
 const QUALITY=graphicMode(params.has('leve')?'leve':QUAL),settings=graphicSettings(QUALITY,{memory:navigator.deviceMemory||8,cores:navigator.hardwareConcurrency||8});
 const LEVE=settings.light;
+document.body.classList.toggle('graphics-light', LEVE);
+setActivityQuality(LEVE);
 let forcedHour = params.has('hora') ? Number(params.get('hora')) : null;
 if (VIDEO) document.body.classList.add('video');
 
@@ -326,7 +328,7 @@ function render(tMs) {
   ctx.setTransform(s, 0, 0, s, -ox, -oy);
   const R = staticCv.R || 1;
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
-  live.focos=jogando()&&!jogo.dentro&&!jogo.ilha?[{x:jogo.p.x,y:jogo.p.y-4,r:38},...multiplayer.presence().players.filter(q=>q.x>=cam.x-30&&q.x<=cam.x+vw+30&&q.y>=cam.y-30&&q.y<=cam.y+vh+30).slice(0,24).map(q=>({x:q.x,y:q.y-4,r:22,f:.7}))]:[];
+  live.focos=!LEVE&&jogando()&&!jogo.dentro&&!jogo.ilha?[{x:jogo.p.x,y:jogo.p.y-4,r:38},...multiplayer.presence().players.filter(q=>q.x>=cam.x-30&&q.x<=cam.x+vw+30&&q.y>=cam.y-30&&q.y<=cam.y+vh+30).slice(0,24).map(q=>({x:q.x,y:q.y-4,r:22,f:.7}))]:[];
   live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
   if (jogando() && !jogo.dentro && !jogo.ilha && !sheetOpen() && jogo.alvo) {
     ctx.save(); ctx.setTransform(s,0,0,s,-ox,-oy);ctx.strokeStyle='#FFD166';ctx.lineWidth=0.8;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(jogo.p.x,jogo.p.y);for(const q of [jogo.alvo,...jogo.rota])ctx.lineTo(q.x,q.y);ctx.stroke();ctx.restore();
@@ -354,7 +356,7 @@ function vinheta() { // bordas levemente escuras: dá profundidade e foco no cen
 }
 function seguirJogador(dt){if(fly)return;const target=cameraTarget(jogo.p,W,H,cam.z);cam.x=smoothCamera(cam.x,target.x,dt);cam.y=smoothCamera(cam.y,target.y,dt);clampCam();}
 let ultimoQuadro = 0;
-function loop(now){requestAnimationFrame(loop);if(document.hidden){lastT=null;return;}if(!VIDEO&&now-ultimoQuadro<1000/settings.fps-2)return;ultimoQuadro=now;stepFly(now);render(now);}
+function loop(now){requestAnimationFrame(loop);if(document.hidden||(!VIDEO&&$('#mg'))){lastT=null;return;}if(!VIDEO&&now-ultimoQuadro<1000/settings.fps-2)return;ultimoQuadro=now;stepFly(now);render(now);}
 
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
@@ -564,7 +566,6 @@ function openEleicao() {
 const DICAS_SAUDE = ['Bebe água! Guarapari no verão não perdoa.', 'Protetor solar de 2 em 2 horas, hein.', 'Caminhada na orla de manhã faz bem pro coração.', 'Dormir bem conta como remédio.', 'Fruta da estação: tem acerola e coco por aqui.', 'Mergulho depois de comer? Espera um pouquinho.'];
 const hojeData = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 function openPosto() {
-  jogo?.evento('visita:posto');
   const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), feito = localStorage.getItem('gp_checkup') === hoje;
   const equipe = city.moradores.filter(m => m.s === 'ativo' && (PROF[m.p]?.setor === 'saude'));
   openSheet(`<h2>🏥 Posto de Saúde</h2>
@@ -574,6 +575,8 @@ function openPosto() {
     <p class="hint small">A cidade precisa de mais gente da saúde: comenta NOME + PROFISSÃO no Instagram da @${SITE.instagram}.</p>`, 'posto');
   bindRows();
   $('#pCheck')?.addEventListener('click', () => {
+    if (localStorage.getItem('gp_checkup') === hoje) return;
+    $('#pCheck').disabled = true;
     try { localStorage.setItem('gp_checkup', hoje); } catch {}
     const m = equipe[Math.floor(Math.random() * equipe.length)];
     jogo?.som('missao'); prog.ganhar(30, 25, '🩺 Check-up feito'); jogo?.evento('checkup');
@@ -597,7 +600,7 @@ function ofertaQuest(q, m) {
     <h3>O que fazer</h3>${q.passos.map((p, i) => `<div class="miss"><span>${i + 1}. ${esc(p.txt)}</span><span class="ct">${p.meta > 1 ? '0/' + p.meta : ''}</span></div>`).join('')}
     <p class="qpremio">🎁 Recompensa: ${premioTxt(q.premio)}</p>
     <button class="btn primary wide" id="qAceita">✅ Aceitar quest</button><button class="btn wide" id="qDepois">Agora não</button>`, 'quest-oferta');
-  $('#qAceita').onclick = () => { jogo.quests.aceitar(q.id); jogo.alvoFixo=null; jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
+  $('#qAceita').onclick = () => { if (!jogo.quests.aceitar(q.id)) return; jogo.repararMissoes(); jogo.alvoFixo=null; jogo.som('missao'); closeSheet(); jogoUI.banner('📜 Quest aceita!', q.titulo); toast('🧭 Siga a seta azul. Seu diário de quests fica no botão 📜'); jogoUI.hud(); };
   $('#qDepois').onclick = closeSheet;
 }
 function entregarQuest(q, m) {
@@ -609,9 +612,10 @@ function entregarQuest(q, m) {
   jogoUI.hud();
 }
 function openQuests() {
+  jogo.repararMissoes();
   const at = jogo.quests.ativas(), disp = jogo.quests.disponiveis(city.moradores), rast = jogo.quests.d.rastreada;
   const onde = m => { const b = BAIRRO[m.b]; return b && m.b !== 'outros' ? b.nome : 'na cidade'; };
-  openSheet(`<h2>📜 Diário de quests</h2>
+  openSheet(`<h2>📜 Diário de missões</h2>
     <h3>Em andamento (${at.length})</h3>
     ${at.length ? at.map(({ q, st }) => { const pronta = jogo.quests.pronta(q.id), m = jogo.quests.doador(q, city.moradores);
       return `<div class="quest ${rast === q.id ? 'foco' : ''}"><b>${esc(q.titulo)}</b>
@@ -620,7 +624,7 @@ function openQuests() {
         <p class="qpremio">🎁 ${premioTxt(q.premio)}</p>
         <div class="acts"><button data-rast="${q.id}">${rast === q.id ? '🧭 Parar de seguir' : '🧭 Seguir com a seta'}</button><button data-larga="${q.id}">Desistir</button></div></div>`; }).join('') : '<p class="empty">Nenhuma. Procure os moradores com ❗ em cima da cabeça!</p>'}
     <h3>Pra pegar (${disp.length})</h3>
-    ${disp.slice(0, 14).map(({ q, m }) => { const npc = jogo.npcs?.find(n => n.u === m.u), quem = npc ? npc.n : '@' + m.u;
+    ${disp.map(({ q, m }) => { const npc = jogo.npcs?.find(n => n.u === m.u), quem = npc ? npc.n : '@' + m.u;
       return `<div class="row" ${npc ? '' : `data-u="${esc(m.u)}"`}><img src="${avatarImg(npc ? { u: npc.u, look: npc.look } : m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com ${esc(quem)}${npc ? '' : ' · ' + esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`; }).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
     <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
   body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; if(jogo.quests.d.rastreada){jogo.dia.foco=null;jogo.salvarDia();} closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
@@ -653,8 +657,9 @@ function openAgencia() {
 }
 function escolherTurno(id,nv){
  if(!PLANTOES[id]&&(nv<2||!CASOS[id]))return Promise.resolve('classico');
+ const field = id === 'entregador' ? '<button class="caseOption" data-mode="entregas">📦 Entregas pela cidade</button>' : '';
  return new Promise(resolve=>{
- const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b>Escolha seu turno</b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"><p>Escolha uma atividade. Todas usam as mesmas regras de salário.</p><button class="caseOption" data-mode="classico">🎮 Atividade prática</button>'+(nv>=2&&CASOS[id]?'<button class="caseOption" data-mode="casos">📋 '+esc(CASOS[id].nome)+'</button>':'')+(PLANTOES[id]?'<button class="caseOption" data-mode="ordens">🗂️ '+esc(PLANTOES[id].title)+' · ordens de serviço</button>':'')+'</div></div>';document.body.append(el);
+ const el=document.createElement('div');el.id='mg';el.className='casosTurno';el.innerHTML='<div class="mgbox"><div class="mghead"><b>Escolha seu turno</b><button class="mgx" aria-label="Fechar">✕</button></div><div class="caseBody"><p>Escolha uma atividade. Todas usam as mesmas regras de salário.</p>'+field+'<button class="caseOption" data-mode="classico">🎮 Atividade prática</button>'+(nv>=2&&CASOS[id]?'<button class="caseOption" data-mode="casos">📋 '+esc(CASOS[id].nome)+'</button>':'')+(PLANTOES[id]?'<button class="caseOption" data-mode="ordens">🗂️ '+esc(PLANTOES[id].title)+' · ordens de serviço</button>':'')+'</div></div>';document.body.append(el);
  const done=onceResult(v=>{el.remove();resolve(v);});el.querySelector('.mgx').onclick=()=>done(null);el.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>done(b.dataset.mode));
  });
 }
@@ -665,10 +670,18 @@ async function fazerTurno(como = null) {
   const player=jogo.p,still=()=>jogando()&&jogo.p===player&&jogo.carreira===c;shiftBusy=true;try{
   await tutorial('turno');if(!still())return;
   const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo||!still())return;
+  if (modo === 'entregas') return openDelivery(true);
   let res=modo==='ordens'?await serviceOrders(id,nv,t=>jogo.som(t)):modo==='casos'?await atendimento(id,nv,t=>jogo.som(t)):await jogoUI.minigame(tr.jogo,{nv});
   if(!res||!still())return;
   if (modo==='classico' && tr.jogo === 'pescar') { const v = { comum: 1, bom: 2, raro: 3, 'LENDÁRIO': 3 }[res.raro] || 1; jogo.recordePeixe(res); jogo.eco.add(res.id); res = { pontos: 10 * v + Math.round(res.cm / 10), estrelas: v }; }
   if (modo==='classico' && tr.jogo === 'surf') res = { pontos: res.pontos, estrelas: res.pontos >= 60 ? 3 : res.pontos >= 35 ? 2 : res.pontos >= 15 ? 1 : 0 };
+  finalizarTurno(id, modo, res, como);
+  }finally{shiftBusy=false;}
+}
+
+function finalizarTurno(id, modo, res, como = null) {
+  const c = jogo.carreira, tr = TRABALHOS[id];
+  const still = () => jogando() && jogo.carreira === c;
   const pg = c.pagar(res, brtNow().getHours(), como);if(!pg)return;
   const evm = multEvento('trabalho'); if (evm > 1) { pg.xp *= evm; pg.moedas *= evm; }
   jogo.som('missao'); prog.ganhar(pg.xp, pg.moedas, `${tr.emoji} Turno de ${tr.nome}${pg.visita ? ' (experiência)' : ''}${pg.noite ? ' (noite!)' : ''}${pg.extra ? ' (hora extra)' : ''}${evm > 1 ? ' · 💼 evento 2x' : ''}`);
@@ -676,7 +689,6 @@ async function fazerTurno(como = null) {
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if (pg.subiu) { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
   if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();showShiftResult(tr,pg,res);
-  }finally{shiftBusy=false;}
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -700,7 +712,7 @@ function ligarChat() {
     el.innerHTML=`<b>${multiplayer.souEu(m.de)?'Você':esc(m.nome)}</b> ${esc(m.texto)}`;feed.appendChild(el);while(feed.children.length>4)feed.firstChild.remove();
     const dur=multiplayer.tempoBalao(m.texto)+3000;setTimeout(()=>el.classList.add('sai'),dur);setTimeout(()=>el.remove(),dur+700);}
   if(feed)feed.onclick=()=>toggle(true);
-  multiplayer.aoChat(m=>{if(m?.type==='chat')jogo?.policia?.ouvirRadio(m);if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+  multiplayer.aoChat(m=>{if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
     if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&(m.cid?m.cid===pending.cid:Number(m.at)>=pending.at-5000&&m.texto===pending.text))finish(true,'✓ Mensagem entregue à cidade.');
     if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
     if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)&&Date.now()-Number(m.at)<30000){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
@@ -711,7 +723,7 @@ function ligarChat() {
   $('#chatQuick').querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>submit(b.dataset.say));
   $('#chatForm').onsubmit=e=>{e.preventDefault();submit(inp.value);};
   const viewport=window.visualViewport;if(viewport){const fit=()=>box.style.setProperty('--keyboard',Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop)+'px');viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);fit();}
-  setInterval(()=>{if(!box.hidden||jogo?.on)multiplayer.atualizarChat();},4000);controls();
+  setInterval(()=>{if(!document.hidden&&(!box.hidden||jogo?.on))multiplayer.atualizarChat();},4000);controls();
 }
 
 function openJornal() {
@@ -907,6 +919,7 @@ const jogoUI = {
   posto: () => openPosto(),
   agencia: () => openAgencia(),
   turno: como => fazerTurno(como),
+  delivery: () => openDelivery(),
   tutorial: k => tutorial(k),
   escolherSemente(c) {
     const s = jogo.eco.lista('semente');
@@ -975,7 +988,7 @@ const jogoUI = {
     jogo.keys.clear(); jogo.joy = { x: 0, y: 0 }; jogo.alvo=null;jogo.rota=[];if(jogo.p){jogo.p.vx=0;jogo.p.vy=0;}
     const { gothampari } = await import('./gotham.js');
     const a = multiplayer.meuArroba();
-    const r = await gothampari({ som: t => jogo.som(t), look: jogo.p?.look, nome: jogo.p?.nome || 'Você', arroba: a?.u || null, online: multiplayer, fugitivos: (city?.moradores || []).filter(m => m.s === 'ilha_rasa').map(m => m.n) });
+    const r = await gothampari({ som: t => jogo.som(t), look: jogo.p?.look, nome: jogo.p?.nome || 'Você', arroba: a?.u || null, online: multiplayer });
     if (r?.zerou && !localStorage.getItem('gp_gotham_premio')) { try { localStorage.setItem('gp_gotham_premio', '1'); } catch {} prog.ganhar(300, 500, '🦇 Zerou Gothampari'); jogo.quests?.ganharTitulo?.('Morcego das Ondas'); }
   },
   async minigame(tipo, op = {}) {
@@ -990,6 +1003,7 @@ const jogoUI = {
     if (JOGOS_TRABALHO[tipo]) return JOGOS_TRABALHO[tipo](t => jogo.som(t), op.nv || 1);
     if (tipo === 'surf') return surf(t => jogo.som(t), { look: jogo.p?.look, recorde: jogo.recordes?.surf || 0 });
     if (tipo === 'carang') return caranguejos(t => jogo.som(t), { recorde: jogo.recordes?.carang || 0 });
+    if (tipo !== 'fresco') return null;
     return frescobol(t => jogo.som(t), { look: jogo.p?.look, recorde: jogo.frescoBest || 0 });
   },
 };
@@ -1544,10 +1558,75 @@ function openFieldRoutes(){
  if(next){campoCancelarRota();if(next.index===next.stops.length){const feitos=data.feitos&&typeof data.feitos==='object'?data.feitos:{};feitos[job]=(Number(feitos[job])||0)+1;data.feitos=feitos;delete data.ativo;campoSave(data);toast('✅ Roteiro concluído!');}else{data.ativo=next;campoSave(data);toast('✅ Visita registrada!');}return openFieldRoutes();}
  const p=v.stops[v.index];if(Math.hypot(jogo.p.x-p.x,jogo.p.y-p.y)<=10&&jogo.p.modo!=='pe')return toast('Desça do veículo para registrar a visita.');navigateTo(p,p.nome);if(jogo.alvoFixo)jogo.alvoFixo.campo=true;});
 }
+function openDelivery(start = false) {
+  if (!jogando() || jogo.carreira.atual !== 'entregador') return;
+  const c = jogo.carreira;
+  let run = c.d.entrega;
+  if (!deliveryStop(run) && start) {
+    const points = jogo.pontosGuia();
+    const lot = world.lots.find(l => l.b === 'praia-do-morro' && l.moradores?.length);
+    if (lot) points.push({ id: 'residencia', x: lot.x * TS + 8, y: lot.y * TS + 18 });
+    run = deliveryRun(points, point => {
+      for (const r of [0, 4, 8, 12, 16]) {
+        for (let i = 0; i < (r ? 8 : 1); i++) {
+          const x = point.x + r * Math.cos(i * Math.PI / 4);
+          const y = point.y + r * Math.sin(i * Math.PI / 4);
+          if (jogo.livre(x, y, 'pe')) return { x, y };
+        }
+      }
+      return null;
+    });
+    if (!run) return toast('O roteiro está indisponível agora. Você pode fazer uma atividade prática no balcão.');
+    c.d.entrega = run;
+    c.salvar();
+  }
+  const stop = deliveryStop(run);
+  if (!stop) return toast('Pegue as encomendas no Quadro de Pedidos.');
+  const outdoors = !jogo.dentro && !jogo.ilha && !jogo.corrida;
+  const near = outdoors && jogo.p.modo === 'pe' && Math.hypot(jogo.p.x - stop.x, jogo.p.y - stop.y) <= 13;
+  openSheet(`<h2>📦 Entregas pela cidade</h2><p>Parada ${run.index + 1} de ${run.stops.length}</p><h3>${esc(stop.name)}</h3>
+    <p>Etiqueta solicitada: <b>${esc(stop.parcel)}</b></p>
+    ${near ? stop.choices.map(parcel => `<button class="btn wide" data-parcel="${esc(parcel)}">${esc(parcel)}</button>`).join('') : '<button class="btn primary wide" id="deliveryGps">Traçar rota</button>'}
+    <p id="deliveryFeedback" role="status"></p><button class="btn wide" id="deliveryCancel">Devolver encomendas</button>`, 'delivery');
+  $('#deliveryGps')?.addEventListener('click', () => navigateTo(stop, stop.name));
+  $('#deliveryCancel').onclick = () => {
+    delete c.d.entrega;
+    c.salvar();
+    jogo.stopRoute();
+    closeSheet();
+    toast('Encomendas devolvidas ao balcão.');
+  };
+  for (const button of body.querySelectorAll('[data-parcel]')) button.onclick = () => {
+    if (c.d.entrega !== run) return;
+    const next = deliveryAnswer(run, jogo.p, button.dataset.parcel, outdoors);
+    if (!next) return;
+    if (next.index === run.index) {
+      c.d.entrega = run = next;
+      c.salvar();
+      button.disabled = true;
+      $('#deliveryFeedback').textContent = 'Confira a etiqueta e tente outra encomenda.';
+      jogo.som('erro');
+      return;
+    }
+    if (next.index === next.stops.length) {
+      delete c.d.entrega;
+      c.salvar();
+      finalizarTurno('entregador', 'entregas', { pontos: Math.max(18, 45 - next.errors * 6), max: 45, estrelas: next.errors === 0 ? 3 : next.errors <= 2 ? 2 : 1 });
+      return;
+    }
+    c.d.entrega = next;
+    c.salvar();
+    jogo.stopRoute();
+    jogo.som('concha');
+    openDelivery();
+  };
+}
+
 function openWorkDesk(){
  if(!jogando())return;const c=jogo.carreira,id=c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
  const n=c.turnosHoje(),log=cleanShiftLog(c.d.log),today=new Date(Date.now()-3*3600000).toISOString().slice(0,10),todayLog=log.filter(v=>new Date(v.at-3*3600000).toISOString().slice(0,10)===today);
- openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button><button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
+ openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button>${id==='entregador'&&deliveryStop(c.d.entrega)?'<button class="btn wide" id="workDelivery">📦 Retomar entregas</button>':''}<button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens',entregas:'Entregas na cidade'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
+ $('#workDelivery')?.addEventListener('click', () => openDelivery());
  $('#workGo').onclick=()=>navigateTo(jogo.localTrabalho(),tr.lugar);$('#workGoals').onclick=()=>openCareerGoals();
 }
 function openCareerGoals(id=jogo.carreira.atual){
@@ -1704,7 +1783,13 @@ async function girarRoleta() {
 setInterval(updRoleta, 2000);
 function updBicoChip() {
   const el = $('#gBico'); if (!el) return;if(!jogo?.on){el.hidden=true;return;}
-  if (jogo.corrida) { const c = jogo.corrida, s = Math.max(0, performance.now() - c.t0) / 1000; el.hidden = false; el.innerHTML = performance.now() < c.t0 ? '🏁 Prepare-se…' : `🚴 Arco ${c.i + 1}/${jogo.cps.length} · <b>${s.toFixed(1)}s</b>${jogo.recordes.corrida ? ` · recorde ${(jogo.recordes.corrida / 1000).toFixed(1)}s` : ''}`; return; }
+  if (jogo.jetCircuit) {
+    const run = jogo.jetCircuit;
+    el.hidden = false;
+    el.textContent = '🌊 Boia ' + (run.index + 1) + '/' + run.gates.length + ' · ' + Math.ceil(60 - run.elapsed) + ' s';
+    return;
+  }
+  if (jogo.corrida) { const c = jogo.corrida, s = Math.max(0, c.elapsed) / 1000; el.hidden = false; el.innerHTML = c.elapsed < 0 ? '🏁 Largada em '+Math.ceil(-c.elapsed/1000)+'…' : `🚴 Arco ${c.i + 1}/${jogo.cps.length} · <b>${s.toFixed(1)}s</b>${jogo.recordes.corrida ? ` · recorde ${(jogo.recordes.corrida / 1000).toFixed(1)}s` : ''}`; return; }
   const al = jogo.ilha || jogo.dentro ? null : jogo.alvoBico();
   if (!al) { el.hidden = !jogo.bicos.lista.length; if (!el.hidden) el.innerHTML = `📜 ${jogo.bicos.lista.length} bico(s)`; return; }
   el.hidden = false; const m = Math.round(Math.hypot(al.x - jogo.p.x, al.y - jogo.p.y) / TS * 4);

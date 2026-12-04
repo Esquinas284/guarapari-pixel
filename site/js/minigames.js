@@ -1,4 +1,4 @@
-import {gameNow,gameFrame,nearestTarget,hitWindow,surfSpeed} from './estabilidade55.js';
+import {gameNow,pauseActivity,nearestTarget,hitWindow,surfSpeed} from './estabilidade55.js';
 import { peixePraia } from './praia-art.js';
 import { onceResult } from './qualidade.js';
 import { desenharBonecoHD } from './boneco.js';
@@ -15,7 +15,10 @@ const CHERNE = { id: 'cherne', nome: 'Cherne', cor: '#8E3B46', peso: 14, raro: '
 export { PEIXES };
 export const vib = ms => { try { navigator.vibrate?.(ms); } catch {} };
 
-export function overlay(titulo, botao = 'TOCA AQUI') {
+let lightActivities = false;
+export function setActivityQuality(light) { lightActivities = light; }
+
+export function overlay(titulo, botao = 'TOCA AQUI', { ready = false, pause = ready } = {}) {
   const el = document.createElement('div'); el.id = 'mg';
   el.innerHTML = `<div class="mgbox"><div class="mghead"><b>${titulo}</b><button class="mgx" aria-label="Fechar">✕</button></div>
     <canvas width="300" height="190"></canvas><p class="mgmsg"></p><button class="mgbtn">${botao}</button></div>`;
@@ -26,29 +29,118 @@ export function overlay(titulo, botao = 'TOCA AQUI') {
   const escura = cor => { const m = /^#([0-9a-f]{6})$/i.exec(cor); if (!m) return false; const n = parseInt(m[1], 16); return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) < 110; };
   const txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { c.font = `800 ${Math.round(tam * 1.25)}px Montserrat,system-ui,sans-serif`; c.textAlign = al; const e = escura(cor);
     c.lineJoin = 'round'; c.lineWidth = e ? 2.5 : 4; c.strokeStyle = e ? 'rgba(255,255,255,.9)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); };
-  const msg = t => (el.querySelector('.mgmsg').innerHTML = t);
-  return { el, cv, c, P, txt, msg, close: () => el.remove() };
+  const status = el.querySelector('.mgmsg');
+  status.setAttribute('aria-live', 'polite');
+  const primary = el.querySelector('.mgbtn');
+  const box = el.querySelector('.mgbox');
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', titulo);
+  const previousFocus = document.activeElement;
+  const msg = t => { if (status.innerHTML !== t) status.innerHTML = t; };
+  const ui = { el, cv, c, P, txt, msg, phase: ready ? 'ready' : 'play', light: lightActivities };
+  let raf = 0, lastFrame = -Infinity, draw, closed = false;
+  const requestFrame = () => { if (!raf && draw && !closed) raf = requestAnimationFrame(tick); };
+  function tick() {
+    raf = 0;
+    if (closed) return;
+    if (ui.phase !== 'play' && lastFrame !== -Infinity) return;
+    const now = gameNow();
+    // Carry overshoot forward so 30 FPS also works at 90/120 Hz.
+    const step = 1000 / (ui.light ? 30 : 60);
+    if (now - lastFrame < step - 1) { requestFrame(); return; }
+    lastFrame = lastFrame === -Infinity ? now : Math.max(now - step, Math.min(now, lastFrame + step));
+    draw(now);
+  }
+  ui.frame = fn => {
+    draw = fn;
+    if (ui.phase === 'play' || lastFrame === -Infinity) requestFrame();
+  };
+  const gate = document.createElement('button');
+  gate.className = 'mgGate';
+  gate.textContent = 'Começar';
+  gate.hidden = !ready;
+  const pauseButton = document.createElement('button');
+  pauseButton.className = 'mgPause';
+  pauseButton.textContent = 'Pausar';
+  pauseButton.hidden = !pause || ready;
+  function setPhase(phase) {
+    ui.phase = phase;
+    el.dataset.phase = phase;
+    const stopped = phase === 'ready' || phase === 'paused';
+    primary.disabled = stopped;
+    gate.hidden = !stopped;
+    gate.textContent = phase === 'paused' ? 'Retomar' : 'Começar';
+    pauseButton.hidden = !pause || phase !== 'play';
+    pauseActivity(stopped);
+    if (phase === 'play') {
+      requestFrame();
+      (primary.offsetWidth ? primary : cv).focus({ preventScroll: true });
+    }
+  }
+  if (pause || ready) {
+    cv.tabIndex = 0;
+    el.classList.add('mgActivity');
+    box.insertBefore(gate, primary);
+    el.querySelector('.mgx').before(pauseButton);
+    gate.onclick = () => setPhase('play');
+    pauseButton.onclick = () => {
+      el.dispatchEvent(new Event('gp:release'));
+      setPhase('paused');
+      gate.focus({ preventScroll: true });
+    };
+    setPhase(ui.phase);
+    (ready ? gate : primary).focus({ preventScroll: true });
+  }
+  ui.result = close => {
+    setPhase('result');
+    primary.removeAttribute('style');
+    primary.disabled = false;
+    primary.textContent = 'Concluir';
+    primary.onclick = close;
+    primary.focus({ preventScroll: true });
+  };
+  ui.close = () => {
+    if (closed) return;
+    closed = true;
+    cancelAnimationFrame(raf);
+    if (pause || ready) pauseActivity(false);
+    el.remove();
+    fx.length = 0;
+    if (previousFocus?.isConnected && previousFocus !== document.body) previousFocus.focus({ preventScroll: true });
+  };
+  return ui;
 }
 // entrada: toque (com coordenadas no canvas) e teclado; "segurar" pra pescaria
 export function entrada(ui, { toque, segura }) {
   const pos = e => { const r = ui.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 300, y: (e.clientY - r.top) / r.height * 190 }; };
-  let active=null;const dn=e=>{e.preventDefault();e.stopPropagation();if(document.hidden||active!==null)return;active=e.pointerId;segura?.(true);toque?.(e.currentTarget===ui.cv?pos(e):null);};
+  let active=null;const dn=e=>{if(ui.phase!=='play')return;e.preventDefault();e.stopPropagation();if(document.hidden||active!==null||e.button!==0)return;active=e.pointerId;segura?.(true);toque?.(e.currentTarget===ui.cv?pos(e):null);};
   const up=e=>{if(e?.pointerId!=null&&active!==null&&e.pointerId!==active)return;active=null;segura?.(false);};
   for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} dn(e); }); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);t.addEventListener('lostpointercapture',up); t.addEventListener('contextmenu', e => e.preventDefault()); }
-  const kd = e => { if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ui.el.querySelector('.mgx')?.click();return;}if ([' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat&&!document.hidden&&active===null) { active='keyboard';segura?.(true); toque?.(null); } } };
+  const kd = e => { if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ui.el.querySelector('.mgx')?.click();return;}if (ui.phase==='play' && !e.target?.closest?.('.mgx,.mgPause') && [' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat&&!document.hidden&&active===null) { active='keyboard';segura?.(true); toque?.(null); } } };
   const ku = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)&&active==='keyboard')up(); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
-  const hidden=()=>{if(document.hidden)up();};addEventListener('blur',up);document.addEventListener('visibilitychange',hidden);
+  ui.el.addEventListener('gp:release',up); const hidden=()=>{if(document.hidden)up();};addEventListener('blur',up);document.addEventListener('visibilitychange',hidden);
   return () => { up();removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);removeEventListener('blur',up);document.removeEventListener('visibilitychange',hidden); };
 }
 const fx = []; // partículas
-export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) { const c = P.c; if (c) { c.save(); c.globalAlpha = Math.min(1, f.t * 2.2); c.fillStyle = f.c; c.shadowColor = f.c; c.shadowBlur = 4; c.beginPath(); c.arc(f.x, f.y, 1.1 + f.t * 1.6, 0, 7); c.fill(); c.restore(); } else P(f.x, f.y, 2, 2, f.c); } } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
-export const estoura = (x, y, cor, n = 10) => { for (let i = 0; i < n; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
+export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) { const c = P.c; if (c) { c.save(); c.globalAlpha = Math.min(1, f.t * 2.2); c.fillStyle = f.c; c.shadowColor = f.c; c.shadowBlur = lightActivities ? 0 : 4; c.beginPath(); c.arc(f.x, f.y, 1.1 + f.t * 1.6, 0, 7); c.fill(); c.restore(); } else P(f.x, f.y, 2, 2, f.c); } } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
+export const estoura = (x, y, cor, n = 10) => { for (let i = 0, limit = lightActivities ? 8 : 42; i < n && fx.length < limit; i++) fx.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 140, t: 0.5 + Math.random() * 0.4, c: cor }); };
 
 // ---- canvas HD comum aos mini-games: desenho suave, coordenadas continuam 300 x 190 ----
-const KHD = 3;
-export function hd(ui) { ui.cv.width = 300 * KHD; ui.cv.height = 190 * KHD; ui.cv.style.imageRendering = 'auto'; const c = ui.c; c.setTransform(KHD, 0, 0, KHD, 0, 0); c.imageSmoothingEnabled = true; return c; }
-const hdReset = c => c.setTransform(KHD, 0, 0, KHD, 0, 0);
+export function hd(ui) {
+  const scale = ui.light ? 1 : 2;
+  ui.cv.width = 300 * scale;
+  ui.cv.height = 190 * scale;
+  ui.cv.style.imageRendering = 'auto';
+  hdReset(ui.c);
+  ui.c.imageSmoothingEnabled = true;
+  return ui.c;
+}
+export function hdReset(c) {
+  const scale = c.canvas.width / 300;
+  c.setTransform(scale, 0, 0, scale, 0, 0);
+}
 export function rotulo(c, t, x, y, cor = '#FFFFFF', tam = 12, al = 'center', borda = '#0B1730') { c.save(); c.font = `800 ${tam}px Montserrat,system-ui,sans-serif`; c.textAlign = al; c.lineJoin = 'round'; c.lineWidth = Math.max(2, tam / 4); c.strokeStyle = borda; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); }
 export function caixa(c, x, y, w, h, r, cor) { c.fillStyle = cor; c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); c.fill(); }
 // placar padrão: número grande + linha de baixo (recorde, metros, erros…)
@@ -71,7 +163,7 @@ const fimMsg = (pts, recorde) => pts > recorde && recorde > 0 ? ' 🏆 <b>NOVO R
 // arrebenta se ficar no vermelho por um instante. Quem perde 2 seguidas ganha "sorte de pescador" na próxima.
 export function pescar(som = () => {}, op = {}) {
   return new Promise(resolve => {
-    const ui = overlay('🎣 Pescaria', 'SEGURA PRA PUXAR');
+    const ui = overlay('🎣 Pescaria', 'SEGURA PRA PUXAR', { ready: true });
     const pool = op.ilha ? [...PEIXES, CHERNE] : PEIXES;
     const mult = (op.vara ? 1.7 : 1) * (op.pier ? 1.5 : 1) * (op.ilha ? 1.8 : 1), peso = p => p.peso * (p.raro !== 'comum' ? mult : 1);
     let tot = 0; pool.forEach(p => (tot += peso(p)));
@@ -81,12 +173,12 @@ export function pescar(som = () => {}, op = {}) {
     const sorte = falhas >= 2;
     const forca = peixe.forca * (0.85 + (cm - peixe.cm[0]) / (peixe.cm[1] - peixe.cm[0] + 1) * 0.4) * (op.vara ? 0.82 : 1) * (sorte ? 0.75 : 1);
     let fase = 'espera', t0 = gameNow(), espera = 1000 + Math.random() * 1700, cedo = 0, puxando = false, tensao = 0.1, progresso = 0.3, fx0 = 170,
-      arrancada = 0, aviso = 0, vermelho = 0, fim = false, raf, last = gameNow();
+      arrancada = 0, aviso = 0, vermelho = 0, fim = false, last = gameNow();
     const janela=peixe.id==='marlim'?1550:2000;
     const registra = ok => { try { localStorage.setItem('gp_pesca_falhas', ok ? '0' : String(falhas + 1)); } catch {} };
-    let endTimer=null,result=null;
-    const finish=onceResult(v=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve(v);});
-    const acaba=ok=>{if(fim)return;fim=true;puxando=false;registra(ok);result=ok?{...peixe,cm}:null;endTimer=setTimeout(()=>finish(result),ok?2300:1800);};
+    let result=null;
+    const finish=onceResult(v=>{fim=true;off();ui.close();resolve(v);});
+    const acaba=ok=>{if(fim)return;fim=true;puxando=false;registra(ok);result=ok?{...peixe,cm}:null;ui.result(()=>finish(result));};
     ui.el.querySelector('.mgx').onclick=()=>finish(result);
     ui.msg(sorte ? '🍀 <b>Sorte de pescador!</b> Esse vai ser mais manso. Espera a boia <b>afundar</b>…' : 'Espera a boia <b>afundar</b>… beliscada não conta!');
     let segurando = false;
@@ -115,7 +207,7 @@ export function pescar(som = () => {}, op = {}) {
       let g = c.createLinearGradient(0, 60, 0, 190); g.addColorStop(0, '#2A9CC0'); g.addColorStop(.3, '#1D7F9E'); g.addColorStop(1, '#0A4262'); c.fillStyle = g; c.fillRect(0, 60, 300, 130);
       c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(0, 60, 300, .8);
       c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = .7; for (let i = 0; i < 6; i++) { const yy = 67 + i * 9; c.beginPath(); for (let x = 0; x <= 300; x += 6) c.lineTo(x, yy + Math.sin(x / 16 + t * (1 + i * .25) + i)); c.stroke(); }
-      c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const x = 90 + i * 55 + Math.sin(t * .5 + i) * 8; g = c.createLinearGradient(0, 100, 0, 190); g.addColorStop(0, 'rgba(120,220,255,.08)'); g.addColorStop(1, 'rgba(120,220,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x, 100); c.lineTo(x + 10, 100); c.lineTo(x + 28, 190); c.lineTo(x + 4, 190); c.fill(); } c.restore();
+      c.save(); c.globalCompositeOperation = 'lighter'; for (let i = 0; i < (ui.light ? 0 : 4); i++) { const x = 90 + i * 55 + Math.sin(t * .5 + i) * 8; g = c.createLinearGradient(0, 100, 0, 190); g.addColorStop(0, 'rgba(120,220,255,.08)'); g.addColorStop(1, 'rgba(120,220,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(x, 100); c.lineTo(x + 10, 100); c.lineTo(x + 28, 190); c.lineTo(x + 4, 190); c.fill(); } c.restore();
       let by = 92 + Math.sin(t * 3) * 2, belisca = false;
       if (fase === 'espera') {
         const k = (now - t0) / espera;
@@ -192,28 +284,27 @@ export function pescar(som = () => {}, op = {}) {
         if (peixe.raro !== 'comum') rotulo(c, peixe.raro.toUpperCase(), 150, 164, peixe.raro === 'LENDÁRIO' ? '#FF8CFF' : '#7FD8FF', 9);
       }
       particulas(P, dt);
-      raf = gameFrame(draw);
+      ui.frame(draw);
     };
-    raf = gameFrame(draw);
+    ui.frame(draw);
   });
 }
 
 // ================= FRESCOBOL 2.0: perfeito, combo e bola alta =================
 export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
   return new Promise(resolve => {
-    const ui = overlay('🏓 Frescobol na areia');
+    const ui = overlay('🏓 Frescobol na areia', 'REBATER', { ready: true });
     // canvas em alta resolução: desenho suave (não pixelado), coordenadas continuam 300 x 190
-    const K = 3; ui.cv.width = 300 * K; ui.cv.height = 190 * K; ui.cv.style.imageRendering = 'auto';
-    const c = ui.c; c.setTransform(K, 0, 0, K, 0, 0); c.imageSmoothingEnabled = true;
-    let hits = 0, pontos = 0, combo = 0, perfeitos = 0, dur = 1100, t0 = gameNow() + 900, vindo = true, fim = false, raf, parX = 150, voceX = 140, alta = false, aviso = null, last = gameNow();
+    const c = hd(ui);
+    let hits = 0, pontos = 0, combo = 0, perfeitos = 0, dur = 1100, t0 = gameNow() + 900, vindo = true, fim = false, parX = 150, voceX = 140, alta = false, aviso = null, last = gameNow();
     let dPar = parX, dVoce = voceX, swingV = 0, swingP = 0, rastro = [], flash = 0, novoRec = false;
     const eu = look || { skin: '#E8B48F', hair: '#3B2A1E', hs: 'curto', shirt: '#2EC4B6', pants: '#2C3E50', shoes: '#F2F2F2', hatT: 'bone', hatColor: '#FFD166', oculos: 'nenhum', acc: 'nenhum', fantasia: 'nenhuma', estampa: 'regata', barba: 'nenhuma' };
     const par = { skin: '#C98E66', hair: '#1B1B1B', hs: 'cacheado', shirt: '#FF8C42', estampa: 'regata', pants: '#1A5276', shoes: '#F2F2F2', hatT: 'nenhum', hatColor: '#FFFFFF', oculos: 'escuros', acc: 'nenhum', fantasia: 'nenhuma', barba: 'nenhuma' };
     const durAtual = () => (alta && vindo ? dur * 1.5 : dur);
-    ui.msg('Toque quando a bolinha chegar em <b>você</b>. Quando o anel fechar e ficar <b>dourado</b> é PERFEITO e o combo multiplica!');
-    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve(pontos);});
-    const acabar = t => { fim = true; som('erro'); vib(150); novoRec = pontos > recorde && recorde > 0; ui.msg(`${t} Fim: <b>${pontos}</b> pontos · ${hits} rebatidas · ${perfeitos} perfeitas.${novoRec ? ' 🏆 <b>NOVO RECORDE!</b>' : recorde ? ` Recorde: ${recorde}` : ''}`); endTimer=setTimeout(sair, 2600); };
-    ui.el.querySelector('.mgx').onclick = sair;
+    ui.msg('Toque quando o anel fechar sobre a bola. Acerte no dourado para aumentar o combo.');
+    const sair=onceResult(complete=>{fim=true;off();ui.close();resolve(complete ? { pontos, hits, perfeitos } : null);});
+    const acabar = t => { fim = true; som('erro'); vib(150); novoRec = pontos > recorde && recorde > 0; ui.msg(`${t} Fim: <b>${pontos}</b> pontos · ${hits} rebatidas · ${perfeitos} perfeitas.${novoRec ? ' 🏆 <b>NOVO RECORDE!</b>' : recorde ? ` Recorde: ${recorde}` : ''}`); ui.result(()=>sair(true)); };
+    ui.el.querySelector('.mgx').onclick = () => sair(fim);
     const off = entrada(ui, { toque: () => {
       if (fim) return; swingV = 1;
       if (!vindo) return;
@@ -224,9 +315,9 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
         hits++; combo = perf ? combo + 1 : 0; if (perf) perfeitos++;
         pontos += perf ? 2 * (1 + Math.min(combo, 10)) : 1;
         aviso = { t: gameNow(), txt: perf ? (combo > 1 ? `PERFEITO x${combo}` : 'PERFEITO!') : 'BOA!', cor: perf ? '#FFD166' : '#FFFFFF' };
-        som(perf ? 'concha' : 'oi'); vib(perf ? 35 : 15); estoura(dVoce + 10, 140, perf ? '#FFD166' : '#FFFFFF', perf ? 14 : 6); if (perf) flash = 1;
+        som(perf ? 'concha' : 'oi'); vib(perf ? 35 : 15); estoura(dVoce + 10, 140, perf ? '#FFD166' : '#FFFFFF', perf ? 14 : 6); if (perf && !ui.light) flash = 1;
         vindo = false; t0 = gameNow(); dur = Math.max(420, dur * 0.94); parX = 70 + Math.random() * 160; alta = Math.random() < 0.18;
-      } else if (k >= 0.55) acabar('😅 Afobou! Bateu no vento.');
+      } else if (k >= 0.55) acabar('Toque um pouco mais tarde, quando a bola chegar.');
     } });
     // ---- cenário ----
     const nuvens = [[40, 14, 1], [180, 9, .7], [250, 20, .9]];
@@ -261,7 +352,7 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
     const boneco = (x, y, s, o, ts, andando) => { c.save(); c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(x, y, 4.2 * s, 1.4 * s, 0, 0, 7); c.fill(); c.translate(x, y); c.scale(s, s); desenharBonecoHD(c, 0, 0, o, ts, { walk: andando }); c.restore(); };
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; const ts = now / 1000;
-      c.setTransform(K, 0, 0, K, 0, 0); cena(now, ts);
+      hdReset(c); cena(now, ts);
       // os dois andam até onde a bola vai
       const vP = parX - dPar, vV = voceX - dVoce; dPar += vP * Math.min(1, dt * 5); dVoce += vV * Math.min(1, dt * 6);
       swingV = Math.max(0, swingV - dt * 5); swingP = Math.max(0, swingP - dt * 5);
@@ -298,26 +389,26 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
       c.fillStyle = '#FFD166'; c.font = 'bold 18px Montserrat,system-ui,sans-serif'; c.textAlign = 'left'; c.fillText(String(pontos), 13, 171); c.fillStyle = '#B8E0D2'; c.font = '700 8px Montserrat,system-ui,sans-serif'; c.fillText(recorde ? `recorde ${recorde}` : `${hits} rebatidas`, 13, 180);
       if (combo > 1) { c.fillStyle = 'rgba(230,57,70,.85)'; c.beginPath(); c.roundRect ? c.roundRect(236, 150, 58, 34, 6) : c.rect(236, 150, 58, 34); c.fill(); c.fillStyle = '#FFFFFF'; c.font = 'bold 16px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(`🔥x${combo}`, 265, 172); }
       c.restore();
-      c.setTransform(1, 0, 0, 1, 0, 0); c.scale(K, K); particulas(ui.P, dt);
-      raf = gameFrame(draw);
+      hdReset(c); particulas(ui.P, dt);
+      ui.frame(draw);
     };
-    raf = gameFrame(draw);
+    ui.frame(draw);
   });
 }
 
 // ================= SURF na Guaibura: pule as pedras, pegue conchas =================
 export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
   return new Promise(resolve => {
-    const ui = overlay('🏄 Surf na Guaibura', 'PULA!');
+    const ui = overlay('🏄 Surf na Guaibura', 'PULAR', { ready: true });
     const c = hd(ui), eu = look || LOOK_PADRAO;
-    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, raf, last = gameNow(), t0 = gameNow(), quedaT = 0, tilt = 0;
+    let y = 0, vy = 0, noAr = false, vel = 110, dist = 0, conchas = 0, obs = [], prox = 1.2, fim = false, last = gameNow(), t0 = gameNow(), quedaT = 0, tilt = 0;
     const spray = [], pop = [];
     const pts = () => Math.round(dist / 10) + conchas * 5;
     const onda = (x, t) => 120 + Math.sin(x * 0.04 + t * 3) * 6;
-    ui.msg('Toque pra <b>pular</b> as pedras e as boias. Conchas no ar valem pontos. A onda acelera!');
-    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos: pts(), conchas });});
-    const bater = () => { fim = true; quedaT = gameNow(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); endTimer=setTimeout(sair, 2400); };
-    ui.el.querySelector('.mgx').onclick = sair;
+    ui.msg('Pule pedras e boias quando chegarem perto da prancha. Conchas no ar valem 5 pontos.');
+    const sair=onceResult(complete=>{fim=true;off();ui.close();resolve(complete ? { pontos: pts(), conchas } : null);});
+    const bater = () => { fim = true; quedaT = gameNow(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas). Pule quando o obstáculo estiver a uma prancha de distância.${fimMsg(pts(), recorde)}`); ui.result(()=>sair(true)); };
+    ui.el.querySelector('.mgx').onclick = () => sair(fim);
     const off = entrada(ui, { toque: () => { if (fim) return; if (!noAr) { vy = 230; noAr = true; som('oi'); vib(10); for (let i = 0; i < 8; i++) spray.push({ x: 66 + Math.random() * 14, y: 122, vx: -30 - Math.random() * 50, vy: -40 - Math.random() * 60, t: .5 }); } } });
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -388,27 +479,27 @@ export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
       caixa(c, 226, 6, 68, 32, 6, 'rgba(11,23,48,.72)'); rotulo(c, `🐚 ${conchas}`, 260, 21, '#FFD1DC', 12); c.save(); c.font = '700 8px Montserrat,system-ui,sans-serif'; c.textAlign = 'center'; c.fillStyle = '#B8E0D2'; c.fillText(`onda ${(vel / 110).toFixed(1)}x`, 260, 33); c.restore();
       if (!fim && t < 3.2 && Math.sin(t * 6) > -.3) rotulo(c, 'TOQUE = PULAR', 170, 62, '#FFFFFF', 12);
       particulas(P, dt);
-      raf = gameFrame(draw);
+      ui.frame(draw);
     };
-    raf = gameFrame(draw);
+    ui.frame(draw);
   });
 }
 
 // ================= CAÇA AOS CARANGUEJOS na Areia Preta (25 s) =================
 export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
   return new Promise(resolve => {
-    const ui = overlay('🦀 Caça aos caranguejos', 'TOQUE NOS CARANGUEJOS');
+    const ui = overlay('🦀 Caça aos caranguejos', 'TOQUE NOS CARANGUEJOS', { ready: true });
     const c = hd(ui);
     const tocas = []; for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) tocas.push({ x: 45 + i * 70, y: 66 + j * 44, ate: 0, de: 0, ouro: false, pego: 0 });
-    let pontos = 0, erros = 0, combo = 0, fim = false, raf, t0 = gameNow(), last = t0, prox = 0;
+    let pontos = 0, erros = 0, combo = 0, fim = false, t0 = gameNow(), last = t0, prox = 0;
     const pop = [], furos = [];
     const DUR = 25;
     ui.msg('Toque nos caranguejos antes que eles se escondam. O <b style="color:#B8860B">dourado</b> vale 5! A cada 5 sem errar: <b>+3</b>.');
-    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos });});
-    ui.el.querySelector('.mgx').onclick = sair;
+    const sair=onceResult(complete=>{fim=true;off();ui.close();resolve(complete ? { pontos } : null);});
+    ui.el.querySelector('.mgx').onclick = () => sair(fim);
     const off = entrada(ui, { toque: p => {
       if (fim || !p) return; const now = gameNow();
-      const tc=nearestTarget(tocas,p,28,t=>t.ate>now);
+      const tc=nearestTarget(tocas,p,31,t=>t.ate>now);
       if (tc) { const v = tc.ouro ? 5 : 1; pontos += v; combo++; tc.ate = 0; tc.pego = now; tc.foiOuro = tc.ouro; som(tc.ouro ? 'missao' : 'concha'); vib(tc.ouro ? 40 : 15); estoura(tc.x, tc.y, tc.ouro ? '#FFD166' : '#E63946', tc.ouro ? 14 : 7);
         pop.push({ x: tc.x, y: tc.y - 14, txt: '+' + v, t: now, cor: tc.ouro ? '#FFD166' : '#FFFFFF', tam: tc.ouro ? 13 : 10 });
         if (combo % 5 === 0) { pontos += 3; pop.push({ x: 150, y: 60, txt: `COMBO x${combo}  +3`, t: now, cor: '#7CF29A', tam: 13 }); } }
@@ -437,7 +528,7 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
       const esp = 26 + Math.sin(t * 1.3) * 2;
       g = c.createLinearGradient(0, esp, 0, 190); g.addColorStop(0, '#24212A'); g.addColorStop(.1, '#35313A'); g.addColorStop(1, '#46414B'); c.fillStyle = g; c.fillRect(0, esp, 300, 190 - esp);
       c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.moveTo(0, esp - 2); for (let x = 0; x <= 300; x += 5) c.lineTo(x, esp + Math.sin(x / 9 + t * 2) * 1.3); c.lineTo(300, esp - 3); c.fill();
-      for (let i = 0; i < 90; i++) { const x = (i * 47) % 300, yy = 36 + (i * 29) % 152, a = Math.max(0, Math.sin(t * 2.2 + i * 1.3)); if (a < .2) continue; c.fillStyle = i % 3 ? `rgba(232,226,208,${a * .5})` : `rgba(156,246,200,${a * .8})`; c.beginPath(); c.arc(x, yy, .5 + a * .4, 0, 7); c.fill(); }
+      for (let i = 0; i < (ui.light ? 16 : 48); i++) { const x = (i * 47) % 300, yy = 36 + (i * 29) % 152, a = Math.max(0, Math.sin(t * 2.2 + i * 1.3)); if (a < .2) continue; c.fillStyle = i % 3 ? `rgba(232,226,208,${a * .5})` : `rgba(156,246,200,${a * .8})`; c.beginPath(); c.arc(x, yy, .5 + a * .4, 0, 7); c.fill(); }
       c.fillStyle = 'rgba(120,112,128,.45)'; for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse((i * 83) % 300, 40 + (i * 61) % 145, 1.6 + i % 3, 1 + (i % 2) * .6, 0, 0, 7); c.fill(); }
       for (const tc of tocas) {
         c.fillStyle = '#524C58'; c.beginPath(); c.ellipse(tc.x, tc.y + 7, 17, 6, 0, 0, 7); c.fill();
@@ -449,15 +540,15 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
       for (const f of furos) { const e = (now - f.t) / 350; if (e > 1) continue; c.strokeStyle = `rgba(200,190,170,${1 - e})`; c.lineWidth = 1; c.beginPath(); c.ellipse(f.x, f.y, 3 + e * 10, (3 + e * 10) * .5, 0, 0, 7); c.stroke(); }
       while (furos.length && now - furos[0].t > 350) furos.shift();
       pops(c, pop, now);
-      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).${fimMsg(pontos, recorde)}`); endTimer=setTimeout(sair, 2400); }
+      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).${fimMsg(pontos, recorde)}`); ui.result(()=>sair(true)); }
       placar(c, pontos, recorde ? `recorde ${recorde}` : `${erros} erros`);
       caixa(c, 90, 12, 150, 9, 4.5, 'rgba(11,23,48,.8)'); caixa(c, 92, 14, Math.max(4, 146 * resta / DUR), 5, 2.5, resta < 5 ? '#E63946' : resta < 10 ? '#FFD166' : '#27AE60');
       rotulo(c, `${Math.ceil(resta)}s`, 290, 21, resta < 5 ? '#FF5A5F' : '#FFFFFF', 12, 'right');
       if (combo >= 2) rotulo(c, `🔥 ${combo}`, 165, 34, '#FFD166', 10);
       particulas(P, dt);
-      raf = gameFrame(draw);
+      ui.frame(draw);
     };
-    raf = gameFrame(draw);
+    ui.frame(draw);
   });
 }
 
@@ -470,24 +561,24 @@ export const PREMIOS_ROLETA = [
 const PESOS_ROLETA = [26, 20, 14, 12, 8, 14, 5, 1];
 export function roleta(som = () => {}) {
   return new Promise(resolve => {
-    const ui = overlay('🎡 Roleta da sorte', 'GIRAR!');
+    const ui = overlay('🎡 Roleta da sorte', 'GIRAR!', { pause: true });
     const c = hd(ui);
     const tot = PESOS_ROLETA.reduce((a, b) => a + b, 0); let r = Math.random() * tot, alvo = 0; for (let i = 0; i < PESOS_ROLETA.length; i++) { if ((r -= PESOS_ROLETA[i]) < 0) { alvo = i; break; } }
     const N = PREMIOS_ROLETA.length, fatia = Math.PI * 2 / N, CX = 150, CY = 99, R = 72;
-    let girando = false, ang = 0, t0 = 0, fim = false, raf, tique = 0, fimT = 0, last = gameNow();
+    let girando = false, ang = 0, t0 = 0, fim = false, tique = 0, fimT = 0, last = gameNow();
     const confete = [];
     const final = Math.PI * 2 * 6 + (Math.PI * 1.5 - (alvo + 0.5) * fatia);
     ui.msg('Um giro grátis por dia. Boa sorte!');
-    let endTimer=null;const finish=onceResult(v=>{clearTimeout(endTimer);off();cancelAnimationFrame(raf);ui.close();resolve(v);});
-    ui.el.querySelector('.mgx').onclick = () => { if (girando && !fim) return;finish(fim?PREMIOS_ROLETA[alvo]:null); };
+    const finish=onceResult(v=>{off();ui.close();resolve(v);});
+    ui.el.querySelector('.mgx').onclick = () => { finish(girando ? PREMIOS_ROLETA[alvo] : null); };
     const off = entrada(ui, { toque: () => { if (girando) return; girando = true; t0 = gameNow(); som('motor'); ui.el.querySelector('.mgbtn').style.visibility = 'hidden'; } });
     const clarear = (hex, f) => { const n = parseInt(hex.slice(1), 16), m = v => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
     const draw = now => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; const ts = now / 1000;
       if (girando && !fim) { const k = Math.min(1, (now - t0) / 3800), e = 1 - Math.pow(1 - k, 3), antes = ang; ang = final * e;
         if (Math.floor(antes / fatia) !== Math.floor(ang / fatia)) { som('oi'); vib(5); tique = 1; }
-        if (k >= 1) { fim = true; fimT = now; som('missao'); vib([50, 40, 120]); estoura(CX, CY, '#FFD166', 24); for (let i = 0; i < 70; i++) confete.push({ x: CX, y: CY, vx: (Math.random() - .5) * 260, vy: -60 - Math.random() * 160, a: Math.random() * 6, va: (Math.random() - .5) * 14, cor: PREMIOS_ROLETA[i % N].cor, t: 2.4 });
-          ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); endTimer=setTimeout(()=>finish(PREMIOS_ROLETA[alvo]),2800); } }
+        if (k >= 1) { fim = true; fimT = now; som('missao'); vib([50, 40, 120]); estoura(CX, CY, '#FFD166', 24); for (let i = 0; i < (ui.light ? 0 : 24); i++) confete.push({ x: CX, y: CY, vx: (Math.random() - .5) * 260, vy: -60 - Math.random() * 160, a: Math.random() * 6, va: (Math.random() - .5) * 14, cor: PREMIOS_ROLETA[i % N].cor, t: 2.4 });
+          ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); ui.result(()=>finish(PREMIOS_ROLETA[alvo])); } }
       tique = Math.max(0, tique - dt * 9);
       hdReset(c);
       let g = c.createRadialGradient(CX, CY, 10, CX, CY, 190); g.addColorStop(0, '#24508C'); g.addColorStop(1, '#0A1530'); c.fillStyle = g; c.fillRect(0, 0, 300, 190);
@@ -518,8 +609,8 @@ export function roleta(som = () => {}) {
       for (const f of confete) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 220 * dt; f.vx *= .99; f.a += f.va * dt; f.t -= dt; if (f.t <= 0) continue; c.save(); c.translate(f.x, f.y); c.rotate(f.a); c.globalAlpha = Math.min(1, f.t); c.fillStyle = f.cor; c.fillRect(-2, -1, 4, 2); c.restore(); }
       if (fim) { const e = Math.min(1, (now - fimT) / 300); c.save(); c.globalAlpha = e; c.translate(CX, CY + 30); c.scale(.7 + e * .3, .7 + e * .3); caixa(c, -64, -13, 128, 24, 8, 'rgba(11,23,48,.88)'); rotulo(c, PREMIOS_ROLETA[alvo].n, 0, 5, '#FFD166', 15); c.restore(); }
       particulas(ui.P, dt);
-      raf = gameFrame(draw);
+      ui.frame(draw);
     };
-    raf = gameFrame(draw);
+    ui.frame(draw);
   });
 }

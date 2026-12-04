@@ -1,1 +1,17 @@
-{"version":"multiplayer-1.2","source":"00c32b3","backend":"https://207-244-243-1.sslip.io","features":["persistent-accounts","cloud-save","live-players","global-ranking","static-api-proxy","offline-recovery","session-renewal"],"clientRelease":"hokage-27","clientSource":"2fe91de677b0784c4380b2c38ef7894c586d4a30"}
+{
+  "version": "multiplayer-1.2",
+  "source": "00c32b3",
+  "backend": "https://207-244-243-1.sslip.io",
+  "features": [
+    "persistent-accounts",
+    "cloud-save",
+    "live-players",
+    "global-ranking",
+    "static-api-proxy",
+    "offline-recovery",
+    "session-renewal"
+  ],
+  "clientRelease": "mega-57",
+  "clientVersion": 57,
+  "clientTitle": "Guarapari Pixel · Maré de Memórias"
+}

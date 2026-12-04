@@ -11,3 +11,25 @@ export function desenharJet(ctx,x,y,ang,t,moving,look={}){
  const Q=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
  Q(-2+x,y-8,4,5,'#203A4B');Q(x-3,y-7,6,4,'#FFB64A');Q(x-2,y-12,4,4,look.skin||'#C98E66');Q(x-2.5,y-13,5,2,'#F8E6BA');Q(x+1,y-10,1,1,'#172C3C');
 }
+
+export function jetCourse(world, start) {
+ const y0 = Math.floor(start.y / TS);
+ const rows = [y0, y0 - 5, y0 - 10, y0 - 15, y0 - 20];
+ if (rows.at(-1) < 1) return [];
+ let edge = 0;
+ for (let row = rows.at(-1); row <= y0; row++) edge = Math.max(edge, world.coast[row] + world.sandW[row]);
+ return rows.map((row, i) => ({ x: (Math.min(MAP_W - 2, edge + 2 + (i % 2) * 3) + .5) * TS, y: (row + .5) * TS }))
+  .filter(pos => marJet(world, pos.x, pos.y));
+}
+
+export function drawJetGate(P, point, t) {
+ const { x, y } = point;
+ const bob = Math.sin(t * 5) * 1.3;
+ for (const side of [-1, 1]) {
+  const bx = x + side * 11;
+  P(bx - 2, y + 2, 5, 2, '#83e5e3');
+  P(bx - 2, y - 5 + bob, 5, 7, '#ffcf61');
+  P(bx - 2, y - 2 + bob, 5, 2, '#e95643');
+ }
+ for (let dx = -6; dx <= 6; dx += 4) P(x + dx, y, 2, 1, '#e5fff6');
+}

@@ -2,7 +2,11 @@
 //   Desenvolvimento: node server.js                 -> http://localhost:5178 (inclui rota /__save para gerar imagens/quadros)
 //   Produção:        NODE_ENV=production node server.js  -> só 127.0.0.1, sem /__save, cabeçalhos de segurança
 const http = require('http'), fs = require('fs'), path = require('path');
+const { createHash } = require('node:crypto');
 const root = __dirname;
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const importMap = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)?.[1];
+const importMapHash = importMap == null ? '' : " 'sha256-" + createHash('sha256').update(importMap).digest('base64') + "'";
 const PROD = process.env.NODE_ENV === 'production';
 const port = Number(process.env.PORT || 5178);
 const host = process.env.HOST || (PROD ? '127.0.0.1' : '0.0.0.0');
@@ -11,7 +15,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const SEC = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://guaraparipixel.vercel.app https://esquinas284.github.io https://207-244-243-1.sslip.io wss://207-244-243-1.sslip.io" + (PROD ? '' : ' http://127.0.0.1:5190 http://127.0.0.1:15191 ws://127.0.0.1:15191') + "; frame-ancestors 'self'; base-uri 'self'",
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'" + importMapHash + "; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://guaraparipixel.vercel.app https://esquinas284.github.io https://207-244-243-1.sslip.io wss://207-244-243-1.sslip.io" + (PROD ? '' : ' http://127.0.0.1:5190 http://127.0.0.1:15191 ws://127.0.0.1:15191') + "; frame-ancestors 'self'; base-uri 'self'",
 };
 // nunca servir: código do servidor, pastas internas, arquivos ocultos
 const BLOCK = [/^\/server\.js$/, /^\/_render(\/|$)/, /\/\./, /\/package\.json$/];

@@ -402,9 +402,12 @@ function quadroHD(o,step,bob,hideArms=false){
 }
 // (x, y) = pés no mundo (px do mapa)
 export function desenharBonecoHD(ctx,x,y,o,t=0,op={}){drawSupportFX(ctx,x,y,o,t,op);if(o?.skinPresente==='naruto'||o?.fundador==='naruto')desenharNaruto(ctx,x,y,t,op);else if(o?.supportSkin&&drawSupportSkin(ctx,x,y,o.supportSkin,t,op)){}else if(o?.skinPresente==='kiss')desenharKiss(ctx,x,y,t,op);else desenharBaseHD(ctx,x,y,o,t,op);drawSupportAccessory(ctx,x,y,o,t,op);}
-function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,ang=0,pose=null}={}){
-  const ph=o.ph||0,step=pose?.step??(walk?(Math.sin(t*12+ph)>0?1:-1):0),bob=walk&&!pose&&Math.sin(t*24+ph)>0?1:0;
-  const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX;
+function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,pose=null,stride=null}={}){
+  const phase = stride ?? t * 12 + (o.ph || 0);
+  const step = pose?.step ?? (walk ? (Math.sin(phase) > 0 ? 1 : -1) : 0);
+  const bob = walk && !pose && stride == null && Math.sin(phase * 2) > 0 ? 1 : 0;
+  const lift = walk && stride != null && !pose && corte == null ? Math.sin(phase) ** 2 * .65 : 0;
+  const X = Math.round(x * 2) / 2 - (4 + PADX) * PIX, Y = Math.round(y * 2) / 2 - (BH + PADY) * PIX - lift;
   if(corte==null){ctx.fillStyle='rgba(19,39,48,.16)';ctx.fillRect(x-3,y-.5,6,1.5);ctx.fillStyle='rgba(19,39,48,.24)';ctx.fillRect(x-2,y,4,.5);}
   const c=quadroHD(o,step,bob,!!pose?.arms&&corte==null);
   if (corte == null) ctx.drawImage(c, X, Y, LW * PIX, LH * PIX);

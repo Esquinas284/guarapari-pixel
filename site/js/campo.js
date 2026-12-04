@@ -28,3 +28,37 @@ export function validarRoteiro(v){return !!v&&Object.hasOwn(ROTEIROS,v.job)&&Arr
 export function registrarVisita(v,player,fora){if(!validarRoteiro(v)||!fora||!player||player.modo!=='pe'||!Number.isFinite(player.x)||!Number.isFinite(player.y))return null;const p=v.stops[v.index];if(Math.hypot(player.x-p.x,player.y-p.y)>10)return null;return {...v,index:v.index+1};}
 export function normalizarBusca(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
 export function filtrarPontos(list,q){const n=normalizarBusca(q);return list.filter(p=>!n||normalizarBusca(p.nome+' '+p.label).includes(n));}
+
+const DELIVERY_STOPS = {
+ mercado: { name: 'Mercado do Peixe', parcel: 'Envelope verde', choices: ['Envelope verde', 'Caixa azul', 'Sacola laranja'] },
+ cozinha: { name: 'Panela de Meaípe', parcel: 'Caixa azul', choices: ['Sacola laranja', 'Caixa azul', 'Envelope verde'] },
+ residencia: { name: 'Residência na Praia do Morro', parcel: 'Sacola laranja', choices: ['Caixa azul', 'Envelope verde', 'Sacola laranja'] }
+};
+
+export function deliveryRun(points, allowed) {
+ const stops = ['mercado', 'cozinha', 'residencia'].map(id => {
+  const point = points.find(p => p.id === id);
+  if (!point) return null;
+  const actual = allowed(point);
+  return actual ? { id, x: actual.x, y: actual.y } : null;
+ });
+ return stops.every(Boolean) ? { stops, index: 0, errors: 0 } : null;
+}
+
+export function deliveryStop(run) {
+ if (!run || !Array.isArray(run.stops) || run.stops.length !== 3 || !Number.isInteger(run.index)) return null;
+ const point = run.stops[run.index];
+ if (!point || !Object.hasOwn(DELIVERY_STOPS, point.id) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+ return { ...point, ...DELIVERY_STOPS[point.id] };
+}
+
+export function deliveryAnswer(run, player, choice, outdoors) {
+ const stop = deliveryStop(run);
+ if (!stop || !outdoors || player?.modo !== 'pe' || Math.hypot(player.x - stop.x, player.y - stop.y) > 13 || !stop.choices.includes(choice)) return null;
+ const correct = choice === stop.parcel;
+ return {
+  ...run,
+  index: run.index + Number(correct),
+  errors: Math.max(0, Number(run.errors) || 0) + Number(!correct)
+ };
+}

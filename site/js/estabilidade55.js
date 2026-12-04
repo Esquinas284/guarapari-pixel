@@ -4,7 +4,13 @@ export function activeClock(source,hidden=false){
  return {now:()=>Math.max(0,(paused??source())-offset),pause(v){if(v&&paused===null)paused=source();else if(!v&&paused!==null){offset+=Math.max(0,source()-paused);paused=null;}},get paused(){return paused!==null;}};
 }
 const clock=activeClock(()=>performance.now(),typeof document!=='undefined'&&document.hidden);
-if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>clock.pause(document.hidden));
+let manualPause = false;
+const syncPause = () => clock.pause(manualPause || document.hidden);
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', syncPause);
+export function pauseActivity(value) {
+ manualPause = value;
+ syncPause();
+}
 export const gameNow=()=>clock.now();
 export const gameFrame=fn=>requestAnimationFrame(()=>fn(gameNow()));
 const num=v=>Number.isFinite(Number(v))?Math.max(0,Math.floor(Number(v))):0;

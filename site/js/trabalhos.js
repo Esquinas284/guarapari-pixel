@@ -1,9 +1,9 @@
-import {gameNow,gameFrame,nearestTarget} from './estabilidade55.js';
+import {gameNow,nearestTarget} from './estabilidade55.js';
 import {suspectDescription} from './policia56.js';
-import {gridMove,puzzleProgress,nextIngredient,ROUTE_LAYOUTS} from './profissoes-extra.js';
+import {gridMove,puzzleProgress,ROUTE_LAYOUTS} from './profissoes-extra.js';
 // Jogos de trabalho de Guarapari Pixel: cada profissão tem o seu. Ficam mais difíceis com o nível da profissão (nv 1–10).
 // Todos devolvem { pontos, estrelas (0–3), max } ou null se a pessoa fechar. Toque no desenho (canvas) ou no botão.
-import { overlay, entrada, particulas, estoura, vib, hd, caixa } from './minigames.js';
+import { overlay, entrada, particulas, estoura, vib, hd, hdReset, caixa } from './minigames.js';
 import { desenharBonecoHD } from './boneco.js';
 import { fundo, painelVidro, balao, barraTempo, chama, fumaca, janela, nota, alvoNota, feixes, boia, banhista, andar } from './cenarios-hd.js';
 let CTX = null; // canvas HD do jogo aberto (pros bonecos)
@@ -17,7 +17,7 @@ const estrelasDe = (pontos, max) => (pontos >= max * 0.85 ? 3 : pontos >= max * 
 // moldura comum: abre, roda o desenho, fecha com o resultado
 function jogo(titulo, ajuda, som, criar) {
   return new Promise(resolve => {
-    const ui = overlay(titulo, 'TOQUE NO DESENHO');
+    const ui = overlay(titulo, 'TOQUE NO DESENHO', { ready: true });
     const btn = ui.el.querySelector('.mgbtn'); btn.style.display = 'none';
     // desenho em alta: mesmas coordenadas 300 x 190, letra moderna (Montserrat) e bonecos HD
     const c = hd(ui); CTX = c;
@@ -25,20 +25,20 @@ function jogo(titulo, ajuda, som, criar) {
     ui.txt = (t, x, y, cor = '#FFFFFF', tam = 12, al = 'center') => { const e = escura(cor); c.save(); c.font = `800 ${Math.round(tam * 1.35)}px Montserrat,system-ui,sans-serif`; c.textAlign = al; c.lineJoin = 'round';
       c.lineWidth = e ? 1.6 : Math.max(2.4, tam * .45); c.strokeStyle = e ? 'rgba(255,255,255,.85)' : '#0B1730'; c.strokeText(t, x, y); c.fillStyle = cor; c.fillText(t, x, y); c.restore(); };
     const st = { fim: false };
-    let raf, last = gameNow(), off, finalTimer, closed=false,finalResult=null;
-    const sair = r => { if(closed)return;closed=true;clearTimeout(finalTimer);off?.();cancelAnimationFrame(raf);ui.close();resolve(r); };
+    let last = gameNow(), off, closed = false, finalResult = null;
+    const sair = r => { if(closed)return;closed=true;off?.();ui.close();resolve(r); };
     ui.el.querySelector('.mgx').onclick = () => sair(finalResult);
     const acabar = (pontos, max, txt) => {
       if (st.fim) return; st.fim = true;
       const estrelas = estrelasDe(pontos, max); som(estrelas >= 2 ? 'missao' : estrelas ? 'concha' : 'erro'); vib(estrelas >= 2 ? [40, 40, 90] : 60);
       ui.msg(`${txt || 'Fim de turno!'} <b>${pontos}</b> pontos · ${'⭐'.repeat(estrelas)}${'☆'.repeat(3 - estrelas)}`);
-      finalResult={pontos,estrelas,max};finalTimer=setTimeout(()=>sair(finalResult),2300);
+      finalResult={pontos,estrelas,max};ui.result(() => sair(finalResult));
     };
     ui.msg(ajuda);
     const g = criar(ui, st, acabar);
     off = entrada(ui, { toque: p => { if (!st.fim) g.toque?.(p); } });
-    const loop = now => { if(closed||!ui.el.isConnected){sair(finalResult);return;}const dt = Math.min(0.05, (now - last) / 1000); last = now; c.setTransform(3, 0, 0, 3, 0, 0); c.textAlign = 'center'; g.draw(dt, now / 1000); particulas(ui.P, dt); raf = gameFrame(loop); };
-    raf = gameFrame(loop);
+    const loop = now => { if(closed||!ui.el.isConnected){sair(finalResult);return;}const dt = Math.min(0.05, (now - last) / 1000); last = now; hdReset(c); c.textAlign = 'center'; g.draw(dt, now / 1000); particulas(ui.P, dt); ui.frame(loop); };
+    ui.frame(loop);
   });
 }
 // botão desenhado no canvas: arredondado, com degradê, brilho e sombra
@@ -62,13 +62,15 @@ function pessoa(P, x, y, { pele = '#E8B48F', camisa = '#2E86C1', cabelo = '#3B2A
 
 // ================= MÉDICO: consultório do Posto de Saúde =================
 const CASOS = [
-  { s: '🤒', txt: 'Febre alta', cura: 'Remédio', e: '💊' }, { s: '🩸', txt: 'Joelho ralado', cura: 'Curativo', e: '🩹' },
-  { s: '😮‍💨', txt: 'Tosse sem parar', cura: 'Xarope', e: '🍯' }, { s: '🤧', txt: 'Alergia', cura: 'Antialérgico', e: '💉' },
-  { s: '🦴', txt: 'Braço quebrado', cura: 'Gesso', e: '🦴' }, { s: '🥵', txt: 'Muito sol na praia', cura: 'Soro e sombra', e: '💧' },
-  { s: '🦷', txt: 'Dor de dente', cura: 'Dentista', e: '🦷' }, { s: '🪼', txt: 'Queimadura de água-viva', cura: 'Vinagre', e: '🧴' },
+  { s: '📅', txt: 'Veio marcar um horário', cura: 'Agenda', e: '📅' },
+  { s: '🗂️', txt: 'Trouxe uma ficha antiga', cura: 'Arquivo', e: '🗂️' },
+  { s: '🪪', txt: 'Primeira vez no posto', cura: 'Cadastro', e: '🪪' },
+  { s: '🔔', txt: 'Já tem hora marcada', cura: 'Recepção', e: '🔔' },
+  { s: '🏥', txt: 'Procura a sala de jogos', cura: 'Oficina', e: '🎨' },
+  { s: '🗺️', txt: 'Quer conhecer o prédio', cura: 'Informações', e: '🗺️' },
 ];
 export function consulta(som = () => {}, nv = 1) {
-  return jogo('🩺 Consultório', 'Leia o que o paciente tem e toque no <b>tratamento certo</b>. Rápido dá bônus!', som, (ui, st, acabar) => {
+  return jogo('🩺 Consultório', 'Leia o pedido do visitante fictício e escolha o <b>setor do posto</b>. Rápido dá bônus!', som, (ui, st, acabar) => {
     const N = 6, tempo = Math.max(2.6, 6 - nv * 0.32); let i = 0, pontos = 0, t0 = gameNow(), caso, ops, aviso = null, entra = 0;
     const novo = () => { caso = sorteia(CASOS); ops = embaralha([caso, ...embaralha(CASOS.filter(c => c !== caso)).slice(0, nv >= 5 ? 3 : 2)]); t0 = gameNow(); entra = 0; };
     novo();
@@ -77,7 +79,7 @@ export function consulta(som = () => {}, nv = 1) {
       toque(p) {
         const r = rects().find(r => dentro(p, r)); if (!r) return;
         const ok = r.o === caso, rapido = 1 - Math.min(1, (gameNow() - t0) / 1000 / tempo);
-        if (ok) { const g = 10 + Math.round(rapido * 10); pontos += g; som('concha'); vib(20); estoura(150, 70, '#27AE60', 12); aviso = { t: gameNow(), txt: `+${g} curou!`, cor: '#27AE60' }; }
+        if (ok) { const g = 10 + Math.round(rapido * 10); pontos += g; som('concha'); vib(20); estoura(150, 70, '#27AE60', 12); aviso = { t: gameNow(), txt: `+${g} encaminhado`, cor: '#27AE60' }; }
         else { som('erro'); vib(80); aviso = { t: gameNow(), txt: `era ${caso.cura}`, cor: '#E63946' }; }
         if (++i >= N) acabar(pontos, N * 20, 'Turno no Posto acabou!'); else novo();
       },
@@ -90,7 +92,7 @@ export function consulta(som = () => {}, nv = 1) {
         c.font = '22px sans-serif'; c.textAlign = 'center'; c.fillText(caso.s, 112, 64);
         txt(caso.txt, 170, 58, '#0B1730', 7);
         const k = Math.max(0, 1 - (gameNow() - t0) / 1000 / tempo); barraTempo(c, 90, 127, 200, 5, k);
-        if (k <= 0) { som('erro'); aviso = { t: gameNow(), txt: 'o paciente cansou de esperar', cor: '#E63946' }; if (++i >= N) acabar(pontos, N * 20, 'Turno no Posto acabou!'); else novo(); }
+        if (k <= 0) { som('erro'); aviso = { t: gameNow(), txt: 'tempo de atendimento esgotado', cor: '#E63946' }; if (++i >= N) acabar(pontos, N * 20, 'Turno no Posto acabou!'); else novo(); }
         for (const r of rects()) { botao(ui, r, '', '#FFD166'); c.font = '14px sans-serif'; c.fillText(r.o.e, r.x + 14, r.y + 23); txt(r.o.cura, r.x + r.w / 2 + 8, r.y + 22, '#0B1730', r.o.cura.length > 9 ? 5 : 6); }
         txt(`PACIENTE ${Math.min(i + 1, N)}/${N}`, 8, 30, '#0B1730', 6, 'left'); txt(String(pontos), 292, 30, '#0B1730', 9, 'right');
         if (aviso && gameNow() - aviso.t < 900) txt(aviso.txt, 150, 92 - (gameNow() - aviso.t) / 40, aviso.cor, 7);
@@ -222,21 +224,40 @@ export function quiz(som = () => {}, nv = 1) {
 const INGRED = [['🐟', 'peixe'], ['🍅', 'tomate'], ['🧅', 'cebola'], ['🌿', 'coentro'], ['🫑', 'pimentão'], ['🧄', 'alho'], ['🍋', 'limão'], ['🦐', 'camarão'], ['🫒', 'azeite']];
 export function receita(som = () => {}, nv = 1) {
   return jogo('🍲 Cozinha da Panela', 'Decore a <b>ordem dos ingredientes</b> da moqueca e coloque na panela igualzinho!', som, (ui, st, acabar) => {
-    const RODADAS = 4; let r = 0, pontos = 0, seq, pos = 0, fase = 'mostra', t0 = gameNow(), aviso = null, grade;
-    const nova = () => { const n = Math.min(7, 3 + Math.floor(nv / 3) + r); grade = embaralha(INGRED).slice(0, 6); seq = Array.from({ length: n }, () => sorteia(grade)); pos = 0; fase = 'mostra'; t0 = gameNow(); };
+    const RODADAS = 4;
+    const sizes = Array.from({ length: RODADAS }, (_, round) => Math.min(7, 3 + Math.floor(nv / 3) + round));
+    const max = sizes.reduce((sum, size) => sum + 10 + size * 4, 0);
+    let r = 0, pontos = 0, seq, pos = 0, fase = 'mostra', t0 = gameNow(), aviso = null, grade;
+    const nova = () => { const n = sizes[r]; grade = embaralha(INGRED).slice(0, 6); seq = Array.from({ length: n }, () => sorteia(grade)); pos = 0; fase = 'mostra'; t0 = gameNow(); };
     nova();
     const rects = () => grade.map((g, k) => ({ x: 18 + (k % 3) * 92, y: 92 + Math.floor(k / 3) * 46, w: 84, h: 40, g }));
     return {
       toque(p) {
         if (fase !== 'faz') return; const q = rects().find(q => dentro(p, q)); if (!q) return;
-        if (q.g === seq[pos]) { pos++; pontos += 4; som('oi'); estoura(150, 50, '#FF8C42', 6); if(pos>=seq.length){fase='espera';pontos+=10; som('missao'); aviso = { t: gameNow(), txt: 'moqueca perfeita!', cor: '#27AE60' }; if (++r >= RODADAS) acabar(pontos, RODADAS * 10 + seq.length * 4 * RODADAS, 'Fim do expediente na cozinha!'); else setTimeout(nova, 700); } }
-        else { som('erro'); vib(80); aviso = { t: gameNow(), txt: `errou! era ${seq[pos][1]}`, cor: '#E63946' }; if (++r >= RODADAS) acabar(pontos, RODADAS * 10 + 20 * RODADAS, 'Fim do expediente na cozinha!'); else setTimeout(nova, 900); fase = 'espera'; }
+        const correct = q.g === seq[pos];
+        if (correct) {
+          pos++;
+          pontos += 4;
+          som('oi');
+          estoura(150, 50, '#FF8C42', 6);
+          if (pos < seq.length) return;
+          pontos += 10;
+          som('missao');
+        } else {
+          som('erro');
+          vib(80);
+        }
+        const now = gameNow();
+        aviso = { t: now, txt: correct ? 'Moqueca pronta!' : 'Era ' + seq[pos][1], cor: correct ? '#27AE60' : '#E63946' };
+        fase = 'espera';
+        if (++r >= RODADAS) acabar(pontos, max, aviso.txt);
       },
       draw(dt, t) {
         const { P, txt, c } = ui;
         fundo(c, 'cozinha'); // panela de barro com vapor
         for (let k = 0; k < 5; k++) { const e = (t * .7 + k / 5) % 1; c.fillStyle = `rgba(255,255,255,${.4 * (1 - e)})`; c.beginPath(); c.arc(126 + k * 12 + Math.sin(e * 6 + k) * 3, 46 - e * 34, 2 + e * 5, 0, 7); c.fill(); } c.fillStyle = '#FFFFFF'; // emoji herda a transparência do fillStyle
         if (st.fim) return;
+        if (fase === 'espera' && gameNow() - aviso.t >= 850) nova();
         txt(`RODADA ${Math.min(r + 1, RODADAS)}/${RODADAS}`, 8, 14, '#FFD166', 6, 'left'); txt(String(pontos), 292, 14, '#FFFFFF', 8, 'right');
         c.textAlign = 'center';
         if (fase === 'mostra') {
@@ -314,7 +335,7 @@ const NOTAS = [1, 2, 5, 10, 20];
 export function troco(som = () => {}, nv = 1) {
   return jogo('💰 Barraca do Mercado', 'O cliente pagou: monte o <b>troco certinho</b> e toque em ENTREGAR.', som, (ui, st, acabar) => {
     const N = 6; let i = 0, pontos = 0, pedido, dado, t0, aviso = null;
-    const novo = () => { const p = sorteia(PRODUTOS), q = nv >= 4 ? 1 + Math.floor(Math.random() * 3) : 1, total = p[2] * q, pagos = [10, 20, 50, 100].filter(v => v > total), pago = pagos[Math.floor(Math.random() * Math.min(2, pagos.length))] || 100; pedido = { p, q, total, pago, troco: pago - total }; dado = 0; t0 = gameNow(); };
+    const novo = () => { const p = sorteia(PRODUTOS), q = nv >= 4 ? 1 + Math.floor(Math.random() * 3) : 1, total = p[2] * q, pagos = [10, 20, 50, 100, 120].filter(v => v > total), pago = pagos[Math.floor(Math.random() * Math.min(2, pagos.length))] || 100; pedido = { p, q, total, pago, troco: pago - total }; dado = 0; t0 = gameNow(); };
     novo();
     const rects = () => [...NOTAS.map((v, k) => ({ x: 8 + k * 58, y: 108, w: 52, h: 34, v })), { x: 8, y: 150, w: 140, h: 32, acao: 'limpar' }, { x: 154, y: 150, w: 138, h: 32, acao: 'entregar' }];
     const fecha = () => { if (++i >= N) acabar(pontos, N * 20, 'Caixa fechado!'); else novo(); };
@@ -342,29 +363,83 @@ export function troco(som = () => {}, nv = 1) {
 // ================= DJ: ritmo na orla à noite =================
 export function ritmo(som = () => {}, nv = 1) {
   return jogo('🎧 Som na orla', 'As notas descem: toque na <b>coluna certa</b> quando a nota passar na linha!', som, (ui, st, acabar) => {
-    const TOTAL = 26, bpm = 96 + nv * 6, passo = 60 / bpm; let notas = [], criadas = 0, prox = 1, pontos = 0, combo = 0, t0 = gameNow(), aviso = null; const V = 90 + nv * 6, LINHA = 160;
-    const cols = [60, 150, 240], luz = [0, 0, 0];
-    return {
-      toque(p) { if (!p) return; const col = cols.reduce((a, c, k) => (Math.abs(p.x - c) < Math.abs(p.x - cols[a]) ? k : a), 0);
-        const n = notas.filter(n => n.col === col && !n.ok&&!n.perdeu).sort((a, b) => Math.abs(a.y - LINHA) - Math.abs(b.y - LINHA))[0];
-        if (n && Math.abs(n.y - LINHA) < 16) { n.ok = true; combo++; luz[col] = gameNow(); const g = (Math.abs(n.y - LINHA) < 6 ? 6 : 3) + Math.min(combo, 8); pontos += g; som('concha'); estoura(cols[col], LINHA, '#FF8C42', 6); aviso = { t: gameNow(), txt: Math.abs(n.y - LINHA) < 6 ? `PERFEITO x${combo}` : 'boa', cor: '#FFD166' }; }
-        else { combo = 0; som('erro'); } },
-      draw(dt, t) {
-        const { P, txt } = ui;
-        const c = ui.c; fundo(c, 'palco'); feixes(c, t);
-        for (const [k, x] of cols.entries()) { P(x - 22, 0, 44, 190, k === 1 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.03)'); }
-        c.save(); c.shadowColor = '#FFD166'; c.shadowBlur = 8; c.fillStyle = '#FFD166'; c.fillRect(0, LINHA, 300, 1.6); c.restore();
-        if (!st.fim) {
-          prox -= dt; if (prox <= 0 && criadas < TOTAL) { notas.push({ col: Math.floor(Math.random() * 3), y: -10, ok: false }); criadas++; prox = passo * (Math.random() < 0.3 ? 0.5 : 1) * (nv < 3 ? 1.4 : 1); }
-          for (const n of notas) { n.y += V * dt; if (!n.ok && n.y > LINHA + 18 && !n.perdeu) { n.perdeu = true; combo = 0; } }
-          notas = notas.filter(n => n.y < 200 && !n.ok);
-          if (criadas >= TOTAL && !notas.length) acabar(pontos, TOTAL * 12, 'A galera curtiu!');
+    const total = 26, line = 152, travel = 1450;
+    const beat = 60000 / (90 + nv * 6);
+    const windowMs = nv < 4 ? 165 : 135;
+    const cols = [54, 150, 246], colors = ['#FF6681', '#2EE6D6', '#B88BFF'];
+    const patterns = [[0, 1, 2, 1], [2, 0, 1, 2], [1, 2, 1, 0], [0, 2, 0, 1]];
+    const start = gameNow() + 2500;
+    const notes = Array.from({ length: total }, (_, i) => ({
+      lane: patterns[Math.floor(i / 4) % patterns.length][i % 4],
+      at: start + i * beat,
+      judged: false
+    }));
+    let next = 0, cue = 0, score = 0, combo = 0, best = 0, hits = 0, perfect = 0, feedback = null;
+    const lights = [-Infinity, -Infinity, -Infinity];
+    const expire = now => {
+      while (next < total && (notes[next].judged || now > notes[next].at + windowMs)) {
+        if (!notes[next++].judged) {
+          combo = 0;
+          feedback = { text: 'Espere a nota chegar à linha.', at: now };
         }
-        for (const n of notas) nota(c, cols[n.col], n.y, ['#FF4D6D', '#2EE6D6', '#A06CFF'][n.col]);
-        for (const [k, x] of cols.entries()) alvoNota(c, x, LINHA + 15, ['#FF4D6D', '#2EE6D6', '#A06CFF'][k], gameNow() - luz[k] < 160);
-        txt(String(pontos), 12, 16, '#FFD166', 9, 'left'); if (combo > 1) txt(`x${combo}`, 288, 16, '#FF8C42', 8, 'right');
-        if (aviso && gameNow() - aviso.t < 500) txt(aviso.txt, 150, 120, aviso.cor, 8);
+      }
+    };
+    return {
+      toque(p) {
+        if (!p) return;
+        const now = gameNow();
+        expire(now);
+        if (now < start - windowMs || next >= total) return;
+        const lane = Math.min(2, Math.floor(p.x / 100));
+        const current = notes[next];
+        const delta = Math.abs(current.at - now);
+        if (current.lane !== lane || delta > windowMs) {
+          combo = 0;
+          som('erro');
+          feedback = { text: 'Fora do ritmo', at: now };
+          return;
+        }
+        current.judged = true;
+        lights[lane] = now;
+        hits++;
+        best = Math.max(best, ++combo);
+        const precise = delta <= 60;
+        if (precise) perfect++;
+        score += (precise ? 6 : 3) + Math.min(combo, 8);
+        som('concha');
+        estoura(cols[lane], line, colors[lane], 6);
+        feedback = { text: precise ? 'PERFEITO ×' + combo : 'No ritmo', at: now };
       },
+      draw(dt, t) {
+        const { P, txt, c } = ui, now = gameNow();
+        fundo(c, 'palco');
+        if (!ui.light) feixes(c, t);
+        expire(now);
+        if (cue < total && now >= notes[cue].at) {
+          som('batidaDJ');
+          cue = Math.min(total, Math.floor((now - start) / beat) + 1);
+        }
+        for (const [lane, x] of cols.entries()) {
+          P(x - 43, 25, 86, 165, 'rgba(9,17,37,.56)');
+          alvoNota(c, x, line + 17, colors[lane], now - lights[lane] < 150);
+          txt(String(lane + 1), x, 177, '#FFFFFF', 6);
+        }
+        P(9, line, 282, 2, '#FFD166');
+        for (let i = next; i < total; i++) {
+          const n = notes[i];
+          const wait = n.at - now;
+          if (wait > travel) break;
+          if (!n.judged) nota(c, cols[n.lane], line * (1 - wait / travel), colors[n.lane]);
+        }
+        txt(hits + '/' + total + ' notas', 10, 16, '#FFFFFF', 7, 'left');
+        txt(combo > 1 ? 'Combo ×' + combo : score + ' pts', 290, 16, '#FFD166', 7, 'right');
+        if (now < start - 500) txt(String(Math.ceil((start - now) / 1000)), 150, 95, '#FFFFFF', 17);
+        if (feedback && now - feedback.at < 480) txt(feedback.text, 150, 113, '#FFD166', 7);
+        if (next === total && now > notes[total - 1].at + windowMs) {
+          const max = total * 6 + (total - 7) * 8 + 28;
+          acabar(score, max, hits + ' acertos · ' + perfect + ' perfeitas · combo máximo ' + best + '.');
+        }
+      }
     };
   });
 }
@@ -378,14 +453,69 @@ export function oficina(som=()=>{},nv=1){
  return {toque(p){const k=boxes.findIndex(q=>dentro(p,q));if(k<0)return;cur[k]=(cur[k]+1)%4;if(puzzleProgress(cur,goal)===4)finish(true);},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#172B3A');P(7,7,286,176,'#2E4352');txt('OFICINA ATLÂNTICO',150,19,'#D9F0F3',9);txt('Módulo '+Math.min(N,i+1)+'/'+N,18,34,'#FFFFFF',7,'left');txt(String(score),280,34,'#FFD166',9,'right');if(st.fim)return;P(19,45,262,47,'#12212E');for(let k=0;k<4;k++){P(28+k*65,52,49,30,colors[goal[k]]);txt(String(goal[k]+1),52+k*65,70,'#152537',8);botao(ui,boxes[k],String(cur[k]+1),colors[cur[k]],9);}txt('Toque para girar o seletor',150,166,'#DCE7E9',7);elapsed+=dt;barraTempo(c,20,176,260,5,Math.max(0,1-elapsed/limit));if(elapsed>=limit)finish(false);}};
  });
 }
-export function sucos(som=()=>{},nv=1){
- return jogo('🍹 Balcão tropical','Memorize a sequência e monte o suco sem álcool. Toque nos ingredientes na ordem certa.',som,(ui,st,acabar)=>{
- const ingr=[['Limão','#B9E36A'],['Morango','#F47B87'],['Abacaxi','#FFD26B'],['Gelo','#9FD9F1']],N=5;let i=0,score=0,step=0,elapsed=0,recipe=[];const show=Math.max(1.6,3.2-nv*.13),duration=Math.max(7,14-nv*.4);
- const next=()=>{recipe=Array.from({length:nv>=5?4:3},()=>Math.floor(Math.random()*4));step=0;elapsed=0;};next();
- const rs=ingr.map((_,k)=>({x:8+k*73,y:130,w:65,h:44}));
- const finish=ok=>{if(ok){score+=12;som('concha');estoura(150,86,'#FFD166',9);}else som('erro');if(++i>=N)acabar(score,N*12,'Pedidos finalizados');else next();};
- return {toque(p){if(elapsed<show)return;const k=rs.findIndex(q=>dentro(p,q));if(k<0)return;if(!nextIngredient(recipe,step,k)){finish(false);return;}if(++step===recipe.length)finish(true);else som('concha');},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#164554');P(0,102,300,88,'#6C4B3D');txt('SUCOS DA ORLA',150,19,'#FFF2CE',9);txt('Pedido '+Math.min(N,i+1)+'/'+N,12,34,'#FFFFFF',7,'left');txt(String(score),286,34,'#FFD166',9,'right');if(st.fim)return;elapsed+=dt;txt(elapsed<show?'MEMORIZE O PEDIDO':'MONTE O PEDIDO',150,50,'#FFFFFF',8);for(let k=0;k<recipe.length;k++){const x=150-(recipe.length*52)/2+k*52;P(x,59,46,32,k<step||elapsed<show?ingr[recipe[k]][1]:'#294356');txt(k<step||elapsed<show?ingr[recipe[k]][0]:'?',x+23,78,k<step||elapsed<show?'#102B42':'#FFFFFF',5);}for(let k=0;k<4;k++)botao(ui,rs[k],ingr[k][0],ingr[k][1],6);barraTempo(c,15,113,270,5,Math.max(0,1-Math.max(0,elapsed-show)/duration));if(elapsed>=show+duration)finish(false);}};
- });
+export function sucos(som = () => {}, nv = 1) {
+  return jogo('🍹 Balcão tropical', 'Leia a comanda, dose as frutas e confira o copo antes de servir. Cada receita é um suco sem álcool.', som, (ui, st, acabar) => {
+    const ingredients = [
+      { name: 'Limão', color: '#B9E36A' }, { name: 'Morango', color: '#F47B87' },
+      { name: 'Abacaxi', color: '#FFD26B' }, { name: 'Gelo', color: '#9FD9F1' }
+    ];
+    const menu = [
+      { name: 'Limonada da orla', doses: [2, 0, 0, 1] },
+      { name: 'Vermelho do verão', doses: [0, 2, 0, 1] },
+      { name: 'Abacaxi gelado', doses: [0, 0, 2, 2] },
+      { name: 'Brisa tropical', doses: [1, 0, 2, 1] },
+      { name: 'Pôr do sol', doses: [0, 2, 1, 1] },
+      { name: 'Mistura da casa', doses: [1, 1, 2, 2] }
+    ];
+    const orders = embaralha(nv < 4 ? menu.slice(0, 4) : menu).slice(0, nv < 4 ? 4 : 5);
+    const limit = Math.max(13, 25 - nv);
+    const buttons = ingredients.map((_, i) => ({ x: 7 + i * 73, y: 103, w: 67, h: 37 }));
+    const clear = { x: 7, y: 147, w: 125, h: 35 }, serve = { x: 139, y: 147, w: 154, h: 35 };
+    const mix = [0, 0, 0, 0];
+    let index = 0, score = 0, elapsed = 0, feedback = '', nextAt = 0;
+    const submit = () => {
+      const ok = mix.every((dose, i) => dose === orders[index].doses[i]);
+      if (ok) score += 12;
+      som(ok ? 'concha' : 'erro');
+      feedback = ok ? 'Comanda servida!' : 'Confira as quantidades antes de servir.';
+      nextAt = gameNow() + 800;
+    };
+    return {
+      toque(p) {
+        if (nextAt) return;
+        if (dentro(p, clear)) { mix.fill(0); return; }
+        if (dentro(p, serve)) { submit(); return; }
+        const i = buttons.findIndex(button => dentro(p, button));
+        if (i >= 0 && mix[i] < 4) { mix[i]++; som('oi'); }
+      },
+      draw(dt) {
+        const { P, txt, c } = ui;
+        P(0, 0, 300, 190, '#164554');
+        P(0, 95, 300, 95, '#6C4B3D');
+        txt('SUCOS DA ORLA', 150, 17, '#FFF2CE', 9);
+        if (nextAt && gameNow() >= nextAt) {
+          if (++index === orders.length) return acabar(score, orders.length * 12, 'Pedidos finalizados.');
+          mix.fill(0);
+          elapsed = 0;
+          nextAt = 0;
+        }
+        const order = orders[index];
+        P(7, 26, 286, 63, '#0D3445');
+        txt((index + 1) + '/' + orders.length + ' · ' + order.name, 15, 43, '#FFF2CE', 8, 'left');
+        for (const [i, ingredient] of ingredients.entries()) {
+          const x = 41 + i * 73;
+          txt(ingredient.name, x, 62, ingredient.color, 6);
+          txt(mix[i] + ' / ' + order.doses[i], x, 78, '#FFFFFF', 8);
+          botao(ui, buttons[i], '+ ' + ingredient.name, ingredient.color, 6);
+        }
+        botao(ui, clear, 'ESVAZIAR', '#E1B996');
+        botao(ui, serve, 'SERVIR SUCO', '#FFD166');
+        if (nextAt) txt(feedback, 150, 99, '#FFD166', 7);
+        else if ((elapsed += dt) >= limit) submit();
+        barraTempo(c, 10, 91, 280, 3, Math.max(0, 1 - elapsed / limit));
+      }
+    };
+  });
 }
 export function entregas(som=()=>{},nv=1){
  return jogo('📦 Rota de entregas','Toque nos blocos vizinhos para chegar ao destino, sem passar pelos bloqueios.',som,(ui,st,acabar)=>{
