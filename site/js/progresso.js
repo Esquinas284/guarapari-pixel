@@ -55,8 +55,8 @@ export class Progresso {
   constructor(ui) {
     this.ui = ui;
     const number=(x)=>Number.isFinite(Number(x))?Math.max(0,Math.floor(Number(x))):0;this.xp=number(ls.get('gp_xp',0));this.moedas=number(ls.get('gp_moedas',0));
-    this.comprados = new Set(ls.get('gp_comprados', []));
-    this.streak = ls.get('gp_streak', { d: null, n: 0 });
+    const bought=ls.get('gp_comprados',[]);this.comprados=new Set(Array.isArray(bought)?bought.filter(x=>typeof x==='string'):[]);
+    const streak=ls.get('gp_streak',{});this.streak={d:typeof streak?.d==='string'?streak.d:null,n:Number.isFinite(Number(streak?.n))?Math.max(0,Math.floor(Number(streak.n))):0};
     this.id = ls.get('gp_id', null); if (!this.id) { this.id = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); ls.set('gp_id', this.id); }
     this.apelido = ls.get('gp_apelido', null);
     this.ultimoEnvio = 0;
@@ -76,7 +76,7 @@ export class Progresso {
   }
 
   // Retorno decrescente por atividade repetida; recordes e objetivos continuam disponíveis.
-  repeticoes(){const d=DIA();if(this._repeticoes?.d!==d){const s=ls.get('gp_repeticoes',{});this._repeticoes=s.d===d?s:{d,counts:{}};}return this._repeticoes;}
+  repeticoes(){const d=DIA();if(this._repeticoes?.d!==d){const s=ls.get('gp_repeticoes',{});this._repeticoes=s?.d===d&&s.counts&&typeof s.counts==='object'&&!Array.isArray(s.counts)?s:{d,counts:{}};}return this._repeticoes;}
   ganharRepetivel(tipo,xp,moedas,motivo){const r=this.repeticoes(),n=r.counts[tipo]||0,p=premioAtividade(n,xp,moedas),m=multEvento(tipo);r.counts[tipo]=n+1;ls.set('gp_repeticoes',r);if(m>1){p.xp*=m;p.coins*=m;motivo+=' · 🎉 evento 2x';}this.ganhar(p.xp,p.coins,motivo);return p.coins;}
   // Bônus de entrada modesto e fixo, sem prêmio crescente por sequência.
   premioDiario() {

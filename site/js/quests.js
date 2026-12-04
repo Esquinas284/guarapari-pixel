@@ -4,6 +4,7 @@ import { TS, LANDMARKS, BAIRRO, PROF } from './config.js';
 import { hashStr } from './util.js';
 import { scheduleSave } from './online.js';
 import { PISTAS } from './tesouro.js';
+import { objectRecord,nonnegative,validList } from './qualidade.js';
 
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -44,7 +45,7 @@ export function trabalhoDoMorador(m) {
 }
 
 export class Carreira {
-  constructor() { this.d = ls.get('gp_carreira', { atual: null, xp: {}, trocas: 0, turnos: { d: null, n: 0 } }); }
+  constructor(){const d=objectRecord(ls.get('gp_carreira',{}));this.d={...d,atual:Object.hasOwn(TRABALHOS,d.atual)?d.atual:null,xp:Object.fromEntries(Object.entries(objectRecord(d.xp)).filter(([id])=>Object.hasOwn(TRABALHOS,id)).map(([id,x])=>[id,nonnegative(x)])),trocas:nonnegative(d.trocas),turnos:{...objectRecord(d.turnos),n:nonnegative(d.turnos?.n)},contratos:objectRecord(d.contratos),atendimentos:objectRecord(d.atendimentos)};}
   salvar() { ls.set('gp_carreira', this.d); }
   get atual() { return this.d.atual; }
   nivel(id=this.d.atual){return this.fundador&&id?10:nivelTrabalho(this.d.xp[id]);}
@@ -153,8 +154,8 @@ const QID = Object.fromEntries(QUESTS.map(q => [q.id, q]));
 export class Quests {
   constructor(ui) {
     this.ui = ui;
-    this.d = ls.get('gp_quests', { ativas: {}, feitas: [], rastreada: null });
-    this.t = ls.get('gp_titulos', { tem: [], ativo: null });
+    const d=objectRecord(ls.get('gp_quests',{})),t=objectRecord(ls.get('gp_titulos',{}));const feitas=[...new Set(validList(d.feitas).filter(id=>Object.hasOwn(QID,id)))];const ativas={};for(const [id,st] of Object.entries(objectRecord(d.ativas))){if(!Object.hasOwn(QID,id)||feitas.includes(id)||!st||typeof st!=='object')continue;const passo=Math.min(QID[id].passos.length,nonnegative(st.passo));ativas[id]={...st,passo,n:Math.min(nonnegative(st.n),Math.max(0,(QID[id].passos[passo]?.meta||1)-1))};}
+    this.d={...d,ativas,feitas,rastreada:Object.hasOwn(ativas,d.rastreada)?d.rastreada:null};const tem=[...new Set(validList(t.tem).filter(x=>typeof x==='string'))];this.t={...t,tem,ativo:tem.includes(t.ativo)?t.ativo:null};
   }
   salvar() { ls.set('gp_quests', this.d); ls.set('gp_titulos', this.t); }
   feita(id) { return this.d.feitas.includes(id); }

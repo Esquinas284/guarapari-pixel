@@ -1,4 +1,5 @@
 import { peixePraia } from './praia-art.js';
+import { onceResult } from './qualidade.js';
 import { desenharBonecoHD } from './boneco.js';
 // Mini-games de Guarapari Pixel. Toque/clique ou Espaço/E. Cada um devolve o resultado pro jogo dar prêmio e guardar recorde.
 const PEIXES = [ // cm: faixa de tamanho; forca: quanto puxa na briga
@@ -17,7 +18,7 @@ export function overlay(titulo, botao = 'TOCA AQUI') {
   const el = document.createElement('div'); el.id = 'mg';
   el.innerHTML = `<div class="mgbox"><div class="mghead"><b>${titulo}</b><button class="mgx" aria-label="Fechar">✕</button></div>
     <canvas width="300" height="190"></canvas><p class="mgmsg"></p><button class="mgbtn">${botao}</button></div>`;
-  document.body.appendChild(el);
+  document.dispatchEvent(new Event('gp:reset-controls'));document.body.appendChild(el);
   const cv = el.querySelector('canvas'), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); }; P.c = c; // sem arredondar: desenho em alta
   // texto com contorno que contrasta com a cor da letra (letra escura ganha contorno claro)
@@ -32,11 +33,12 @@ export function entrada(ui, { toque, segura }) {
   const pos = e => { const r = ui.cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 300, y: (e.clientY - r.top) / r.height * 190 }; };
   const dn = e => { e.preventDefault(); e.stopPropagation(); segura?.(true); toque?.(e.currentTarget === ui.cv ? pos(e) : null); };
   const up = () => segura?.(false);
-  for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} dn(e); }); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up); t.addEventListener('contextmenu', e => e.preventDefault()); }
+  for (const t of [ui.el.querySelector('.mgbtn'), ui.cv]) { t.addEventListener('pointerdown', e => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} dn(e); }); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);t.addEventListener('lostpointercapture',up); t.addEventListener('contextmenu', e => e.preventDefault()); }
   const kd = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { segura?.(true); toque?.(null); } } };
   const ku = e => { if ([' ', 'e', 'E', 'Enter'].includes(e.key)) segura?.(false); };
   addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
-  return () => { removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); };
+  const hidden=()=>{if(document.hidden)up();};addEventListener('blur',up);document.addEventListener('visibilitychange',hidden);
+  return () => { up();removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true);removeEventListener('blur',up);document.removeEventListener('visibilitychange',hidden); };
 }
 const fx = []; // partículas
 export function particulas(P, dt) { for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; f.t -= dt; if (f.t > 0) { const c = P.c; if (c) { c.save(); c.globalAlpha = Math.min(1, f.t * 2.2); c.fillStyle = f.c; c.shadowColor = f.c; c.shadowBlur = 4; c.beginPath(); c.arc(f.x, f.y, 1.1 + f.t * 1.6, 0, 7); c.fill(); c.restore(); } else P(f.x, f.y, 2, 2, f.c); } } for (let i = fx.length - 1; i >= 0; i--) if (fx[i].t <= 0) fx.splice(i, 1); }
@@ -81,8 +83,10 @@ export function pescar(som = () => {}, op = {}) {
       arrancada = 0, aviso = 0, vermelho = 0, fim = false, raf, last = performance.now();
     const janela = peixe.id === 'marlim' ? 1300 : 1600;
     const registra = ok => { try { localStorage.setItem('gp_pesca_falhas', ok ? '0' : String(falhas + 1)); } catch {} };
-    const acaba = ok => { if (fim) return; fim = true; puxando = false; registra(ok); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(ok ? { ...peixe, cm } : null); }, ok ? 2300 : 1800); };
-    ui.el.querySelector('.mgx').onclick = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve(null); };
+    let endTimer=null,result=null;
+    const finish=onceResult(v=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve(v);});
+    const acaba=ok=>{if(fim)return;fim=true;puxando=false;registra(ok);result=ok?{...peixe,cm}:null;endTimer=setTimeout(()=>finish(result),ok?2300:1800);};
+    ui.el.querySelector('.mgx').onclick=()=>finish(result);
     ui.msg(sorte ? '🍀 <b>Sorte de pescador!</b> Esse vai ser mais manso. Espera a boia <b>afundar</b>…' : 'Espera a boia <b>afundar</b>… beliscada não conta!');
     let segurando = false;
     const fisgar = () => { fase = 'briga'; puxando = segurando; som('oi'); vib(40); ui.msg('Fisgou! <b>Segure</b> pra puxar · <b>solte</b> quando ficar vermelho'); };
@@ -206,8 +210,8 @@ export function frescobol(som = () => {}, { look = null, recorde = 0 } = {}) {
     const par = { skin: '#C98E66', hair: '#1B1B1B', hs: 'cacheado', shirt: '#FF8C42', estampa: 'regata', pants: '#1A5276', shoes: '#F2F2F2', hatT: 'nenhum', hatColor: '#FFFFFF', oculos: 'escuros', acc: 'nenhum', fantasia: 'nenhuma', barba: 'nenhuma' };
     const durAtual = () => (alta && vindo ? dur * 1.5 : dur);
     ui.msg('Toque quando a bolinha chegar em <b>você</b>. Quando o anel fechar e ficar <b>dourado</b> é PERFEITO e o combo multiplica!');
-    const sair = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve(pontos); };
-    const acabar = t => { fim = true; som('erro'); vib(150); novoRec = pontos > recorde && recorde > 0; ui.msg(`${t} Fim: <b>${pontos}</b> pontos · ${hits} rebatidas · ${perfeitos} perfeitas.${novoRec ? ' 🏆 <b>NOVO RECORDE!</b>' : recorde ? ` Recorde: ${recorde}` : ''}`); setTimeout(sair, 2600); };
+    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve(pontos);});
+    const acabar = t => { fim = true; som('erro'); vib(150); novoRec = pontos > recorde && recorde > 0; ui.msg(`${t} Fim: <b>${pontos}</b> pontos · ${hits} rebatidas · ${perfeitos} perfeitas.${novoRec ? ' 🏆 <b>NOVO RECORDE!</b>' : recorde ? ` Recorde: ${recorde}` : ''}`); endTimer=setTimeout(sair, 2600); };
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: () => {
       if (fim) return; swingV = 1;
@@ -309,8 +313,8 @@ export function surf(som = () => {}, { look = null, recorde = 0 } = {}) {
     const pts = () => Math.round(dist / 10) + conchas * 5;
     const onda = (x, t) => 120 + Math.sin(x * 0.04 + t * 3) * 6;
     ui.msg('Toque pra <b>pular</b> as pedras e as boias. Conchas no ar valem pontos. A onda acelera!');
-    const sair = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve({ pontos: pts(), conchas }); };
-    const bater = () => { fim = true; quedaT = performance.now(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); setTimeout(sair, 2400); };
+    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos: pts(), conchas });});
+    const bater = () => { fim = true; quedaT = performance.now(); som('batida'); vib(220); estoura(70, 112 - y, '#FFFFFF', 16); ui.msg(`🌊 Caiu da prancha! <b>${pts()}</b> pontos (${conchas} conchas).${fimMsg(pts(), recorde)}`); endTimer=setTimeout(sair, 2400); };
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: () => { if (fim) return; if (!noAr) { vy = 230; noAr = true; som('oi'); vib(10); for (let i = 0; i < 8; i++) spray.push({ x: 66 + Math.random() * 14, y: 122, vx: -30 - Math.random() * 50, vy: -40 - Math.random() * 60, t: .5 }); } } });
     const draw = now => {
@@ -398,7 +402,7 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
     const pop = [], furos = [];
     const DUR = 25;
     ui.msg('Toque nos caranguejos antes que eles se escondam. O <b style="color:#B8860B">dourado</b> vale 5! A cada 5 sem errar: <b>+3</b>.');
-    const sair = () => { off(); cancelAnimationFrame(raf); ui.close(); resolve({ pontos }); };
+    let endTimer=null;const sair=onceResult(()=>{clearTimeout(endTimer);fim=true;off();cancelAnimationFrame(raf);ui.close();resolve({ pontos });});
     ui.el.querySelector('.mgx').onclick = sair;
     const off = entrada(ui, { toque: p => {
       if (fim || !p) return; const now = performance.now();
@@ -443,7 +447,7 @@ export function caranguejos(som = () => {}, { recorde = 0 } = {}) {
       for (const f of furos) { const e = (now - f.t) / 350; if (e > 1) continue; c.strokeStyle = `rgba(200,190,170,${1 - e})`; c.lineWidth = 1; c.beginPath(); c.ellipse(f.x, f.y, 3 + e * 10, (3 + e * 10) * .5, 0, 0, 7); c.stroke(); }
       while (furos.length && now - furos[0].t > 350) furos.shift();
       pops(c, pop, now);
-      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).${fimMsg(pontos, recorde)}`); setTimeout(sair, 2400); }
+      if (!fim && resta <= 0) { fim = true; som('missao'); ui.msg(`⏱️ Acabou! <b>${pontos}</b> pontos (${erros} toques no vazio).${fimMsg(pontos, recorde)}`); endTimer=setTimeout(sair, 2400); }
       placar(c, pontos, recorde ? `recorde ${recorde}` : `${erros} erros`);
       caixa(c, 90, 12, 150, 9, 4.5, 'rgba(11,23,48,.8)'); caixa(c, 92, 14, Math.max(4, 146 * resta / DUR), 5, 2.5, resta < 5 ? '#E63946' : resta < 10 ? '#FFD166' : '#27AE60');
       rotulo(c, `${Math.ceil(resta)}s`, 290, 21, resta < 5 ? '#FF5A5F' : '#FFFFFF', 12, 'right');
@@ -472,7 +476,8 @@ export function roleta(som = () => {}) {
     const confete = [];
     const final = Math.PI * 2 * 6 + (Math.PI * 1.5 - (alvo + 0.5) * fatia);
     ui.msg('Um giro grátis por dia. Boa sorte!');
-    ui.el.querySelector('.mgx').onclick = () => { if (girando && !fim) return; off(); cancelAnimationFrame(raf); ui.close(); resolve(fim ? PREMIOS_ROLETA[alvo] : null); };
+    let endTimer=null;const finish=onceResult(v=>{clearTimeout(endTimer);off();cancelAnimationFrame(raf);ui.close();resolve(v);});
+    ui.el.querySelector('.mgx').onclick = () => { if (girando && !fim) return;finish(fim?PREMIOS_ROLETA[alvo]:null); };
     const off = entrada(ui, { toque: () => { if (girando) return; girando = true; t0 = performance.now(); som('motor'); ui.el.querySelector('.mgbtn').style.visibility = 'hidden'; } });
     const clarear = (hex, f) => { const n = parseInt(hex.slice(1), 16), m = v => Math.round(v + (255 - v) * f); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; };
     const draw = now => {
@@ -480,7 +485,7 @@ export function roleta(som = () => {}) {
       if (girando && !fim) { const k = Math.min(1, (now - t0) / 3800), e = 1 - Math.pow(1 - k, 3), antes = ang; ang = final * e;
         if (Math.floor(antes / fatia) !== Math.floor(ang / fatia)) { som('oi'); vib(5); tique = 1; }
         if (k >= 1) { fim = true; fimT = now; som('missao'); vib([50, 40, 120]); estoura(CX, CY, '#FFD166', 24); for (let i = 0; i < 70; i++) confete.push({ x: CX, y: CY, vx: (Math.random() - .5) * 260, vy: -60 - Math.random() * 160, a: Math.random() * 6, va: (Math.random() - .5) * 14, cor: PREMIOS_ROLETA[i % N].cor, t: 2.4 });
-          ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); setTimeout(() => { off(); cancelAnimationFrame(raf); ui.close(); resolve(PREMIOS_ROLETA[alvo]); }, 2800); } }
+          ui.msg(`🎉 Você ganhou <b>${PREMIOS_ROLETA[alvo].n}</b>! Volte amanhã pra girar de novo.`); endTimer=setTimeout(()=>finish(PREMIOS_ROLETA[alvo]),2800); } }
       tique = Math.max(0, tique - dt * 9);
       hdReset(c);
       let g = c.createRadialGradient(CX, CY, 10, CX, CY, 190); g.addColorStop(0, '#24508C'); g.addColorStop(1, '#0A1530'); c.fillStyle = g; c.fillRect(0, 0, 300, 190);

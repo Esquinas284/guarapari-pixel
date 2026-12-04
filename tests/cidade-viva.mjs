@@ -108,3 +108,10 @@ const parked=[{x:8,y:0},{x:2,y:0},{x:20,y:0}];
 assert.deepEqual(nearestWithin(parked,{x:0,y:0},12),[parked[1],parked[0]]);
 assert.equal(ordenarAcoes(parked.slice(0,2).map(c=>({tipo:'carro',c}))).length,2);
 console.log('Stable save snapshot, stale session guard and vehicle action regressions passed');
+
+const {onceResult,objectRecord,nonnegative,validList,citySignature}=await import('../site/js/qualidade.js');
+let settlements=0;const settle=onceResult(v=>{settlements+=v;});assert.equal(settle(2),true);assert.equal(settle(8),false);assert.equal(settlements,2);
+assert.deepEqual(objectRecord(null),{});assert.deepEqual(validList({}),[]);assert.equal(nonnegative(-3),0);assert.equal(nonnegative('8'),8);
+const cityA={populacao:1,moradores:[{u:'ana',n:'Ana',p:'dj'}]},cityB={...cityA,moradores:[{u:'ana',n:'Ana',p:'ti'}]};
+assert.notEqual(citySignature(cityA),citySignature(cityB));assert.equal(citySignature(cityA),citySignature({...cityA}));
+console.log('One-shot game completion, corrupted state helpers and city update detection passed');

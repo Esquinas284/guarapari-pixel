@@ -38,3 +38,11 @@ export function sameSession(expected,current){return expected.token===current.to
 export function nearestWithin(items,p,r){
  return (items||[]).filter(x=>Number.isFinite(x?.x)&&Number.isFinite(x?.y)).map(x=>({x,d:Math.hypot(x.x-p.x,x.y-p.y)})).filter(x=>x.d<r).sort((a,b)=>a.d-b.d).map(x=>x.x);
 }
+
+export function onceResult(fn){let done=false;return (...args)=>{if(done)return false;done=true;fn(...args);return true;};}
+export function objectRecord(v){return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}
+export function nonnegative(v){return Number.isFinite(Number(v))?Math.max(0,Math.floor(Number(v))):0;}
+export function validList(v){return Array.isArray(v)?v:[];}
+export function citySignature(c){
+ return JSON.stringify([c.atualizado_em,c.populacao,c.eleicao,c.fundados_iniciais,(c.moradores||[]).map(m=>[m.u,m.n,m.s,m.b,m.p,m.pt,m.c,m.v,m.look,m.fundador,m.d])]);
+}
