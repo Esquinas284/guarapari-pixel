@@ -29,3 +29,8 @@
 ## Melhorias do jogo (Caio) — GUA-3
 - 2026-12-04: priorização baseada em `docs/MULTIPLAYER_STATUS.md` e `docs/ARQUITETURA-JOGO.md`; não há funil de desistência nem feedback real arquivado. `bot/test/comentarios.json` é fixture de testes e não conta como voz de jogador.
 - Maior alavanca de receita: validar recompensas/economia no servidor antes de ativar comércio/benefícios pagos; maior alavanca de retenção: medir e suavizar entrada/recuperação entre dispositivos; instrumentar erros e quedas para validar impacto.
+
+## Diagnóstico e plano (Marina) — GUA-10 (04/12/2026)
+- Plano Ep1–21 foi escrito antes do jogo: Ep4–7 originais (obra/bairros/turista) substituídos pelos roteiros da Bia (tesouro, aeroporto, mineiro). Detalhes em docs/DIAGNOSTICO-E-PLANO.md.
+- Erro a evitar: levar gente ao jogo com 0 online; garantir atividade visível (NPCs) antes de publicar. Instagram/Composio fora do ar: sem métricas além do Ep01; não inventar.
+- Regra: todo episódio só sai com dado real do servidor; Duda anota resultado A/B/C aqui.
