@@ -36,7 +36,8 @@ As três telas de atividade são desenhadas em Canvas 2D. O mapa usa sua camada 
 - `tools/test-aviacao-browser.mjs` percorre os cinco contratos, embarque no ônibus, pause, cancelamento, arremetida, nova tentativa, formatura e recarregamento. Emula Chromium a 320 × 568 e 640 × 360, CPU 4×, rede lenta e queda de conexão. Gera capturas da cidade e dos minigames.
 - `tools/test-mega57-browser.mjs` e `tools/test-online-browser.mjs` cobrem regressões das atividades anteriores e da presença multiplayer com duas sessões.
 - Nos testes de navegador, `PLAYWRIGHT_MODULE` aponta para o Playwright e `CHROMIUM_PATH` para o executável. `GP_QA_OUTPUT` define a pasta que recebe as capturas.
-- Falta aferir FPS, memória, aquecimento e bateria com Android de 2–3 GB e iPhone físicos. Economia autoritativa no servidor e atividades cooperativas do Festival com verificação no servidor continuam pendentes. O voo é individual e não tem ranking competitivo global.
+- Em uma amostra de 6,5 segundos a 320 × 568, DPR 2 e CPU emulada 4×, o modo leve registrou 30 FPS na versão 58 e 29,7 FPS na 59, com a aeronave visível em pouso. O heap JavaScript amostrado foi de 16 MiB e 19,5 MiB, respectivamente. A amostra usa a câmera parada e cobre apenas o heap JavaScript, que varia com a coleta de lixo.
+- Falta aferir FPS, memória total, aquecimento e bateria com Android de 2–3 GB e iPhone físicos. Economia autoritativa no servidor e atividades cooperativas do Festival com verificação no servidor continuam pendentes. O voo é individual e não tem ranking competitivo global.
 
 ## Publicação e VPS
 

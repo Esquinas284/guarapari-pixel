@@ -108,6 +108,14 @@ const TRAFFIC = [
   [101,65,226,49,'sobrevoo'], [105,65,254,45,'sobrevoo']
 ];
 export const AIR_CYCLE = 119;
+const COASTAL_STOPS = [
+  [44,'Setiba'], [73,'Santa Mônica'], [85,'Perocão'],
+  [98,'Morro da Pescaria'], [144,'Praia do Morro'], [168,'Centro e Areia Preta'],
+  [194,'Enseada Azul'], [240,'Meaípe']
+];
+export function flightCoastLabel(y) {
+  return COASTAL_STOPS.find(([edge])=>y<edge*TS)?.[1]||'Litoral sul';
+}
 export function trafficAt(seconds, out = {}) {
   const time = ((seconds % AIR_CYCLE) + AIR_CYCLE) % AIR_CYCLE;
   if (!(time < TRAFFIC.at(-1)[0])) return null;

@@ -1,7 +1,7 @@
 import { overlay, hd, hdReset } from './minigames.js';
 import { gameNow } from './estabilidade55.js';
 import { onceResult } from './qualidade.js';
-import { AIR_JOBS, AIR_DESTINATIONS, CABIN_REQUESTS, airRound, flightRules, newFlight, stepFlight, flightScore, trafficAt } from './aviacao.js';
+import { AIR_JOBS, AIR_DESTINATIONS, CABIN_REQUESTS, airRound, flightRules, newFlight, stepFlight, flightScore, trafficAt, flightCoastLabel } from './aviacao.js';
 import { paintAircraft } from './aeroporto-art.js';
 
 const COLORS = ['#f5bc68','#78ddc6','#a3b9fe'];
@@ -288,7 +288,7 @@ export function airTour(map) {
       c.imageSmoothingEnabled=false;
       c.drawImage(map,left*scale,top*scale,sw*scale,sh*scale,0,21,w,h);
       paintAircraft(c,(p.x-left)*zoom,21+(p.y-top-p.alt*.34)*zoom,p.angle,zoom*1.2);
-      const caption=coastal?(p.y<850?'Praia do Morro':'Centro e litoral sul'):t<16?'Aproximação norte':t<22?'Pousando no Costa do Sol':'No pátio do aeroporto';
+      const caption=coastal?flightCoastLabel(p.y):t<16?'Aproximação norte':t<22?'Pousando no Costa do Sol':'No pátio do aeroporto';
       P(0,0,300,21,INK);P(0,166,300,24,INK);
       P(0,187,Math.min(300,300*elapsed/32),2,'#ffd478');
       txt(caption,150,14,TEXT,8);

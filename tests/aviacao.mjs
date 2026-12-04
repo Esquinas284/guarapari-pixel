@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { AIRPORT, AIR_STATIONS, AIR_STAGES, AIR_CYCLE, airState, airStage, airAvailable, airComplete, airRound, airportBlocked, inAirport, newFlight, stepFlight, flightRules, flightScore, trafficAt } from '../site/js/aviacao.js';
+import { AIRPORT, AIR_STATIONS, AIR_STAGES, AIR_CYCLE, airState, airStage, airAvailable, airComplete, airRound, airportBlocked, inAirport, newFlight, stepFlight, flightRules, flightScore, trafficAt, flightCoastLabel } from '../site/js/aviacao.js';
 import { buildWorld, rodoviaInicio, T } from '../site/js/world.js';
 import { deliveryRun } from '../site/js/campo.js';
 import { updateCapture } from '../site/js/estabilidade55.js';
@@ -53,6 +53,8 @@ assert.equal(trafficAt(38).phase,'portao');
 assert.equal(trafficAt(57).phase,'decolagem');
 assert.ok(trafficAt(65).alt>20);
 assert.equal(trafficAt(86).phase,'sobrevoo');
+assert.equal(flightCoastLabel(trafficAt(86).y),'Praia do Morro');
+assert.equal(flightCoastLabel(trafficAt(96).y),'Enseada Azul');
 assert.ok(trafficAt(100).y>trafficAt(80).y+350);
 assert.equal(trafficAt(110),null);
 assert.deepEqual(trafficAt(16+AIR_CYCLE),trafficAt(16));
