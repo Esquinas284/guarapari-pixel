@@ -35,9 +35,30 @@ function jogo(titulo, ajuda, som, criar) {
       finalResult={pontos,estrelas,max};ui.result(() => sair(finalResult));
     };
     ui.msg(ajuda);
-    const g = criar(ui, st, acabar);
-    off = entrada(ui, { toque: p => { if (!st.fim) g.toque?.(p); } });
-    const loop = now => { if(closed||!ui.el.isConnected){sair(finalResult);return;}const dt = Math.min(0.05, (now - last) / 1000); last = now; hdReset(c); c.textAlign = 'center'; g.draw(dt, now / 1000); particulas(ui.P, dt); ui.frame(loop); };
+    const g = criar(ui, st, acabar), cursor = { x: 150, y: 150 };
+    let keyboard = false;
+    ui.cv.setAttribute('aria-label', 'Use as setas para mover o cursor. Enter ou Espaço para escolher.');
+    const moves = {ArrowUp:[0,-12],ArrowDown:[0,12],ArrowLeft:[-12,0],ArrowRight:[12,0]};
+    off = entrada(ui, {
+      tecla(key) {
+        if (st.fim) return false;
+        if (g.tecla?.(key)) return true;
+        const step = moves[key];
+        if (!step) return false;
+        cursor.x=Math.max(6,Math.min(294,cursor.x+step[0]));
+        cursor.y=Math.max(6,Math.min(184,cursor.y+step[1]));
+        keyboard=true;
+        return true;
+      },
+      toque(p) { if (!st.fim) g.toque?.(p || cursor); }
+    });
+    const loop = now => {
+      if (closed || !ui.el.isConnected) { sair(finalResult); return; }
+      const dt=Math.min(.05,(now-last)/1000);last=now;
+      hdReset(c);c.textAlign='center';g.draw(dt,now/1000);particulas(ui.P,dt);
+      if (keyboard && !st.fim) { c.strokeStyle='#fff';c.lineWidth=1.6;c.strokeRect(cursor.x-5,cursor.y-5,10,10); }
+      ui.frame(loop);
+    };
     ui.frame(loop);
   });
 }
@@ -364,16 +385,20 @@ export function troco(som = () => {}, nv = 1) {
 export function ritmo(som = () => {}, nv = 1) {
   return jogo('🎧 Som na orla', 'As notas descem: toque na <b>coluna certa</b> quando a nota passar na linha!', som, (ui, st, acabar) => {
     const total = 26, line = 152, travel = 1450;
-    const beat = 60000 / (90 + nv * 6);
-    const windowMs = nv < 4 ? 165 : 135;
+    let beat = 60000 / (90 + nv * 6), windowMs = nv < 4 ? 165 : 135;
     const cols = [54, 150, 246], colors = ['#FF6681', '#2EE6D6', '#B88BFF'];
-    const patterns = [[0, 1, 2, 1], [2, 0, 1, 2], [1, 2, 1, 0], [0, 2, 0, 1]];
+    const patterns = [[0,1,2,1],[2,0,1,2],[1,2,1,0],[0,2,0,1]];
     const start = gameNow() + 2500;
-    const notes = Array.from({ length: total }, (_, i) => ({
-      lane: patterns[Math.floor(i / 4) % patterns.length][i % 4],
-      at: start + i * beat,
-      judged: false
-    }));
+    let notes;
+    const chart = (pattern = 0) => { notes = Array.from({ length: total }, (_, i) => ({
+      lane: patterns[(pattern+Math.floor(i/4))%patterns.length][i%4], at: start+i*beat, judged:false
+    })); };
+    chart();
+    ui.choose('Dificuldade', [['praia','Praia · assistido'],['normal','Orla · padrão'],['palco','Palco · avançado']], mode => {
+      beat=60000/({praia:87,normal:90+nv*6,palco:145}[mode]);
+      windowMs={praia:215,normal:nv<4?165:135,palco:110}[mode];
+      chart(mode==='palco'?2:0);
+    });
     let next = 0, cue = 0, score = 0, combo = 0, best = 0, hits = 0, perfect = 0, feedback = null;
     const lights = [-Infinity, -Infinity, -Infinity];
     const expire = now => {
@@ -384,13 +409,10 @@ export function ritmo(som = () => {}, nv = 1) {
         }
       }
     };
-    return {
-      toque(p) {
-        if (!p) return;
+    function play(lane) {
         const now = gameNow();
         expire(now);
         if (now < start - windowMs || next >= total) return;
-        const lane = Math.min(2, Math.floor(p.x / 100));
         const current = notes[next];
         const delta = Math.abs(current.at - now);
         if (current.lane !== lane || delta > windowMs) {
@@ -409,7 +431,10 @@ export function ritmo(som = () => {}, nv = 1) {
         som('concha');
         estoura(cols[lane], line, colors[lane], 6);
         feedback = { text: precise ? 'PERFEITO ×' + combo : 'No ritmo', at: now };
-      },
+      }
+    return {
+      toque(p) { if (p) play(Math.max(0,Math.min(2,Math.floor(p.x/100)))); },
+      tecla(key) { if (!['1','2','3'].includes(key)) return false; play(Number(key)-1); return true; },
       draw(dt, t) {
         const { P, txt, c } = ui, now = gameNow();
         fundo(c, 'palco');
@@ -517,6 +542,56 @@ export function sucos(som = () => {}, nv = 1) {
     };
   });
 }
+export function comandas(som = () => {}, nv = 1) {
+  return jogo('🍲 Comandas de Meaípe', 'Escolha uma das duas mesas. Adicione os ingredientes que faltam. A mesa com menos tempo pode precisar ser atendida primeiro.', som, (ui, st, acabar) => {
+    const menu = [
+      ['Moqueca', [0,1,2]], ['Salada da orla',[1,2,3]], ['Peixe de panela',[0,2,3]], ['Legumes do dia',[1,3,2]]
+    ];
+    const ingredients = ['Peixe','Tomate','Coentro','Legumes'];
+    const orders = embaralha(menu);
+    const tables = [{ x:10,y:29,w:136,h:66 },{ x:154,y:29,w:136,h:66 }];
+    const buttons = ingredients.map((_,i)=>({x:7+i*73,y:122,w:68,h:43}));
+    const make = (i, now) => ({ dish:orders[i], got:new Set(), deadline:now+Math.max(5500,10500-nv*340)+(i%2?3600:0) });
+    const now = gameNow();
+    const active = [make(0,now),make(1,now)];
+    let next=2, selected=0, served=0, mistakes=0, missed=0, note='';
+    function clear(slot, at) {
+      active[slot] = next < orders.length ? make(next++, at) : null;
+      if (!active[selected]) selected = 1-selected;
+      if (!active.some(Boolean)) acabar(Math.max(0,served*15-mistakes*2),60,served+' mesas servidas · '+missed+' expiradas · '+mistakes+' ingredientes trocados.');
+    }
+    return {
+      toque(p) {
+        const t=tables.findIndex(box=>dentro(p,box));
+        if (t>=0) { if(active[t])selected=t;return; }
+        const k=buttons.findIndex(box=>dentro(p,box)), order=active[selected];
+        if (k<0||!order||order.got.has(k)) return;
+        if (!order.dish[1].includes(k)) { mistakes++; note='Confira os ingredientes da mesa.';som('erro');return; }
+        order.got.add(k);som('oi');note='';
+        if (order.got.size===order.dish[1].length) { served++;note='Prato servido!';sound();clear(selected,gameNow()); }
+      },
+      draw(dt, t) {
+        const time=gameNow(),{c,txt}=ui;
+        fundo(c,'cozinha');
+        txt('MESAS ATENDIDAS '+served+'/4',150,18,'#FFD166',8);
+        for (let slot=0;slot<2;slot++) {
+          const item=active[slot],box=tables[slot];
+          if (item && item.deadline<=time) {missed++;note='A mesa encerrou o pedido.';clear(slot,time);}
+          const order=active[slot];
+          botao(ui,box,'',order?'#f4dbad':'#7c888b',6,selected===slot&&!!order);
+          txt(order?.dish[0]||'Mesa livre',box.x+68,49,'#152437',7);
+          if (!order) continue;
+          txt(order.dish[1].map(n=>(order.got.has(n)?'✓ ':'')+ingredients[n]).join(' · '),box.x+68,68,'#152437',5);
+          barraTempo(c,box.x+7,83,122,5,Math.min(1,(order.deadline-time)/11000));
+        }
+        for (let i=0;i<buttons.length;i++) botao(ui,buttons[i],ingredients[i],'#8edac9',7);
+        txt(note||'Escolha a mesa e adicione os ingredientes',150,181,'#FFFFFF',7);
+      }
+    };
+    function sound() { som('concha'); estoura(150,101,'#ffd166',8); }
+  });
+}
+
 export function entregas(som=()=>{},nv=1){
  return jogo('📦 Rota de entregas','Toque nos blocos vizinhos para chegar ao destino, sem passar pelos bloqueios.',som,(ui,st,acabar)=>{
  const N=4,limit=Math.max(12,24-nv);let i=0,score=0,elapsed=0,route,pos,moves=0;const reset=()=>{route=ROUTE_LAYOUTS[i%ROUTE_LAYOUTS.length];pos=route.start;elapsed=0;moves=0;};reset();
@@ -525,4 +600,4 @@ export function entregas(som=()=>{},nv=1){
  return {toque(p){const k=rs.findIndex(q=>dentro(p,q));if(!gridMove(pos,k,route.blocked)){if(k>=0)som('erro');return;}pos=k;moves++;if(pos===route.end)finish(true);},draw(dt){const {P,txt,c}=ui;P(0,0,300,190,'#243D4F');txt('CENTRAL DE ENTREGAS',150,19,'#E7F4F2',9);txt('Rota '+Math.min(N,i+1)+'/'+N,13,35,'#FFFFFF',7,'left');txt('Pontos '+score,285,35,'#FFD166',7,'right');if(st.fim)return;for(let k=0;k<rs.length;k++){const q=rs[k],blocked=route.blocked.includes(k),col=blocked?'#66707B':k===pos?'#FFD166':k===route.end?'#63C6A3':'#385D6B';P(q.x,q.y,q.w,q.h,col);P(q.x,q.y,q.w,1,'#819DA5');if(blocked){for(let z=0;z<4;z++)P(q.x+4+z*10,q.y+14,6,4,'#D3A26A');}else if(k===pos)txt('VOCÊ',q.x+22,q.y+20,'#182E40',7);else if(k===route.end)txt('FIM',q.x+22,q.y+20,'#183E3D',7);else if(gridMove(pos,k,route.blocked))txt('•',q.x+22,q.y+20,'#B0D9D9',9);}elapsed+=dt;barraTempo(c,30,174,240,5,Math.max(0,1-elapsed/limit));if(elapsed>=limit)finish(false);}};
  });
 }
-export const JOGOS_TRABALHO = { consulta, suspeito, resgate, quiz, receita, fogo, obra, troco, ritmo,oficina,sucos,entregas };
+export const JOGOS_TRABALHO = { consulta, suspeito, resgate, quiz, receita, fogo, obra, troco, ritmo,oficina,sucos,entregas,comandas };

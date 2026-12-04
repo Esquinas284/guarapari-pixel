@@ -17,7 +17,7 @@ try{
   const url='http://127.0.0.1:15178/?api=http://127.0.0.1:15191';
   await Promise.all([pa.goto(url),pb.goto(url)]);
   for(const p of [pa,pb]){await p.waitForFunction(()=>window.GP?.ready);await p.locator('#loading').waitFor({state:'detached'});}
-  async function enter(p,name){await p.locator('#bJogar').click({force:true});await p.locator('.qvis summary').click();await p.locator('#qNome').fill(name);await p.locator('#qVis').click();await p.locator('#loading').waitFor({state:'detached'});await p.waitForFunction(()=>document.body.classList.contains('jogando'));}
+  async function enter(p,name){await p.locator('#bJogar').click({force:true});await p.locator('#qNome').fill(name);await p.locator('#qVis').click();await p.locator('#loading').waitFor({state:'detached'});await p.waitForFunction(()=>document.body.classList.contains('jogando'));}
   await enter(pa,'Teste A');await enter(pb,'Teste B');await sleep(1500);
   for (const page of [pa,pb]) {
     if (await page.locator('#sheet:not(.hidden) .close, #sheet:not(.hidden) #sheetClose').first().isVisible()) {

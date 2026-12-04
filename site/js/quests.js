@@ -1,3 +1,4 @@
+import { SPECIALTIES, specialtyBonus } from './mare58.js';
 // Carreira (profissões do jogador, turnos e salário) e Quests (aceitar, cumprir, entregar, títulos) de Guarapari Pixel.
 // Tudo fica no aparelho (e na conta online, que salva as chaves gp_*).
 import { TS, LANDMARKS, BAIRRO, PROF } from './config.js';
@@ -63,17 +64,39 @@ export class Carreira {
   registrarTurno(id,mode,res,pay){this.d.log=addShiftLog(this.d.log,id,mode,res,pay);this.salvar();}
   registrarAtendimento(id,stars){if(!Object.hasOwn(TRABALHOS,id))return;const all=this.d.atendimentos||={},v=all[id]||={total:0,perfeitos:0};v.total++;if(stars===3)v.perfeitos++;this.salvar();}
   claimContract(id,key) {const x=this.contratos(id).find(c=>c.id===key);if(!x||x.claimed||x.value<x.target||!Object.hasOwn(TRABALHOS,id))return 0;const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};s.claimed=[...validList(s.claimed),key];this.salvar();return x.coins;}
-  // paga o turno: salário pela qualidade (estrelas) e pelo nível; depois de 4 turnos no dia paga 20%
-  pagar(res, hora, comoId = null) {
-    const id = comoId || this.d.atual, tr = TRABALHOS[id]; if (!id || !tr || !res || !Number.isFinite(Number(res.pontos??0))) return null;
-    const visita = !!comoId && comoId !== this.d.atual; // turno de experiência (quest): paga metade e não conta no limite do dia
+  especializacao(id = this.atual) {
+    const focus = this.d.especializacoes?.[id];
+    return ['pratica','apoio'].includes(focus) ? focus : null;
+  }
+  escolherEspecializacao(id, focus) {
+    if (!Object.hasOwn(SPECIALTIES,id) || this.nivel(id)<3 || !['pratica','apoio'].includes(focus)) return false;
+    this.d.especializacoes={...objectRecord(this.d.especializacoes),[id]:focus};
+    this.salvar();
+    return true;
+  }
+  estimativa(id, stars, hora, visita=false) {
+    const tr=TRABALHOS[id];
+    if (!tr) return 0;
+    const n=this.turnosHoje(), quality=.4+.2*stars;
+    const night=id==='dj'&&(hora>=19||hora<3)?1.5:1;
+    return Math.round(tr.salario*(1+.08*(this.nivel(id)-1))*quality*night*(n<TURNOS_PAGOS?1:n<8?.45:.20)*(visita?.65:1));
+  }
+  pagar(res, hora, comoId = null, modo = 'classico') {
+    const id = comoId || this.d.atual, tr = TRABALHOS[id];
+    if (!tr || !res || !Number.isFinite(Number(res.pontos??0))) return null;
+    const visita = !!comoId && comoId !== this.d.atual;
     const antes = this.nivel(id), n = this.turnosHoje();
-    const noite = id === 'dj' && (hora >= 19 || hora < 3) ? 1.5 : 1;
-    const stars=Math.max(0,Math.min(3,Number(res.estrelas??Math.round((res.pontos||0)/15))||0));const qual=0.4+0.6*stars/3;
-    const base = tr.salario * (1 + 0.08 * (antes - 1)) * qual * noite * (n<TURNOS_PAGOS?1:n<8?.45:.20) * (visita?.65:1);
-    const xp = Math.min(70,Math.round(8 + Math.max(0,res.pontos||0)*.4));
-    this.d.xp[id] = (this.d.xp[id] || 0) + xp; this.d.turnos.n = n + 1; const s=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};if(stars>0)s.turnos=(s.turnos||0)+1;if(stars>=3)s.perfeitos=(s.perfeitos||0)+1;this.salvar();
-    return { moedas: Math.round(base), xp, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: n >= TURNOS_PAGOS, noite: noite > 1, visita };
+    const noite = id === 'dj' && (hora >= 19 || hora < 3);
+    const stars=Math.max(0,Math.min(3,Number(res.estrelas??Math.round((res.pontos||0)/15))||0));
+    const moedas=this.estimativa(id,stars,hora,visita), bonus=specialtyBonus(this.especializacao(id),modo,stars);
+    const xp = Math.min(70,Math.round(8 + Math.max(0,res.pontos||0)*.4)) + bonus;
+    this.d.xp[id] = (this.d.xp[id] || 0) + xp;
+    this.d.turnos.n = n + 1;
+    const contract=(this.d.contratos||={})[id]||={turnos:0,perfeitos:0,claimed:[]};
+    if(stars>0)contract.turnos=(contract.turnos||0)+1;
+    if(stars>=3)contract.perfeitos=(contract.perfeitos||0)+1;
+    this.salvar();
+    return { moedas, xp, bonus, subiu: this.nivel(id) > antes ? this.nivel(id) : 0, extra: n >= TURNOS_PAGOS, noite, visita };
   }
 }
 
@@ -155,6 +178,12 @@ export const QUESTS = [
       { txt: 'Pesque na ponta do Píer de Perocão', ev: 'pier', meta: 1, alvo: c => c.pier?.ponta }
     ],
     premio: { moedas: 145, xp: 100, titulo: 'Cronista das Marés' } },
+  { id:'varal-perocao', titulo:'O varal de Perocão', de:npc('tito'), npc:true,
+    desc:'Tito quer que os visitantes levem uma lembrança da cidade. Você pode trazer uma foto do Marlim ou uma história de pesca para pendurar no varal do píer.',
+    passos:[
+      {txt:'Escolha com Tito o que levar para o varal',ev:'varal:escolha',meta:1,alvo:c=>c.npc('tito')},
+      {txt:'Prepare a lembrança escolhida',ev:'varal:lembranca',meta:1,alvo:c=>c.escolhaVaral==='foto'?{x:53.3*TS,y:123.4*TS}:c.pier?.ponta}
+    ],premio:{moedas:170,xp:115,titulo:'Amigo(a) do Píer'} },
   { id:'capitulo-ilhas',req:['capitulo-centro'],titulo:'Capítulo 4 · Além da orla',de:npc('tito'),npc:true,desc:'O mar guarda paisagens e pequenos seres incríveis. Vamos explorar as ilhas e conhecer a vida marinha.',
     passos:[{txt:'Visite uma ilha de barco',ev:'ilha',meta:1,alvo:c=>c.pier?.ponta},{txt:'Registre 2 bichos nas poças de maré',ev:'bicho',meta:2,alvo:c=>c.pier?.ponta},{txt:'Visite o farol',ev:'farol',meta:1,alvo:c=>c.pier?.ponta}],premio:{moedas:280,xp:180,titulo:'Explorador(a) das Ilhas'} },
 ];
@@ -184,6 +213,14 @@ export class Quests {
     for (const [id, st] of Object.entries(this.d.ativas)) {
       const p = QID[id]?.passos[st.passo]; if (!p) continue;
       const [pt, pd, px] = p.ev.split(':');
+      if (p.ev === 'varal:lembranca') {
+        if (!(st.escolha === 'foto' && ev === 'foto:marlim') && !(st.escolha === 'pesca' && ev === 'pier')) continue;
+        st.passo++;
+        st.n=0;
+        mudou.push({id,fimPassos:true,passo:p});
+        alterou=true;
+        continue;
+      }
       if (pt !== et) continue;
       if (pt === 'conversa') { if (ev !== p.ev) continue; }
       else if (pd && !(ed || '').split('|').includes(pd)) continue;
@@ -192,6 +229,13 @@ export class Quests {
     }
     if (alterou) this.salvar();
     return mudou;
+  }
+  escolherVaral(choice) {
+    const state = this.d.ativas['varal-perocao'];
+    if (state?.passo !== 0 || !['foto','pesca'].includes(choice)) return false;
+    state.escolha = choice;
+    this.evento('varal:escolha');
+    return true;
   }
   recuperar(facts) {
     let changed = false;

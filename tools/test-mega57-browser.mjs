@@ -39,7 +39,6 @@ try {
   await page.goto(origin + '/?leve&hora=12&api=' + backend);
   await page.locator('#loading').waitFor({ state: 'detached' });
   await page.locator('#bJogar').tap({ force: true });
-  await page.locator('.qvis summary').tap();
   await page.locator('#qNome').fill('Morador QA');
   await page.locator('#qVis').tap();
   await page.waitForFunction(() => GP.state().jogo.on);

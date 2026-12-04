@@ -1,3 +1,5 @@
+import { eventoAgora } from './eventos.js';
+import { FESTIVAL, festivalState, festivalAdvance, selectReplacement } from './mare58.js';
 import { deliveryStop } from './campo.js';
 import { TITULO_FUNDADOR,modoFundador,lookNaruto } from './fundador.js';
 import { recordDiary,activityForEvent,diaryStats } from './diario.js';
@@ -119,7 +121,7 @@ const dist = (a,b) => a&&b?Math.hypot(a.x-b.x,a.y-b.y):Infinity;
 
 export class Jogo {
   constructor(refs, ui) {
-    this.ui = ui; this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.carreira = new Carreira(); this.quests = new Quests(ui); this.policia = new Policia(this); this.setRefs(refs);
+    this.ui = ui; this.festival = festivalState(ls.get('gp_festival', {})); this.eco = new Economia(refs.world, ui); this.bicos = new Bicos(); this.carreira = new Carreira(); this.quests = new Quests(ui); this.policia = new Policia(this); this.setRefs(refs);
     this.questAlvo = () => this.quests.alvo(this.ctxQuest(), this.city.moradores, this.gente);
     this.on = false; this.p = null; this.alvo = null; this.keys = new Set(); this.joy = { x: 0, y: 0 }; this.run = false;
     this.album = new Set(ls.get('gp_album', []));
@@ -158,6 +160,16 @@ export class Jogo {
     while (esc.length < 3 && pool.length) { const m = pool.splice(Math.floor(r() * pool.length), 1)[0]; if (!esc.some(e => e.ev.split(':')[0] === m.ev.split(':')[0])) esc.push(m); }
     this.dia = { d: hojeKey(), ids: esc.map(m => m.id), prog: {}, feitas: [], bairros: [] }; ls.set('gp_missoes', this.dia);
   }
+  substituirDiaria(id) {
+    const replacement=selectReplacement(MISSOES,this.dia,id,hashStr(this.dia.d+id),m=>m.ev!=='concha'||this.conchasPegas.size+m.meta<=N_CONCHAS);
+    if (!replacement) return false;
+    this.dia.ids=this.dia.ids.map(old=>old===id?replacement.id:old);
+    if (this.dia.foco===id) this.dia.foco=replacement.id;
+    this.dia.changed=true;
+    this.salvarDia();
+    this.ui.hud();
+    return true;
+  }
   salvarDia(){ls.set('gp_missoes',this.dia);}
   missoes() { return this.dia.ids.map(id => MISSOES.find(m => m.id === id)).filter(Boolean).map(m => ({ ...m, n: Math.min(m.meta, this.dia.prog[m.id] || 0), ok: this.dia.feitas.includes(m.id) })); }
   journal(){return diaryStats(ls.get('gp_diario_cidade',{}));}
@@ -167,6 +179,14 @@ export class Jogo {
     if(this.journal().today.length===5)this.ui.toast('🌟 Dia completo no Diário da Cidade!');
   }
   evento(ev) {
+    const festival = festivalAdvance(this.festival, ev);
+    if (festival) {
+      this.saveFestival(festival.state);
+      if (festival.complete) {
+        this.prog?.ganhar(35, 45, 'Festival da Orla · ' + festival.task.name);
+        this.ui.banner('Carimbo do festival!', festival.task.name);
+      }
+    }
     this.journalMark(activityForEvent(ev));
     for (const r of this.quests.evento(ev)) {
       const q = QID[r.id], dono = this.quests.doador(q, this.city.moradores);
@@ -186,6 +206,42 @@ export class Jogo {
       }
     }
     ls.set('gp_missoes', this.dia); this.ui.hud();
+  }
+
+  saveFestival(state) {
+    this.festival = festivalState(state);
+    ls.set('gp_festival', this.festival);
+  }
+  festivalPlace(id) {
+    if (id === 'fresco') return this.beira(false);
+    if (id === 'palco') return { x: (this.w.coast[126] - 1) * TS + 4, y: 126 * TS + 4 };
+    if (id === 'feira') return this.w.social?.praca && { x: this.w.social.praca.cx, y: this.w.social.praca.cy + 6 };
+    return this.eco.lg[id];
+  }
+  festivalTarget() {
+    const task = FESTIVAL.find(stage => stage.id === this.festival.active);
+    if (!task) return null;
+    const place = this.festivalPlace(task.id === 'entrega' && this.festival.carrying ? 'feira' : task.place);
+    return place ? { ...place, label: task.id === 'entrega' && this.festival.carrying ? 'Entregar na praça' : task.name, missao: true } : null;
+  }
+  festivalAction(type) {
+    const { festival, p } = this;
+    if (this.dentro || this.ilha || p.modo !== 'pe') return false;
+    if (festival.active === 'entrega') {
+      const target = this.festivalTarget();
+      if (!target || dist(target, p) > 16) return false;
+      if (type === 'festivalPickup' && !festival.carrying) {
+        this.saveFestival({ ...festival, carrying: true });
+        this.ui.toast('📦 Encomenda retirada. Entregue na praça.');
+        return true;
+      }
+      if (type === 'festivalDrop' && festival.carrying) {
+        this.evento('festival:entrega');
+        this.ui.toast('📦 Encomenda entregue.');
+        return true;
+      }
+    }
+    return false;
   }
 
   gerarConchas() {
@@ -222,7 +278,7 @@ export class Jogo {
     if (x == null || !this.livre(x, y, 'pe')) { const yy = 123; x = (this.w.coast[yy] - 1) * TS + 4; y = yy * TS + 4; }
     const pos = ls.get('gp_pos', null);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && this.livre(pos.x, pos.y, 'pe')) { x = pos.x; y = pos.y; }
-    this.jetRetorno=null;this.jetCircuit=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
+    this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.driveStyle=driveMode(ls.get('gp_drive_style','easy'));this.dentro = null; this.policia.restaurar(); this.ui.hud();
   }
   stop() { this.policia?.cancelarPerseguicao({ preserve: true }); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
@@ -231,7 +287,7 @@ export class Jogo {
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
   }
 
-  viajarOnibus(origem,destino){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};this.trilha=[];ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
+  viajarOnibus(origem,destino){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
   livre(x, y, modo = this.p?.modo || 'pe') {
@@ -313,7 +369,7 @@ export class Jogo {
     }
     if(wasRouting&&!this.alvo&&this._routeGoal&&this._routeRetry<2&&!this.corrida){const g=this._routeGoal;this._routeRetry++;this.rotaAte(g.x,g.y,true);}
     if(!this.alvo&&!this.rota.length)this._routeGoal=null;
-    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;this.alvoFixo=null;this.ui.chegou?.(d);}
+    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;if(!d.bus)this.alvoFixo=null;else this._routeGoal=null;if(this._lastArrival!==d){this._lastArrival=d;this.ui.chegou?.(d);}}
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -412,15 +468,21 @@ export class Jogo {
 return;}
     if (p.modo === 'jet') {
       if (this.jetCircuit) yield { tipo: 'jetCancel', label: 'Encerrar circuito' };
-      else if (this.jetRetorno && dist(this.jetRetorno, p) < 54) yield { tipo: 'jetCourse', label: '🏁 Iniciar circuito das boias' };
+      else if (!this.jetTrial && this.jetRetorno && dist(this.jetRetorno, p) < 54) yield { tipo: 'jetCourse', label: '🏁 Iniciar circuito das boias' };
       if (sairJet(this.w, p, (x, y) => this.livre(x, y, 'pe'))) yield { tipo: 'descer', label: '⬇ Desembarcar na areia' };
       return;
     }
     const delivery = this.carreira.atual === 'entregador' && deliveryStop(this.carreira.d.entrega);
     if (delivery && p.modo === 'pe' && dist(p, delivery) <= 13) yield { tipo: 'deliverParcel', missao: true, label: '📦 Conferir encomenda' };
     if(p.gesto==='sit'){yield {tipo:'levantar',label:'⬆ Levantar'};return;}
-    if(p.modo!=='pe'){const pc=!this.corrida&&this.policia.pertoCena(p);if(pc)yield pc;yield {tipo:'descer',label:`⬇ Descer ${p.modo==='carro'?'do carro':p.modo==='bike'?'da bike':'do cavalo'}`};if(p.modo==='bike'&&!this.corrida&&this.spotsJogo&&dist(this.spotsJogo.corrida,p)<14)yield {tipo:'corrida',label:'🏁 Corrida de bike da orla'};return;}
+    if(p.modo!=='pe'){if(this.corrida && p.modo==='bike')yield {tipo:'raceReset',label:'↶ Voltar ao último arco'};const pc=!this.corrida&&this.policia.pertoCena(p);if(pc)yield pc;yield {tipo:'descer',label:`⬇ Descer ${p.modo==='carro'?'do carro':p.modo==='bike'?'da bike':'do cavalo'}`};if(p.modo==='bike'&&!this.corrida&&this.spotsJogo&&dist(this.spotsJogo.corrida,p)<14)yield {tipo:'corrida',label:'🏁 Corrida de bike da orla'};return;}
     if(this.corrida)return;
+    const festival = this.festivalTarget();
+    if (festival && dist(p, festival) <= 16) {
+      if (this.festival.active === 'entrega') yield { tipo: this.festival.carrying ? 'festivalDrop' : 'festivalPickup', missao: true, label: this.festival.carrying ? '📦 Entregar na feira' : '📦 Retirar encomenda da feira' };
+      if (this.festival.active === 'palco') yield { tipo: 'festivalDJ', missao: true, label: '🎧 Tocar no festival' };
+    }
+
     const tour=this.tourNext();if(tour&&!this.policia.ativa&&dist(tour,p)<=Math.min(15,tour.limite||12))yield {tipo:'tourStamp',missao:true,label:'📍 Registrar visita: '+tour.nome};
     if(this.showroom&&dist(this.showroom.entrada,p)<=13)yield {tipo:'showroom',label:'🚘 Visitar concessionária'};
     if(this.w.social?.vila&&dist(this.w.social.vila.entrada,p)<=12)yield {tipo:'vilaNatal',label:'🎄 Vila Natalina'};
@@ -449,10 +511,13 @@ return;}
     if (!this.dentro && this.city.eleicao && dist({ x: (L_CAMARA.x + 2) * TS, y: (L_CAMARA.y + L_CAMARA.h) * TS + 6 }, p) < 13) yield { tipo: 'urna', label: '🗳️ Ver a apuração da eleição' };
     if (!this.dentro && this.spotsJogo && !this.corrida) {
       const sj = this.spotsJogo, rec = this.recordes;
-      if(p.modo==='pe'&&dist(sj.jet,p)<13)yield {tipo:'jet',label:podeJet(this.prog?.nivel)?'🌊 Pilotar jet ski':'🔒 Jet ski · nível '+JET_NIVEL};
+      if(p.modo==='pe'&&dist(sj.jet,p)<13)yield {tipo:'jet',label:podeJet(this.prog?.nivel)?'🌊 Pilotar jet ski':'🌊 Experimentar jet ski'};
       if (p.modo === 'pe' && dist(sj.surf, p) < 14) yield { tipo: 'surf', label: `🏄 Surfar na Guaibura${rec.surf ? ` (recorde ${rec.surf})` : ''}` };
       if (p.modo === 'pe' && dist(sj.carang, p) < 14) yield { tipo: 'carang', label: `🦀 Caçar caranguejos${rec.carang ? ` (recorde ${rec.carang})` : ''}` };
-      if ((p.modo === 'pe' || p.modo === 'bike') && dist(sj.corrida, p) < 14) yield { tipo: 'corrida', label: `🏁 Corrida de bike da orla${rec.corrida ? ` (recorde ${(rec.corrida / 1000).toFixed(1)}s)` : ''}` };
+      if (dist(sj.corrida, p) < 14) {
+        yield { tipo: 'corrida', label: `🏁 Corrida de bike da orla${rec.corrida ? ` (recorde ${(rec.corrida / 1000).toFixed(1)}s)` : ''}` };
+        yield { tipo: 'corridaTreino', label: '🚲 Treinar nos três primeiros arcos' };
+      }
     }
     // em cima de um lugar fixo (quadro, mercado, lavoura, museu, cozinha): ele tem prioridade sobre quem passa
     { const lg = this.eco.lg;
@@ -531,7 +596,7 @@ return;}
       ['museu','🏛️','Museu','Doar artefatos',lg.museu,12,'museu'],
       ['cozinha','🍲','Cozinha','Preparar refeições',lg.cozinha,12,'cozinha'],
       ['barco','⛵','Ilhas','Embarcar',this.pier?.ponta,11,'barco'],
-      ['jet','🌊','Jet ski','Pilotar no mar · nível '+JET_NIVEL,sj.jet,13,'jet'],
+      ['jet','🌊','Jet ski','Passeio de teste · circuito no nível '+JET_NIVEL,sj.jet,13,'jet'],
       ['surf','🏄','Surf','Surfar',sj.surf,13,'surf'],
       ['carang','🦀','Caranguejos','Jogar',sj.carang,13,'carang'],
       ['corrida','🏁','Corrida','Iniciar corrida',sj.corrida,13,'corrida'],
@@ -572,6 +637,8 @@ return;}
     const p = this.p;
     if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
     if(a.tipo==='pracaSocial')return this.ui.meeting?.();if(a.tipo==='vilaNatal')return this.ui.natal?.();
+    if (a.tipo === 'festivalPickup' || a.tipo === 'festivalDrop') return this.festivalAction(a.tipo);
+    if (a.tipo === 'festivalDJ') return this.ui.festivalDJ();
     if(a.tipo==='showroom')return this.ui.showroom?.();
     if(a.tipo==='tourStamp'){if(this.stampTour()){this.som('missao');this.ui.toast('📍 Carimbo registrado!');this.ui.tours?.();}return;}
     if(a.tipo==='natalPresente'){const next=natalClaim(this.w.social?.vila,p,this.natalItens(),a.s.id);if(!next)return;ls.set('gp_natal26',next);this.som('missao');this.ui.toast('🎁 Presente colecionado! '+next.length+'/6');return;}
@@ -580,7 +647,10 @@ return;}
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
     if (a.tipo === 'agencia') { this.evento('agencia'); return this.ui.agencia(); }
     if (a.tipo === 'checkup') return this.ui.posto();
-    if (a.tipo === 'pisteiro') return this.ui.falarNpc(a.n, this.conversarNpc(a.n));
+    if (a.tipo === 'pisteiro') {
+      if (a.n.id === 'tito' && this.quests.d.ativas['varal-perocao']?.passo === 0) return this.ui.varalChoice();
+      return this.ui.falarNpc(a.n, this.conversarNpc(a.n));
+    }
     if (a.tipo === 'buraco') { this.som('cavar'); this.ui.shake?.();
       const first = !this.cavados.has(a.b.id); this.cavados.add(a.b.id); ls.set('gp_buracos', [...this.cavados]); const n = [...this.cavados].filter(id => this.buracos.some(b => b.id === id)).length;
       if (first) this.prog?.ganhar(30, 20, `📜 Pedaço do mapa (${a.b.nome})`); this.evento('buraco:' + a.b.id);
@@ -595,19 +665,30 @@ return;}
     if (a.tipo === 'gotham') { this.evento('gotham'); return this.ui.gotham(); }
     if (a.tipo === 'jetCourse') return this.iniciarJet();
     if (a.tipo === 'jetCancel') { this.jetCircuit = null; return this.ui.toast('Circuito encerrado. Continue o passeio ou desembarque.'); }
-    if(a.tipo==='jet'){if(!podeJet(this.prog?.nivel))return this.ui.toast('🔒 Jet ski liberado no nível '+JET_NIVEL+'.');if(p.modo!=='pe'||dist(this.spotsJogo.jet,p)>13)return this.ui.toast('Aproxime-se do aluguel de jet ski.');const pos=pontoJet(this.w,p,(x,y)=>this.livre(x,y,'jet'));if(!pos)return this.ui.toast('Não há acesso ao mar neste ponto.');this.jetRetorno={x:p.x,y:p.y};Object.assign(p,{...pos,modo:'jet',veic:{cor:'#E95643'},vx:0,vy:0,ang:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.keys.clear();this.joy={x:0,y:0};this.som('motor');this.ui.toast('🌊 Pilote pelo mar! Aproxime-se da areia para desembarcar.');this.ui.prompt();return;}
-    if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
-    if (a.tipo === 'surf' || a.tipo === 'carang') {
-      await this.ui.tutorial(a.tipo);
-      const r = await this.ui.minigame(a.tipo); if (!r) return;if(r.pontos>0)this.journalMark('leisure');
-      const k = a.tipo, novo = r.pontos > (this.recordes[k] || 0);
-      if (novo) { this.recordes[k] = r.pontos; ls.set('gp_recordes', this.recordes); }
-      const prot = k === 'surf' && localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1;
-      if (r.pontos > 0) this.prog?.ganharRepetivel(k, Math.min(80,Math.round(r.pontos/2)), Math.min(70,Math.round(r.pontos*.6*prot)), `${k === 'surf' ? '🏄 Surf' : '🦀 Caranguejos'}: ${r.pontos} pontos${novo ? ' · 🏅 RECORDE' : ''}`);
-      if (k === 'surf' && r.pontos >= 40) this.evento('surf40'); if (k === 'carang' && r.pontos >= 15) this.evento('carang15');
+    if (a.tipo === 'jet') {
+      if (p.modo !== 'pe' || dist(this.spotsJogo.jet, p) > 13) return this.ui.toast('Aproxime-se do aluguel de jet ski.');
+      const position = pontoJet(this.w,p,(x,y)=>this.livre(x,y,'jet'));
+      if (!position) return this.ui.toast('Não há acesso ao mar neste ponto.');
+      this.jetRetorno = { x: p.x, y: p.y };
+      this.jetTrial = podeJet(this.prog?.nivel) ? null : { remaining: 35 };
+      Object.assign(p,{ ...position, modo:'jet', veic:{cor:'#E95643'}, vx:0, vy:0, ang:0, nadando:false, moving:false });
+      this.stopRoute();this.keys.clear();this.joy={x:0,y:0};
+      this.som('motor');
+      this.ui.toast(this.jetTrial ? 'Passeio de teste: 35 segundos na enseada. O circuito abre no nível ' + JET_NIVEL + '.' : 'Pilote pelo mar. Aproxime-se da areia para desembarcar.');
+      this.ui.prompt();
       return;
     }
-    if (a.tipo === 'corrida') { await this.ui.tutorial('corrida'); return this.iniciarCorrida(); }
+    if (a.tipo === 'barco') { await this.ui.tutorial('barco'); return this.ui.barco(); }
+    if (['surf','carang','pescar','fresco'].includes(a.tipo)) return this.playLeisure(a.tipo, { pier: !!a.pier });
+    if (a.tipo === 'raceReset') {
+      const cp = this.cps[this.corrida.i-1] || this.spotsJogo.corrida;
+      if (this.livre(cp.x,cp.y,'bike')) Object.assign(p,cp,{vx:0,vy:0,moving:false});
+      return;
+    }
+    if (a.tipo === 'corrida' || a.tipo === 'corridaTreino') {
+      await this.ui.tutorial('corrida');
+      return this.iniciarCorrida(a.tipo === 'corridaTreino');
+    }
     if (a.tipo === 'mirante') { this.som('missao'); if (!this.ilhaDia.mirante) { this.ilhaDia.mirante = true; ls.set('gp_ilhadia', this.ilhaDia); this.evento('mirante'); this.prog?.ganhar(40, 30, '🔭 Mirante'); } return this.ui.mirante(); }
     if (a.tipo === 'npc') return a.lista ? this.ui.escolherNpc(a.lista) : this.ui.falar(a.m);
     if (a.tipo === 'descer') return this.descer();
@@ -643,28 +724,63 @@ return;}
     if (a.tipo === 'cavalo') { const index=this.pt.cavalos.indexOf(a.c);if(index<0||p.modo!=='pe'||!this.livre(a.c.x,a.c.y,'cavalo'))return this.ui.toast('Montaria indisponível.');this.stopRoute(false);this.pt.cavalos.splice(index, 1); Object.assign(p, { modo: 'cavalo', veic: { cor: a.c.cor }, x: a.c.x, y: a.c.y }); this.som('cavalo'); if (!(await this.ui.tutorial('cavalo'))) this.ui.toast('🐴 Upa!'); return; }
     if (a.tipo === 'casa') return a.lot.moradores.length > 1 ? this.ui.escolherApto(a.lot, m => this.entrarCasa(a.lot, m)) : this.entrarCasa(a.lot, a.lot.moradores[0]);
     if (a.tipo === 'monazito') return this.ui.monazito();
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { pier: !!a.pier }); if (pe) { this.recordePeixe(pe); if (a.pier) this.evento('pier'); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [80, 60], 'LENDÁRIO': [400, 500] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar'); this.evento('peixe:' + pe.id); } return; }
-    if (a.tipo === 'fresco') {
-      const result = await this.ui.minigame('fresco');
-      if (!result) return;
-      const { pontos, hits } = result;
-      if (hits > 0) this.journalMark('leisure');
-      if (hits >= 8) this.evento('fresco8');
-      if (pontos >= 30) this.evento('fresco30');
-      if (pontos > 0) {
-        const bonus = localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1;
-        this.prog?.ganharRepetivel('fresco', Math.min(70, pontos), Math.min(60, Math.round(pontos * .8 * bonus)), `🏓 Frescobol: ${pontos} pontos`);
-      }
-      if (pontos > this.frescoBest) {
-        this.frescoBest = pontos;
-        ls.set('gp_fresco', pontos);
-        this.ui.toast(`🏓 Novo recorde: ${pontos} pontos!`);
-      }
+  }
+
+  async playLeisure(kind, options = {}) {
+    const player = this.p, island = this.ilha;
+    const intro = this.introActivity === kind && !localStorage.getItem('gp_primeira_orla');
+    if (!intro) await this.ui.tutorial(kind);
+    let replay;
+    do {
+      replay = false;
+      const treino = this.introActivity === kind && !localStorage.getItem('gp_primeira_orla');
+      const festival = kind === 'fresco' && this.festival.active === 'esporte';
+      const result = await this.ui.minigame(kind, { ...options, treino, festival, evento: kind === 'surf' && eventoAgora().tipo === 'surf', replay: () => { replay = true; } });
+      if (!this.on || this.p !== player || this.ilha !== island) return;
+      if (result) this.finishLeisure(kind, result, options, treino);
+    } while (replay);
+  }
+
+  finishLeisure(kind, result, options, treino) {
+    if (treino && (kind === 'pescar' || result.hits >= 3)) {
+      ls.set('gp_primeira_orla', true);
+      this.introActivity = null;
+      this.prog?.ganhar(25, 30, 'Primeira tarde na orla');
+      this.ui.banner('Primeiro desafio concluído!', 'Explore a orla ou escolha outra atividade no menu.');
     }
+    if (kind === 'pescar') {
+      this.recordePeixe(result);
+      if (options.pier) this.evento('pier');
+      this.eco.add(result.id);
+      const xp = { comum: 10, bom: 20, raro: 40, 'LENDÁRIO': 90 }[result.raro] || 10;
+      this.prog?.ganharRepetivel('pesca', xp, 0, '🎣 ' + result.nome);
+      this.peixes[result.id] = (this.peixes[result.id] || 0) + 1;
+      ls.set('gp_peixes', this.peixes);
+      this.evento('pescar');
+      this.evento('peixe:' + result.id);
+      return;
+    }
+    const { pontos, hits } = result;
+    if (pontos > 0) this.journalMark('leisure');
+    const sunscreen = localStorage.getItem('gp_protetor') === hojeKey() ? 1.3 : 1;
+    if (kind === 'fresco') {
+      if (hits >= 8) this.evento('fresco8');
+      if (hits >= 3) this.evento('festival:fresco');
+      if (pontos >= 30) this.evento('fresco30');
+      if (pontos > 0) this.prog?.ganharRepetivel('fresco', Math.min(70,pontos), Math.min(60,Math.round(pontos*.8*sunscreen)), '🏓 Frescobol: ' + pontos + ' pontos');
+      if (pontos > this.frescoBest) { this.frescoBest=pontos; ls.set('gp_fresco',pontos); }
+      return;
+    }
+    const record = pontos > (this.recordes[kind] || 0);
+    if (record) { this.recordes[kind]=pontos; ls.set('gp_recordes',this.recordes); }
+    const multiplier = kind === 'surf' ? sunscreen : 1;
+    if (pontos > 0) this.prog?.ganharRepetivel(kind, Math.min(80,Math.round(pontos/2)), Math.min(70,Math.round(pontos*.6*multiplier)), (kind === 'surf' ? '🏄 Surf' : '🦀 Caranguejos') + ': ' + pontos + ' pontos');
+    if (kind === 'surf' && pontos >= 40) this.evento('surf40');
+    if (kind === 'carang' && pontos >= 15) this.evento('carang15');
   }
   descer() {
     const p = this.p, modo = p.modo;
-    if(modo==='jet'){const pos=sairJet(this.w,p,(x,y)=>this.livre(x,y,'pe'));if(!pos)return this.ui.toast('Aproxime-se da areia para desembarcar.');Object.assign(p,{...pos,modo:'pe',veic:null,vx:0,vy:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.jetRetorno=null;this.jetCircuit=null;ls.set('gp_pos',pos);this.ui.toast('🌴 Jet ski devolvido.');return;}
+    if(modo==='jet'){const pos=sairJet(this.w,p,(x,y)=>this.livre(x,y,'pe'));if(!pos)return this.ui.toast('Aproxime-se da areia para desembarcar.');Object.assign(p,{...pos,modo:'pe',veic:null,vx:0,vy:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;ls.set('gp_pos',pos);this.ui.toast('🌴 Jet ski devolvido.');return;}
     // acha um lugar livre a pé do lado
     let pos = null;
     for (const [dx, dy] of [[0, 8], [8, 0], [-8, 0], [0, -8], [10, 10], [-10, 10]]) if (this.livre(p.x + dx, p.y + dy, 'pe')) { pos = { x: p.x + dx, y: p.y + dy }; break; }
@@ -727,7 +843,7 @@ return;}
     const minha = this.morador && dono.u === this.morador.u;
     this.dentro = { lot, dono, room, minha, desde: this.t || 0, p: { x: ROOM_W / 2, y: ROOM_H - 16, moving: false }, dormindo: !minha && !!st?.hidden,
       donoPos: !minha && emCasa ? (st.hidden ? posCama(room) : posSofa(room)) : null, fora: { x: this.p.x, y: this.p.y } };
-    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.stopRoute();this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
+    this.alvo = null; this.keys.clear(); this.joy = { x: 0, y: 0 }; this.stopRoute(false);this.som('porta'); if (!minha) { this.evento('casa'); if (!this.casasVistas?.has(dono.u)) { this.casasVistas.add(dono.u);ls.set('gp_casas_vistas',[...this.casasVistas]);this.prog?.ganhar(10,3,'🏠 Visita'); } }
     this.journalMark('home');if(minha)this.ui.marcoInicial?.('casa');this.ui.entrou(this.dentro, minha || emCasa ? null : st); this.ui.tutorial('casa');
   }
   // conversa com quem dá pista: quest, pista do passo atual ou uma dica da cidade
@@ -753,11 +869,11 @@ return;}
     this.ui.entrouPosto(this.dentro); this.ui.tutorial('posto');
   }
   sairDeCasa() {
-    if(!this.dentro)return;const f=this.dentro.fora;this.dentro=null;this.stopRoute();this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
+    if(!this.dentro)return;const f=this.dentro.fora;this.dentro=null;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
     // sai pra calçada, um passo pra fora da porta
     let pos = { x: f.x, y: f.y };
     for (const dy of [7, 9, 5, 3]) if (this.livre(f.x, f.y + dy, 'pe')) { pos = { x: f.x, y: f.y + dy }; break; }
-    this.p.x = pos.x; this.p.y = pos.y; this.portaBloq = (this.t || 0) + 1.2; this.som('porta'); this.ui.saiu();
+    this.p.x = pos.x; this.p.y = pos.y; this.portaBloq = (this.t || 0) + 1.2; this.som('porta'); this.resumeDestination(); this.ui.saiu();
   }
   updateDentro(dt, t) {
     const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
@@ -890,6 +1006,15 @@ return;}
     this.alvo=simple.shift()||null;this.rota=simple;return !!this.alvo || bd<S*S;
   }
   tap(wx, wy) { if (this.on && !this.dentro && !this.ilha&&!this.corrida) return this.rotaAte(wx, wy); }
+  resumeDestination() {
+    if (this.alvoFixo?.bus) this.alvoFixo = this.alvoFixo.afterBus || null;
+    if (this.alvoFixo) this.rotaAte(this.alvoFixo.x, this.alvoFixo.y);
+  }
+  guideTarget() {
+    if (this.dentro || this.ilha) return null;
+    if (this.corrida) return { ...this.cps[this.corrida.i], label: 'Próximo arco da corrida' };
+    return this.alvoFixo || this.alvoMissao() || this.alvoBico();
+  }
   stopRoute(clearMarker=true){this.alvo=null;this.rota=[];this._routeGoal=null;this._routeRetry=0;if(clearMarker)this.alvoFixo=null;if(this.p){this.p.vx=this.p.vy=0;}}
 
   recordePeixe(pe) {
@@ -897,13 +1022,23 @@ return;}
     if (pe.cm > antes) { r[pe.id] = pe.cm; ls.set('gp_recordes', this.recordes); if (antes) setTimeout(() => this.ui.toast(`🏅 Recorde pessoal de ${pe.nome}: ${pe.cm} cm!`), 2500); }
   }
   iniciarJet() {
-    if (this.p.modo !== 'jet' || !this.jetRetorno || this.jetCircuit) return;
+    if (this.p.modo !== 'jet' || !this.jetRetorno || this.jetCircuit || this.jetTrial) return;
     const gates = jetCourse(this.w, this.jetRetorno);
     if (gates.length !== 5) return this.ui.toast('Circuito indisponível. O passeio está aberto.');
     this.jetCircuit = { gates, index: 0, elapsed: 0 };
     this.ui.banner('Circuito das boias', 'Siga a seta e passe entre as cinco duplas de boias. Você tem 60 segundos.');
   }
   passoJet(dt) {
+    if (this.jetTrial) {
+      this.jetTrial.remaining -= dt;
+      if (this.jetTrial.remaining <= 0 || dist(this.p, this.jetRetorno) > 82) {
+        const position = this.jetRetorno;
+        Object.assign(this.p, position, { modo:'pe',veic:null,vx:0,vy:0,moving:false });
+        this.jetRetorno = this.jetTrial = null;
+        this.ui.toast('Fim do passeio de teste. Use o aluguel para experimentar de novo.');
+      }
+      return;
+    }
     const run = this.jetCircuit;
     if (!run) return;
     run.elapsed += dt;
@@ -925,24 +1060,32 @@ return;}
     this.ui.banner(!best || ms < best ? 'Recorde no jet ski!' : 'Circuito concluído!', (ms / 1000).toFixed(1) + ' s · +' + coins + ' 🪙');
   }
   // ---------- corrida de bike pela orla ----------
-  iniciarCorrida() {
+  iniciarCorrida(treino = false) {
     const p = this.p;
     if (p.modo !== 'bike') Object.assign(p, { modo: 'bike', veic: {} });
     p.x = this.spotsJogo.corrida.x; p.y = this.spotsJogo.corrida.y; p.vx = p.vy = 0;
     this.stopRoute();
-    this.corrida = { i: 0, elapsed: -2500 };
-    this.ui.banner('🏁 Corrida da orla', '3… 2… 1… passe pelos 6 arcos até a ponta da Praia do Morro!'); this.som('motor');
+    this.corrida = { i: 0, elapsed: -2500, treino, limit: treino ? 3 : this.cps.length, trace: [], sample: 0, splits: [] };
+    this.ui.banner(treino ? '🚲 Treino da orla' : '🏁 Corrida da orla', '3… 2… 1… passe pelos ' + this.corrida.limit + ' arcos.'); this.som('motor');
   }
   passoCorrida(t, dt) {
     const C = this.corrida;
     C.elapsed += dt * 1000;
     if (C.elapsed < 0) { this.p.vx = this.p.vy = 0; return; }
     if (!C.largou) { C.largou = true; this.som('missao'); this.ui.toast('🚴 VAI!'); }
+    if (!C.treino && C.elapsed >= C.sample && C.trace.length < 480) {
+      C.trace.push([Math.round(this.p.x),Math.round(this.p.y)]);
+      C.sample += 250;
+    }
     const cp = this.cps[C.i];
-    if (Math.hypot(cp.x - this.p.x, cp.y - this.p.y) < 11) { C.i++; this.som('concha'); this.fx.push({ x: cp.x, y: cp.y, t0: t }); try { navigator.vibrate?.(20); } catch {} }
-    if (C.i >= this.cps.length) {
+    if (Math.hypot(cp.x - this.p.x, cp.y - this.p.y) < 11) { C.splits.push(Math.round(C.elapsed)); C.i++; this.som('concha'); this.fx.push({ x: cp.x, y: cp.y, t0: t }); try { navigator.vibrate?.(20); } catch {} }
+    if (C.i >= C.limit) {
+      if (C.treino) {
+        this.corrida = null;
+        return this.ui.banner('Treino concluído!', 'Volte à largada para tentar os seis arcos.');
+      }
       const ms = C.elapsed, rec = this.recordes.corrida, novo = !rec || ms < rec; this.corrida = null;
-      if (novo) { this.recordes.corrida = ms; ls.set('gp_recordes', this.recordes); }
+      if (novo) { this.recordes.corrida = ms; this.recordes.corridaGhost = C.trace; this.recordes.corridaSplits = C.splits; ls.set('gp_recordes', this.recordes); }
       const moedas = this.prog?.ganharRepetivel('corrida',40,Math.max(15,Math.min(90,Math.round(100-ms/1000))), `🏁 Corrida em ${(ms / 1000).toFixed(1)}s${novo ? ' · 🏅 RECORDE' : ''}`)||0; this.evento('corrida');
       this.ui.banner(novo ? '🏅 Novo recorde!' : '🏁 Chegou!', `${(ms / 1000).toFixed(1)} segundos · +${moedas} 🪙`);
     } else if (C.elapsed > 120000) { this.corrida = null; this.ui.toast('⏱️ Tempo esgotado. Tenta de novo!'); }
@@ -1041,7 +1184,7 @@ return;}
       else G(10, 5, `📸 ${b.e} ${b.n} (foto e soltou)`);
       return;
     }
-    if (a.tipo === 'pescar') { const pe = await this.ui.minigame('pescar', { ilha: true }); if (pe) { this.recordePeixe(pe); this.eco.add(pe.id); const g = { comum: [20, 10], bom: [40, 25], raro: [90, 70], 'LENDÁRIO': [450, 550] }[pe.raro] || [20, 10]; this.prog?.ganharRepetivel('pesca',Math.min(90,Math.round(g[0]/2)),0,'🎣 '+pe.nome); this.peixes[pe.id] = (this.peixes[pe.id] || 0) + 1; ls.set('gp_peixes', this.peixes); this.evento('pescar');this.evento('peixe:'+pe.id); } }
+    if (a.tipo === 'pescar') return this.playLeisure('pescar', { ilha: true });
   }
   renderIlha(ctx, cw, ch, t, dpr, z) {
     const I = this.ilha, il = I.il, q = I.p, s = z * dpr, Wp = il.W * 8, Hp = il.H * 8;
@@ -1094,7 +1237,7 @@ return;}
       if (vis(sj.surf)) { const q = sj.surf; for (const [i, c] of ['#E63946', '#FFD166', '#2EC4B6'].entries()) { P(q.x - 6 + i * 4, q.y - 12, 3, 12, c); P(q.x - 6 + i * 4, q.y - 13, 3, 1, '#FFFFFF'); } P(q.x - 8, q.y, 14, 1, '#8A5A35'); pixelText(ctx, 'SURF', q.x - 7, q.y - 20, '#0B2545'); }
       if (vis(sj.carang)) { const q = sj.carang; P(q.x - 1, q.y - 14, 1, 14, '#8A5A35'); P(q.x - 8, q.y - 16, 16, 7, '#F2E2C4'); P(q.x - 4, q.y - 14, 8, 3, '#E63946'); P(q.x - 6, q.y - 15, 2, 2, '#E63946'); P(q.x + 4, q.y - 15, 2, 2, '#E63946'); }
       if (vis(sj.corrida)) { const q = sj.corrida; P(q.x + 4, q.y - 14, 1, 14, '#555'); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) P(q.x + 5 + i * 2, q.y - 14 + j * 2, 2, 2, (i + j) % 2 ? '#1B1B1B' : '#FFFFFF'); }
-      if (this.corrida) for (let i = this.corrida.i; i < this.cps.length; i++) { const c = this.cps[i], pulse = i === this.corrida.i ? Math.round(Math.sin(t * 8) * 1.5) : 0, cor = i === this.corrida.i ? '#FFD166' : 'rgba(255,209,102,.45)';
+      if (this.corrida) for (let i = this.corrida.i; i < this.corrida.limit; i++) { const c = this.cps[i], pulse = i === this.corrida.i ? Math.round(Math.sin(t * 8) * 1.5) : 0, cor = i === this.corrida.i ? '#FFD166' : 'rgba(255,209,102,.45)';
         P(c.x - 9 - pulse, c.y - 12 - pulse, 2, 14 + pulse * 2, cor); P(c.x + 7 + pulse, c.y - 12 - pulse, 2, 14 + pulse * 2, cor); P(c.x - 9 - pulse, c.y - 13 - pulse, 18 + pulse * 2, 2, cor); }
     }
     { const m = this.mirante; if (m && m.x > view.x - 20 && m.x < view.x + view.w + 20 && m.y > view.y - 20 && m.y < view.y + view.h + 20) {
@@ -1116,6 +1259,22 @@ return;}
     if (!this.on) return;
     const p = this.p, x = Math.round(p.x), y = Math.round(p.y);
     const tier=this.patrimonio().casa,home=this.morador?.home;if(tier&&home&&vis(home.x*TS+8,home.y*TS+15)){const hx=home.x*TS,hy=home.y*TS;P(hx+1,hy+15,14,1,'#FFD166');P(hx+2,hy+13,2,2,'#2EC4B6');P(hx+12,hy+13,2,2,'#2EC4B6');if(tier>=2){P(hx+1,hy+10,3,2,'#8ECAE6');P(hx+2,hy+10,1,1,'#FFFFFF');}if(tier>=3){P(hx+6,hy+13,4,2,'#FFD166');P(hx+7,hy+12,2,1,'#FFD166');}}
+    if (this.corrida && !this.corrida.treino && this.corrida.elapsed >= 0) {
+      const trace = this.recordes.corridaGhost;
+      const point = Array.isArray(trace) && trace[Math.floor(this.corrida.elapsed / 250)];
+      if (point && Number.isFinite(point[0]) && Number.isFinite(point[1])) {
+        ctx.save();ctx.globalAlpha=.38;
+        desenharBike(P, point[0], point[1], 0, t, true);
+        ctx.restore();
+      }
+    }
+    if (this.quests.feita('varal-perocao') && this.pier) {
+      const x=this.pier.x0-10,y=this.pier.y0+5;
+      if (x>view.x-12&&x<view.x+view.w+12&&y>view.y-15&&y<view.y+view.h+15) {
+        P(x-5,y-10,1,11,'#795a43');P(x+7,y-10,1,11,'#795a43');
+        P(x-4,y-9,11,1,'#f2c78a');P(x-3,y-8,4,4,'#fcf1d4');P(x+2,y-8,4,4,'#9bddd2');
+      }
+    }
     if (this.jetCircuit) {
       const gate = this.jetCircuit.gates[this.jetCircuit.index];
       if (gate.x >= view.x - 15 && gate.x <= view.x + view.w + 15 && gate.y >= view.y - 15 && gate.y <= view.y + view.h + 15) drawJetGate(P, gate, t);
@@ -1139,7 +1298,7 @@ return;}
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {
     // a seta só aparece quando o jogador escolhe o que quer fazer (missão do dia ou quest rastreada)
-    { const pa = this.policia?.alvo(); if (pa) return pa; }
+    { const pa = this.policia?.alvo(); if (pa && this.policia.ativa?.fase === 'perseguicao') return pa; }
     if (this.dentro || this.ilha) return null;
     if (this.p?.modo === 'jet') {
       const run = this.jetCircuit;
@@ -1148,6 +1307,7 @@ return;}
     const delivery = this.carreira.atual === 'entregador' && deliveryStop(this.carreira.d.entrega);
     if (delivery) return { ...delivery, missao: true };
     if (this.questAlvo) { const q = this.questAlvo(); if (q) return q; }
+    if (!this.dia.foco) { const police=this.policia?.alvo(); if(police)return police; const festival = this.festivalTarget(); if (festival) return festival; }
     if (!this.dia?.foco || this.dia.feitas.includes(this.dia.foco)) return null;
     const p = this.p, perto = arr => arr.reduce((a, b) => (!a || dist(b, p) < dist(a, p) ? b : a), null);
     const frente = id => { const l = LANDMARKS.find(x => x.id === id); return l ? { x: (l.x + l.w / 2) * TS, y: (l.y + l.h) * TS + 4 } : null; };
@@ -1190,7 +1350,7 @@ return;}
   localTrabalho(id = this.carreira.atual) { const t = TRABALHOS[id]; return t ? t.onde(this.ctxQuest()) : null; }
   ctxQuest() {
     const self = this;
-    return { w: this.w, lg: this.eco?.lg, showroom:this.showroom?.entrada,pier: this.pier, spotsJogo: this.spotsJogo, pos:this.p, conversas:this.eco?.diario?.conversas, get agencia() { return self.agencia; }, get urna() { return self.urna; },
+    return { w: this.w, lg: this.eco?.lg, showroom:this.showroom?.entrada,escolhaVaral:this.quests.d.ativas['varal-perocao']?.escolha,pier: this.pier, spotsJogo: this.spotsJogo, pos:this.p, conversas:this.eco?.diario?.conversas, get agencia() { return self.agencia; }, get urna() { return self.urna; },
       orla: y => ({ x: (this.w.coast[y] - 1) * TS + 4, y: y * TS + 4 }), qg: () => QG_PORTA, beira: m => this.beira(m), proximaPraia: () => this.proximaPraia(), localTrabalho: () => this.localTrabalho(),
       npc: id => this.npcs?.find(n => n.id === id), buraco: id => this.buracos?.find(b => b.id === id) };
   }
@@ -1202,7 +1362,7 @@ return;}
   }
   labels(ctx, toScreen) {
     if (!this.on || this.dentro) return;
-    const al = !this.ilha && (this.corrida ? { ...this.cps[this.corrida.i] } : this.policia.alvo() || (this.alvoFixo && { ...this.alvoFixo, missao: true }) || this.alvoMissao() || this.alvoBico());
+    const al = this.guideTarget();
     if (al) { // seta apontando pro destino (amarela = bico/corrida, azul = missão do dia)
       const dx = al.x - this.p.x, dy = al.y - this.p.y, d = Math.hypot(dx, dy);
       if (d > 14) {

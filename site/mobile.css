@@ -140,3 +140,26 @@ body.jogando #gCorrer[data-driving="true"]{touch-action:manipulation;min-height:
 @media (prefers-reduced-motion: reduce) {
   #mg.pol .polres .carimbo { animation: none; }
 }
+
+.quickVisit { display:grid; gap:8px; margin: 12px 0; }
+.quickVisit label, .qloginDetails summary { font: 700 15px/1.35 system-ui,sans-serif; }
+.quickVisit input { width:100%; min-height:44px; font:16px system-ui,sans-serif; padding:8px; }
+.qloginDetails summary { min-height:44px; cursor:pointer; padding:12px 0; }
+#gInteractions { position:fixed; z-index:6; left:50%; translate:-50% 0; bottom:calc(150px + var(--bot)); display:flex; align-items:stretch; gap:6px; width:max-content; max-width:calc(100vw - 24px); }
+body.jogando #gInteractions #gFalar { position:static; translate:none; bottom:auto; min-width:0; max-width:min(74vw,360px); min-height:44px; }
+#gMore { min-width:44px; min-height:44px; border-radius:10px; background:#173552; color:white; border:1px solid #7896a4; font:700 24px system-ui,sans-serif; }
+body.chat-open #gInteractions,body:has(#sheet:not(.hidden)) #gInteractions { visibility:hidden; pointer-events:none; }
+#gpActivityResults .activity[disabled], .festival .activity[disabled] { opacity:.62; }
+@media (max-width:759px), (pointer:coarse) {
+ body.jogando #gInteractions { bottom:calc(var(--gp-bottom) + max(var(--gp-joy),94px) + 9px); }
+ body.jogando.joy-right #joy { left:auto; right:max(12px,env(safe-area-inset-right)); }
+ body.jogando.joy-right #gActs { left:max(8px,env(safe-area-inset-left)); right:auto; }
+}
+@media (orientation:landscape) and (max-height:480px) {
+ body.jogando #gInteractions { bottom:var(--gp-bottom); max-width:calc(100vw - 230px); }
+}
+#mg .mgMode { font:600 13px/1.4 system-ui,sans-serif; display:grid; gap:4px; margin-bottom:6px; }
+#mg .mgMode select { min-height:44px; font:inherit; border-radius:8px; padding:5px 8px; background:#173552; color:#fff; }
+#mg:not([data-phase="ready"]) .mgMode { display:none; }
+#mg .mgRetry { margin-bottom:6px; }
+@media (orientation:landscape) and (max-height:460px) { #mg .mgMode { grid-column:2; } }

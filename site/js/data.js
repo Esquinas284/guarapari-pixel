@@ -15,8 +15,9 @@ export async function loadCity(opts = {}) {
     const alt = new URLSearchParams(location.search).get('dados'); // ?dados=ep02 -> data/ep02.json (vídeos)
     // o robô envia o cidade.json pro ramo "cidade" do GitHub (a Vercel não republica a cada morador novo); o GitHub Pages fica de reserva
     const publico = /\.vercel\.app$|\.github\.io$/.test(location.hostname) && !alt;
-    const fontes = publico ? ['https://raw.githubusercontent.com/Esquinas284/guarapari-pixel/cidade/site/data/cidade.json', 'https://esquinas284.github.io/guarapari-pixel/data/cidade.json'] : [`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json`];
-    let r; for (const f of fontes) { try { r = await fetch(`${f}?v=${Date.now()}`, { cache: 'no-store' }); if (r.ok) break; } catch { r = null; } }
+    const remoto = 'https://raw.githubusercontent.com/Esquinas284/guarapari-pixel/cidade/site/data/cidade.json';
+    const fontes = publico ? (opts.refresh ? [remoto, 'data/cidade.json'] : ['data/cidade.json', remoto]) : [`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json`];
+    let r; for (const f of fontes) { try { r = await fetch(opts.refresh ? `${f}?v=${Date.now()}` : f, { cache: opts.refresh ? 'no-store' : 'default', signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined }); if (r.ok) break; } catch { r = null; } }
     if (!r) throw new Error('rede');
     if (!r.ok) throw new Error(r.status);
     d = { ...VAZIA, ...(await r.json()) };

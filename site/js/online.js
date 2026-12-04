@@ -18,23 +18,78 @@ const badge=document.createElement('button');badge.id='onlineStatus';badge.textC
 Object.assign(badge.style,{position:'fixed',left:'8px',top:'108px',zIndex:'55',maxWidth:'calc(100vw - 16px)',font:'11px monospace',background:'#142e36ed',color:'#bdebc4',border:'1px solid #417361',borderRadius:'6px',padding:'7px',cursor:'pointer'});document.body.append(badge);
 let sentMove='',sentAt=0;
 let message='Conectando',authenticated=false,reconnectTimer=null,left=false,features={},mapPlayers=[],mapAt=0,mapBusy=false,chatPollBusy=false;
-function status(text){if(text)message=text;badge.textContent=authenticated?`● ${online} online`:'○ '+(stopped?'Sessão encerrada':'Reconectando');badge.dataset.connected=String(authenticated);badge.title=message+' · Ver cidade online';}
+function status(text){if(text)message=text;badge.textContent=pendingCloud?'☁ Escolher progresso':authenticated?`● ${online} online`:'○ '+(stopped?'Sessão encerrada':'Reconectando');badge.dataset.connected=String(authenticated);badge.title=message+' · Ver cidade online';}
 export async function request(path,options={}){const r=await fetch(BACKEND+path,{...options,headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers},signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(12000):options.signal});let b;try{b=await r.json();}catch{const e=new Error('Resposta inválida do servidor. Tente novamente.');e.status=r.status;throw e;}if(!r.ok){const e=new Error(b.erro||'Servidor indisponível');e.status=r.status;e.data=b;throw e;}return b;}
 function snapshot(){return stableSnapshot(localStorage);}
 function apply(b,preservePending=false){
   const previousId=accountId;accountId=b.id;version=b.version;saved=b.saved;
   let meta;try{meta=JSON.parse(localStorage.getItem('gp_online_meta'));}catch{}
   const current=JSON.stringify(snapshot());
-  if(preservePending&&saved&&meta?.id===b.id&&meta.version===b.version&&current!==meta.last){last=meta.last;return;}
+  if(preservePending&&saved&&meta?.id===b.id&&meta.version===b.version&&typeof meta.last==='string'&&current!==meta.last){last=meta.last;return;}
   if(Object.keys(b.state||{}).length||(previousId&&previousId!==b.id)||(meta?.id&&meta.id!==b.id)){localStorage.setItem('guarapari_backup_before_cloud',current);for(const k of Object.keys(snapshot()))localStorage.removeItem(k);for(const [k,v]of Object.entries(b.state))localStorage.setItem(k,v);}
   localStorage.setItem('gp_id',JSON.stringify(b.id));last=b.saved?JSON.stringify(snapshot()):'';
   localStorage.setItem('gp_online_meta',JSON.stringify({id:accountId,version,last}));
 }
-export async function initialize(){
-  try{let b;if(token){try{b=await request('/api/state');}catch(e){if(e.status!==401)throw e;token=null;localStorage.removeItem(KEY);}}
-    if(!token){const recovery=localStorage.getItem(REC);b=await request('/api/session',{method:'POST',body:JSON.stringify(recovery?{recovery}:{})});token=b.token;localStorage.setItem(KEY,token);if(b.recovery)localStorage.setItem(REC,b.recovery);}
-    apply(b,true);identidadeConfirmada={u:b.u,temPin:!!b.temPin};if(b.u)localStorage.setItem('gp_arroba',JSON.stringify({u:b.u,temPin:!!b.temPin}));else if('u' in b)localStorage.removeItem('gp_arroba');ready=true;status(saved?'Salvo '+new Date(saved).toLocaleTimeString('pt-BR'):'Conta conectada');connect();request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});
-  }catch{status('Offline · progresso neste aparelho');}
+let bootRequest = null, pendingCloud = null, stateHydrated = false;
+export function markHydrated() { stateHydrated = true; }
+export function initialRestoreChoice(cloud, meta, local, hydrated) {
+  if (!hydrated) return 'apply';
+  if (meta?.id === cloud.id && meta.version === cloud.version) return 'keep';
+  if (!Object.keys(cloud.state || {}).length) return meta?.id && meta.id !== cloud.id && cloud.identity ? 'choose' : 'keep';
+  const state = cloud.state;
+  return Object.keys(state).length === Object.keys(local).length &&
+    Object.entries(state).every(([key, value]) => local[key] === value) ? 'keep' : 'choose';
+}
+export function initialize() {
+  if (ready || stopped || pendingCloud) return Promise.resolve();
+  return bootRequest ||= connectAccount().finally(() => { bootRequest = null; });
+}
+async function connectAccount() {
+  try {
+    let b;
+    if (token) {
+      try { b = await request('/api/state'); }
+      catch (e) {
+        if (e.status !== 401) throw e;
+        token = null;
+        localStorage.removeItem(KEY);
+      }
+    }
+    if (!b) {
+      const recovery = localStorage.getItem(REC);
+      b = await request('/api/session', { method: 'POST', body: JSON.stringify(recovery ? { recovery } : {}) });
+      if (stopped) return;
+      token = b.token;
+      localStorage.setItem(KEY, token);
+      if (b.recovery) localStorage.setItem(REC, b.recovery);
+    }
+    if (stopped) return;
+    let meta;
+    try { meta = JSON.parse(localStorage.getItem('gp_online_meta')); } catch {}
+    const local = snapshot(), decision = initialRestoreChoice(b, meta, local, stateHydrated);
+    if (decision === 'choose') {
+      pendingCloud = b;
+      status('Há progresso na nuvem. Abra Conta e recuperação para escolher.');
+      return;
+    }
+    if (decision === 'apply') apply(b, true);
+    else {
+      accountId = b.id;
+      version = b.version;
+      saved = b.saved;
+      last = b.saved ? (meta?.id === b.id && meta.version === b.version ? meta.last : JSON.stringify(local)) : '';
+      localStorage.setItem('gp_id', JSON.stringify(b.id));
+      localStorage.setItem('gp_online_meta', JSON.stringify({ id: accountId, version, last }));
+    }
+    identidadeConfirmada = { u: b.u, temPin: !!b.temPin };
+    if (b.u) localStorage.setItem('gp_arroba', JSON.stringify(identidadeConfirmada));
+    else if ('u' in b) localStorage.removeItem('gp_arroba');
+    ready = true;
+    document.dispatchEvent(new Event('gp:identity-ready'));
+    status(saved ? 'Salvo ' + new Date(saved).toLocaleTimeString('pt-BR') : 'Conta conectada');
+    connect();
+    request('/api/saude').then(h => { online = h.online || 0; features = h.features || features; status(); }).catch(() => {});
+  } catch { status('Offline · progresso neste aparelho'); }
 }
 export async function save(force=false){
   if(!ready||busy||conflict||stopped)return false;
@@ -101,16 +156,33 @@ export function openAccount(){
   document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();const q=s=>dialog.querySelector(s),info=s=>q('#accountMessage').textContent=s;
   q('#showRecovery').onclick=()=>q('#privateCode').textContent=localStorage.getItem(REC)||'Use uma transferência para vincular outro aparelho. Guarde o código original da conta.';
   q('#closeAccount').onclick=()=>dialog.close();
+  if (pendingCloud) {
+    const choice = document.createElement('section');
+    choice.innerHTML = '<h4>Progresso encontrado na nuvem</h4><p>Você pode continuar neste aparelho ou carregar o progresso da nuvem. Ao carregar, uma cópia local do progresso atual será guardada.</p><button id="cloudRestore">Carregar progresso da nuvem</button> <button id="cloudKeep">Continuar neste aparelho</button>';
+    dialog.prepend(choice);
+    q('#cloudKeep').onclick = () => { choice.remove(); info('O progresso local continua disponível. O salvamento na nuvem está em pausa.'); };
+    q('#cloudRestore').onclick = () => {
+      const cloud = pendingCloud;
+      if (!cloud) return;
+      stopped = true;
+      localStorage.setItem('guarapari_backup_before_cloud', JSON.stringify(snapshot()));
+      apply(cloud);
+      location.reload();
+    };
+  }
   async function receive(transfer){try{const code=q('#accountCode').value.trim();if(!code)return;const b=await request(transfer?'/api/transfer/redeem':'/api/session',{method:'POST',body:JSON.stringify(transfer?{code}:{recovery:code})});ready=false;stopped=true;ws?.close();localStorage.setItem('guarapari_backup_before_recovery',JSON.stringify(snapshot()));token=b.token;localStorage.setItem(KEY,token);if(!transfer)localStorage.setItem(REC,code);else localStorage.removeItem(REC);apply(b);location.reload();}catch(e){info(e.message);}}
   q('#recoverAccount').onclick=()=>receive(false);q('#receiveTransfer').onclick=()=>receive(true);
   q('#createTransfer').onclick=async()=>{try{if(!await save(true))return info('Aguarde a confirmação do salvamento antes de transferir.');const b=await request('/api/transfer',{method:'POST',body:'{}'});q('#privateCode').textContent=b.code;info('Código de uso único. Abra esquinas284.github.io/guarapari-pixel/ e use Receber transferência.');}catch(e){info(e.message);}};
 };
 setInterval(()=>save(),10000);document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else if(ready&&!stopped&&!authenticated)connect();});window.addEventListener('pagehide',()=>save());
+window.addEventListener('online',()=>{ if(!ready) void initialize(); else { connect(); void save(); } });
+
 
 setInterval(()=>{if(!document.hidden&&ready&&!game?.on)request('/api/saude').then(h=>{online=h.online||0;features=h.features||features;status();}).catch(()=>{});},15000);
 // ---- entrar com o @ do Instagram (moradores). Guarda o @ confirmado pelo servidor; o PIN é opcional.
 export function meuArroba(){try{return JSON.parse(localStorage.getItem('gp_arroba')||'null');}catch{return null;}}
 export async function entrarComArroba(u,pin){
+  await bootRequest;
   const b=await request('/api/login',{method:'POST',body:JSON.stringify({u,pin:pin||undefined})});
   ready=false;stopped=true;try{ws?.close();}catch{}
   localStorage.setItem('guarapari_backup_before_login',JSON.stringify(snapshot()));
