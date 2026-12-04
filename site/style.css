@@ -708,3 +708,6 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .gpshub .activity .tag{min-height:36px;min-width:34px}.gpshub .activity>div{min-width:0;flex:1}.gpshub .gp43-journal>b{overflow-wrap:anywhere}
 
 .gp46-drive .activity.selected{border:2px solid #FFD166;background:#21394e}.gp46-drive .activity strong{color:#FFD166}#gCorrer[data-driving="true"]{background:#7d303e!important;border-color:#f0b7b2!important;color:#fff!important;font-size:20px!important}
+
+/* Social room panels */
+.meeting .gp43-journal>b{overflow-wrap:anywhere}.meeting #homeGuests .activity{min-height:44px}.meeting #homeGuests .activity small{color:#B8E0D2}

@@ -36,6 +36,7 @@ import { ILHAS, BICHOS } from './ilhas.js';
 import { tutorial } from './tutoriais.js';
 import { loadCity } from './data.js';
 import * as multiplayer from './online.js';
+import {meetingTarget,meetingLink} from './salas.js';
 import { gerarCartao, gerarConquista } from './card.js';
 import { esc, fmt, semAcento, brtNow } from './util.js';
 import { eventoAgora, proximoEvento, multEvento } from './eventos.js';
@@ -444,9 +445,10 @@ function openPerfil(m) {
     ${b && !stats[m.b].fundado ? `<button class="btn wide" id="bViz">📣 Faltam ${SITE.fundacaoMinima - stats[m.b].count} para fundar ${esc(b.nome)}</button>` : ''}`, 'perfil');
   if(jogando()&&m.home){
     const actions=document.createElement('div');actions.className='gp43-profile-actions';
-    actions.innerHTML='<button class="btn primary wide" id="visitResident">🧭 Caminhar até a casa</button><button class="btn wide" id="favoriteResident">⭐ '+(favoritosCidade().includes('@'+m.u)?'Remover dos favoritos':'Salvar nos favoritos')+'</button>';
+    actions.innerHTML='<button class="btn primary wide" id="visitResident">🧭 Caminhar até a casa</button><button class="btn wide" id="inviteResidentHome">🔗 Compartilhar encontro nesta casa</button><button class="btn wide" id="favoriteResident">⭐ '+(favoritosCidade().includes('@'+m.u)?'Remover dos favoritos':'Salvar nos favoritos')+'</button>';
     body.appendChild(actions);
-    $('#visitResident').onclick=()=>navigateTo({x:m.home.x*TS+8,y:m.home.y*TS+16},'casa de @'+m.u);
+    $('#visitResident').onclick=()=>goMeetingHome(m);
+    $('#inviteResidentHome').onclick=()=>shareMeetingHome(m);
     $('#favoriteResident').onclick=()=>{alternarFavorito('@'+m.u);$('#favoriteResident').textContent=favoritosCidade().includes('@'+m.u)?'★ Remover dos favoritos':'☆ Salvar nos favoritos';};
   }
   $('#bShare').onclick = () => share(`Eu moro em Guarapari Pixel! ${p.emoji} ${m.n}, ${p.nome} em ${b?.nome}.`, linkMorador(m));
@@ -802,7 +804,7 @@ function ticker() {
   show(); tickerT = setInterval(show, 4500);
 }
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1));
+  let h;try{h=decodeURIComponent(location.hash.slice(1));}catch{return false;}
   if (h.startsWith('m/')) {
     const m = byU.get(h.slice(2));
     if (m) openPerfil(m); else { openBusca(h.slice(2)); toast('Esse @ ainda não chegou. Comentou depois das 23h59? Entra no próximo!'); }
@@ -862,7 +864,7 @@ const progUI = {
 const prog = new Progresso(progUI);
 prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
   n: { peixes: Object.values(jogo.peixes).reduce((a, b) => a + b, 0), fresco: jogo.frescoBest, conchas: jogo.conchasPegas.size, album: jogo.album.size } } : null;
-function executarGesto(id){if(!jogando())return;const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade para usar gestos.');return;}$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
+function executarGesto(id){if(!jogando())return;const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade ou em uma casa para usar gestos.');return;}$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
 $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)renderGestos();panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
 function renderGestos(){ $('#gGestosPanel').innerHTML=Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}"><span>${g.emoji}</span>${g.nome}</button>`).join('');$('#gGestosPanel').querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
@@ -987,7 +989,7 @@ const jogoUI = {
 };
 function iniciarJogo(eu) {
   closeSheet(); stopFollow(); if (gente) gente.focus = null;
-  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());if(params.get('encontro')==='praca'&&!jogoUI._meetingOpened){jogoUI._meetingOpened=true;setTimeout(()=>{if(jogando())openMeetingPlace();},1000);}$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Skin Hokage disponível. PIN no Perfil protege os privilégios especiais do fundador.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
+  $('#gGestosPanel').hidden=true;jogo.start(eu,multiplayer.fundadorAtivo());const invitation=meetingTarget(params);if(invitation&&!jogoUI._meetingOpened){jogoUI._meetingOpened=true;setTimeout(()=>{if(jogando()){if(invitation.kind==='praca')openMeetingPlace();else openHomeInvitation(invitation.u);}},1500);}$('#gCorrer').classList.toggle('on',jogo.run);if(arrobaFundador(eu.u)&&!jogo.fundador)setTimeout(()=>toast('🔒 Skin Hokage disponível. PIN no Perfil protege os privilégios especiais do fundador.'),1800);jogoUI._arrival=null;starterPos=null;starterDistance=0;poiCache=[];
   gente.oculto = jogo.morador?.u || null;
   document.body.classList.add('jogando'); $('#game').hidden = false; hideHint();
   const z = snapZ(W < 760 ? (W<350?4.5:5) : 6);
@@ -1462,11 +1464,34 @@ function openCityDiary(){
  openSheet(`<h2>🌟 Diário da cidade</h2><div class="gp43-journal"><span>SEU DIA EM GUARAPARI</span><b>${n}/5</b><div class="gp43-meter"><i style="width:${n*20}%"></i></div><small>${n===5?'Dia completo!':'Explore no seu ritmo, sem perder progresso.'}</small></div><div class="gp43-stats"><div><b>${d.streak}</b><small>Dias seguidos</small></div><div><b>${d.days}</b><small>Dias ativos</small></div><div><b>${d.complete}</b><small>Dias completos</small></div></div><h3>Últimos 7 dias</h3><div class="gp44-week">${d.week.map(x=>`<div><small>${x.day.slice(8)}/${x.day.slice(5,7)}</small><i class="${x.count===5?'full':''}" style="--day-fill:${x.count*20}%" title="${x.count}/5 atividades"></i><b>${x.count}/5</b></div>`).join('')}</div><h3>Experiências de hoje</h3>${DAILY_ACTIVITIES.map(a=>`<button class="activity" data-diary="${a.id}"><span>${d.today.includes(a.id)?'✅':a.icon}</span><div><b>${a.name}</b><small>${a.desc}</small></div><strong>›</strong></button>`).join('')}<p class="hint">Seu diário privado registra os últimos 30 dias. Não altera moedas, XP nem ranking.</p><button class="btn wide" id="diaryBack">← Menu</button>`,'diary');
  body.querySelectorAll('[data-diary]').forEach(b=>b.onclick=()=>routes[b.dataset.diary]?.());$('#diaryBack').onclick=openGameMenu;
 }
+function shareMeetingHome(m){
+ const url=meetingLink(location.href,'casa',m?.u);if(!url||!m?.home)return toast('Esta casa ainda não está disponível.');
+ return share('Vamos nos encontrar na casa de @'+m.u+' no Guarapari Pixel!',url);
+}
+function goMeetingHome(m){
+ if(!jogando()||!m?.home)return toast('Entre no jogo para visitar a casa.');
+ if(jogo.dentro?.dono?.u===m.u)return openHomeVisitors();
+ if(jogo.dentro||jogo.ilha||jogo.corrida)return toast('Saia para a cidade antes de visitar.');
+ const lot=jogo.portaPerto(8);if(jogo.p.modo==='pe'&&lot?.moradores?.some(q=>q.u===m.u)){closeSheet();jogo.entrarCasa(lot,m);return;}
+ navigateTo({x:m.home.x*TS+8,y:m.home.y*TS+15},'casa de @'+m.u);
+}
+function openHomeInvitation(u){
+ const m=byU.get(u);if(!m?.home)return toast('Esta residência não está disponível no mapa.');
+ openSheet(`<h2>🏠 Encontro na casa de @${esc(m.u)}</h2><div class="gp43-journal"><span>CONVITE PARA ENCONTRO</span><b style="font-size:23px">${esc(m.n)}</b><small>${esc(BAIRRO[m.b]?.nome||'Guarapari')}</small></div><p>Chegue até a porta e entre na residência. O convite não faz login em outra conta nem transporta automaticamente o personagem.</p><button class="btn primary wide" id="inviteGo">🧭 Ir até a casa</button><button class="btn wide" id="inviteShare">🔗 Compartilhar convite</button>`,'meeting');
+ $('#inviteGo').onclick=()=>goMeetingHome(m);$('#inviteShare').onclick=()=>shareMeetingHome(m);
+}
+function openHomeVisitors(){
+ const D=jogo?.dentro;if(!D||D.posto||D.qg)return openMyHome();
+ openSheet(`<h2>🏠 Casa de @${esc(D.dono.u)}</h2><div class="gp43-journal"><span>ENCONTRO NA RESIDÊNCIA</span><b id="homeCount">—</b><small id="homeStatus"></small></div><div id="homeGuests"></div><button class="btn primary wide" id="homeInvite">🔗 Convidar amigos</button><button class="btn wide" id="homeWave">👋 Acenar para todos</button><button class="btn wide" id="homeDance">🎵 Dançar</button><button class="btn wide" id="homeChat">💬 Chat da cidade</button><button class="btn wide" id="homeResume">Voltar à casa</button>`,'meeting');
+ const list=$('#homeGuests'),refresh=()=>{if(!list.isConnected||sheet.classList.contains('hidden')||jogo.dentro!==D)return false;const peers=multiplayer.homeOccupants(D);$('#homeCount').textContent=String(peers.length+1);$('#homeStatus').textContent=multiplayer.homeSupported()?'Jogadores nesta casa, incluindo você':'Modo local · multiplayer aguarda atualização do servidor';list.innerHTML=peers.map(p=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.rest?'Descansando':p.moving?'Andando':'Na casa'}</small></div></div>`).join('')||'<p class="hint">Ainda não há outros visitantes online.</p>';return true;};
+ refresh();const timer=setInterval(()=>{if(!refresh())clearInterval(timer);},1000);
+ $('#homeInvite').onclick=()=>shareMeetingHome(D.dono);$('#homeWave').onclick=()=>{closeSheet();executarGesto('wave');};$('#homeDance').onclick=()=>{closeSheet();executarGesto('dance');};$('#homeChat').onclick=()=>{closeSheet();$('#gChat').click();};$('#homeResume').onclick=closeSheet;
+}
 function openMeetingPlace(){
  const p=world.social?.praca;if(!p)return toast('Praça indisponível neste mapa.');
  const near=multiplayer.mapaOnline().players.filter(q=>Math.hypot(q.x-p.cx,q.y-p.cy)<55);
  openSheet(`<h2>⛲ Praça do Encontro</h2><div class="gp43-journal"><span>O PONTO DE ENCONTRO DA CIDADE</span><b>${near.length}</b><small>Outros jogadores visíveis perto da praça</small></div><p>Encontre amigos, use os bancos, dance, acene e tire fotos juntos.</p><button class="btn primary wide" id="meetingGo">🧭 Ir para a praça</button><button class="btn wide" id="meetingShare">🔗 Convidar para a praça</button><button class="btn wide" id="meetingOnline">👥 Ver cidade online</button>`,'meeting');
- $('#meetingGo').onclick=()=>navigateTo(p.entrada,'Praça do Encontro');$('#meetingShare').onclick=()=>share('Vamos nos encontrar na Praça do Encontro do Guarapari Pixel!',location.origin+location.pathname+'?encontro=praca');$('#meetingOnline').onclick=openOnline;
+ $('#meetingGo').onclick=()=>navigateTo(p.entrada,'Praça do Encontro');$('#meetingShare').onclick=()=>share('Vamos nos encontrar na Praça do Encontro do Guarapari Pixel!',meetingLink(location.href,'praca'));$('#meetingOnline').onclick=openOnline;
  multiplayer.atualizarMapa().catch(()=>{});
 }
 function openNavigationHub(){
@@ -1485,7 +1510,7 @@ function openGameMenu(){
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openStarter]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
- ['Comunidade',[['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
+ ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');
@@ -1564,10 +1589,10 @@ function openMyHome(){
   const m=jogo.morador,home=m?.home;
   const themes=[['original','Original',1],['praia','Casa de praia',3],['moderna','Apartamento moderno',7],['tropical','Tropical',12],['elegante','Elegante',20]];
   const selected=jogo.homeTheme?.()||'original';
-  openSheet(`<h2>🏠 Minha casa</h2>${home?`<p>Casa de @${esc(m.u)} · ${esc(BAIRRO[m.b]?.nome||'Guarapari')}</p><button class="btn primary wide" id="homeGo">🧭 Ir para minha casa</button><h3>Decoração</h3><p class="hint">Temas de interior desbloqueados pelo nível. Sua decoração é salva na conta.</p>${themes.map(([id,n,nv])=>`<button class="activity" data-theme="${id}" ${prog.nivel<nv?'disabled':''}><span>🏡</span><div><b>${n}</b><small>${id===selected?'Em uso':prog.nivel<nv?'Nível '+nv:'Disponível'}</small></div><strong>›</strong></button>`).join('')}`:'<p class="hint">Entre com seu @ de morador para ter uma casa.</p>'}`,'myhome');
+  openSheet(`<h2>🏠 Minha casa</h2>${home?`<p>Casa de @${esc(m.u)} · ${esc(BAIRRO[m.b]?.nome||'Guarapari')}</p><button class="btn primary wide" id="homeGo">🧭 Ir para minha casa</button><button class="btn wide" id="homeShare">🔗 Convidar para minha casa</button><h3>Decoração</h3><p class="hint">Temas de interior desbloqueados pelo nível. Sua decoração é salva na conta.</p>${themes.map(([id,n,nv])=>`<button class="activity" data-theme="${id}" ${prog.nivel<nv?'disabled':''}><span>🏡</span><div><b>${n}</b><small>${id===selected?'Em uso':prog.nivel<nv?'Nível '+nv:'Disponível'}</small></div><strong>›</strong></button>`).join('')}`:'<p class="hint">Entre com seu @ de morador para ter uma casa.</p>'}`,'myhome');
   if(home){const deco=document.createElement('button');deco.className='btn primary wide';deco.textContent='🛋️ Designer de interiores';deco.onclick=openHomeDesigner;body.appendChild(deco);}
   const propertyBtn=document.createElement('button');propertyBtn.className='btn wide';propertyBtn.textContent='🏡 Melhorias e garagem';propertyBtn.onclick=openPatrimonio;body.appendChild(propertyBtn);
-  $('#homeGo')?.addEventListener('click',()=>navigateTo({x:home.x*TS+8,y:home.y*TS+16},'minha casa'));
+  $('#homeGo')?.addEventListener('click',()=>goMeetingHome(m));$('#homeShare')?.addEventListener('click',()=>shareMeetingHome(m));
   body.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{const a=themes.find(t=>t[0]===b.dataset.theme);if(!a||prog.nivel<a[2]||!jogo.setHomeTheme)return; jogo.setHomeTheme(a[0]);toast('🏡 Decoração atualizada!');openMyHome();});
 }
 function openHomeDesigner(){
@@ -1787,9 +1812,9 @@ async function boot() {
     $('#gCorrer').onclick = () => { if(jogo.brakeCar()){document.dispatchEvent(new Event('gp:reset-controls'));return;} jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
-    if (params.has('jogar')) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
+    if (params.has('jogar')||meetingTarget(params)) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
       const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u);
-      if (m && sessionStorage.getItem('gp_auto')) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);
+      if (m && (sessionStorage.getItem('gp_auto')||meetingTarget(params))) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);
     $('#seguindo button').onclick = () => { stopFollow(); gente.focus = null; };
     document.querySelectorAll('#dock button').forEach(b => b.onclick = () => ({ busca: openBusca, bairros: openBairros, jornal: openJornal, entrar: openEntrar })[b.dataset.p]());
     $('#zIn').onclick = () => zoomAt(W / 2, H / 2, stepZ(1));

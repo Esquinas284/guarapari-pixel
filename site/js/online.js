@@ -64,6 +64,7 @@ function connect(){
 export function attach(g){game=g;}
 export function presence(){return {online,players:[...peers.values()].filter(isPublicPeer).map(p=>({id:p.id,x:p.x,y:p.y,look:p.look,moving:p.moving})),self:game?.p?{x:game.p.x,y:game.p.y,look:game.p.look}:null};}
 export function homeSupported(){return !!features.homeRooms;}
+export function homeSocialSupported(){return !!features.homeSocial;}
 export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
 setInterval(()=>{
  if(!game||!authenticated||ws?.readyState!==1)return;

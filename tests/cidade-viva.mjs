@@ -126,3 +126,13 @@ assert.equal(movementPacket(mockHomeGame,true,p=>p.gesto).x,48);assert.equal(mov
 const peersRoom=[{id:'a',room:'home:ana',roomV:1,x:48,y:56},{id:'b',room:'home:ana',roomV:1,x:40,y:50},{id:'c',room:'home:bia',roomV:1,x:40,y:50},{id:'d',room:'city',x:40,y:50}];
 assert.deepEqual(homePeers(peersRoom,'home:ana','a').map(p=>p.id),['b']);assert.ok(roomVisible(peersRoom[0],peersRoom[1]));assert.ok(!roomVisible(peersRoom[0],peersRoom[2]));
 console.log('Home movement protocol, legacy fallback and room isolation passed');
+
+const {cleanHomeStyle,homeSocial,meetingTarget,meetingLink}=await import('../site/js/salas.js');
+assert.deepEqual(cleanHomeStyle({theme:'bad',decor:'neon',tier:20}),{theme:'original',decor:'neon',tier:3});
+assert.equal(homeSocial({roomV:1,rest:'sofa',homeStyle:{theme:'praia'}},'home:ana','bia').homeStyle,null);
+assert.deepEqual(homeSocial({roomV:1,rest:'sofa',homeStyle:{theme:'praia'}},'home:ana','ana'),{rest:'sofa',homeStyle:{theme:'praia',decor:'original',tier:0}});
+assert.equal(homeSocial({roomV:1,moving:true,rest:'cama'},'home:ana','ana').rest,null);
+const meet=new URL(meetingLink('https://example.org/game/?bad=1#old','casa','@Ana.Teste'));
+assert.deepEqual(meetingTarget(meet.searchParams),{kind:'casa',u:'ana.teste'});assert.equal(meet.hash,'');assert.equal(meet.searchParams.has('bad'),false);
+assert.equal(meetingTarget(new URLSearchParams('encontro=casa&casa=bad/room')),null);
+console.log('Home style authorization, resting state and invitation link tests passed');

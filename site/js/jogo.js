@@ -11,6 +11,7 @@ import { GESTOS,gestoValido,gestoAtual,bancoPerto,bloqueioSocial,animarFonte,des
 import { marJet,pontoJet,sairJet,desenharJet } from './jet-ski.js';
 import { paradaMaisProxima,podeEmbarcar,viagemValida } from './onibus.js';
 import { scheduleSave,homeOccupants,homeSupported } from './online.js';
+import {cleanHomeStyle} from './salas.js';
 import { PATRIMONIO } from './balanco.js';
 import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,cleanTour,nextTour,stampTour,decorRoom,safeVisit} from './horizontes.js';
 import { repararTesouro,podeCavar,podeJet,JET_NIVEL } from './aventura.js';
@@ -391,6 +392,7 @@ export class Jogo {
       const D = this.dentro;
       if(D.rest){yield {tipo:'homeStand',label:'⬆ Levantar'};return;}
       yield* homeActivities(D.room,D.p,t);
+      for(const peer of homeOccupants(D).filter(p=>dist(p,D.p)<15).sort((a,b)=>dist(a,D.p)-dist(b,D.p)).slice(0,4))yield {tipo:'homeHello',pontoId:peer.id,peer,label:'👋 Cumprimentar '+peer.nome};
       const liveOwner=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u);const ownerPos=liveOwner||D.donoPos;
       if (ownerPos && dist(ownerPos, D.p) < 14) yield { tipo: 'npc', m: D.dono, label: D.dormindo&&!liveOwner ? `😴 @${D.dono.u} tá dormindo… acordar?` : `💬 Falar com @${D.dono.u}` };
       yield { tipo: 'sairCasa', label: D.minha ? '🚪 Sair da minha casa' : '🚪 Sair da casa' };return;
@@ -531,6 +533,7 @@ return;}
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
+    if(a.tipo==='homeHello'&&this.dentro){if(!this.gesto('wave'))return;this.journalMark('social');this.ui.toast('👋 Você acenou para '+a.peer.nome);return;}
     if(a.tipo==='homeStand'&&this.dentro){this.dentro.rest=null;this.ui.prompt();return;}
     if(a.tipo==='catPet'&&this.dentro){
       this.journalMark('home');
@@ -659,14 +662,15 @@ return;}
     if(mode==='carro')this.ui.zoom(-1);this.som(mode==='carro'?'motor':'oi');return null;
   }
   homeTheme() { return ls.get('gp_casa_tema','original'); }
-  applyHomeTheme(room) {
+  homeStyle(){return cleanHomeStyle({theme:this.homeTheme(),decor:this.homeDecor(),tier:this.patrimonio().casa});}
+  applyHomeTheme(room,style=this.homeStyle()) {
     const themes={praia:['#BFE3E0',['#E8D9B5','#D8C9A5'],'#2E86C1'],moderna:['#E3E0F5',['#9FB7C9','#8FA7B9'],'#3B3A40'],tropical:['#D7EBC6',['#B5C99A','#A5B98A'],'#27AE60'],elegante:['#FFF1B8',['#C8955C','#B8854C'],'#8E6CCF']};
-    const t=themes[this.homeTheme()];if(t){room.parede=t[0];room.piso=t[1];for(const f of room.moveis)if(['tapete','sofa','cama'].includes(f.tipo))f.cor=t[2];}
-    const tier=this.patrimonio().casa;
+    const t=themes[style.theme];if(t){room.parede=t[0];room.piso=t[1];for(const f of room.moveis)if(['tapete','sofa','cama'].includes(f.tipo))f.cor=t[2];}
+    const tier=style.tier;
     if(tier>=1){room.moveis.push({tipo:'estante',x:43,y:18,w:10,h:6,solid:false});room.moveis.push({tipo:'planta',x:34,y:18,w:6,h:8,solid:false});}
     if(tier>=2){room.moveis.push({tipo:'pc',x:56,y:20,w:10,h:6,solid:false});room.moveis.push({tipo:'som',x:58,y:55,w:10,h:6,solid:false});}
     if(tier>=3){room.parede='#FFF1B8';room.piso=['#E8D9B5','#D8C9A5'];room.moveis.push({tipo:'cofre',x:28,y:59,w:10,h:6,solid:false});room.moveis.push({tipo:'tapete',x:40,y:56,w:16,h:10,solid:false,cor:'#8E3B46'});}
-    return decorRoom(room,this.homeDecor());
+    return decorRoom(room,style.decor);
   }
   homeDecor(){const id=ls.get('gp_home_decor','original');return Object.hasOwn(DECOR,id)?id:'original';}
   setHomeDecor(id){if(!this.morador||!Object.hasOwn(DECOR,id)||(!this.fundador&&this.prog.nivel<DECOR[id].level))return false;ls.set('gp_home_decor',id);if(this.dentro?.minha)this.dentro.room=this.applyHomeTheme(gerarInterior(this.dentro.dono));return true;}
@@ -677,6 +681,7 @@ return;}
     return true;
   }
   entrarCasa(lot, dono) {
+    if(this.dentro||!dono?.home||this.p.modo!=='pe'||!lot?.moradores?.some(m=>m.u===dono.u))return;
     const room = gerarInterior(dono), st = this.gente.cur.get(dono);
     if(this.morador?.u===dono.u)this.applyHomeTheme(room);
     const emCasa = st && (st.k === 'casa' || st.hidden);
@@ -716,7 +721,8 @@ return;}
     this.p.x = pos.x; this.p.y = pos.y; this.portaBloq = (this.t || 0) + 1.2; this.som('porta'); this.ui.saiu();
   }
   updateDentro(dt, t) {
-    const D = this.dentro, q = D.p, { dx, dy } = this.input(), v = 34;
+    const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
+    if(!D.minha&&!D.posto&&!D.qg){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
     q.moving = !!(dx || dy);
     if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
@@ -738,7 +744,7 @@ return;}
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.posto || D.qg ? 1.3 : 1.8;
     if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
-    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving}),x,y+1,p.look,t,gestoAtual(p))});}
+    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p))});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
     if (D.donoPos&&!ownerOnline) ents.push({ y: D.donoPos.y, f: () => {
       const lk = restoreCatGift(D.dono.u,D.dono.look || outfitOf(D.dono));
@@ -759,7 +765,7 @@ return;}
     if(D.homeFX&&D.homeFX.until>t)tag(D.homeFX.icon,ox+D.homeFX.x*s,oy+(D.homeFX.y-(2-D.homeFX.until+t)*4)*s,'#F6A9EA');
     if(D.rest)tag(D.rest==='cama'?'Zz':'♪',ox+(D.p.x+5)*s,oy+(D.p.y-8)*s,'#C8B9FF');
     if (D.room.tags) for (const g of D.room.tags) tag(g.txt, ox + g.x * s, oy + g.y * s, g.cor);
-    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;tag('● '+p.nome,ox+x*s,oy+(y-16)*s,'#64E9D3');if(p.look?.supportTitle)tag(p.look.supportTitle,ox+x*s,oy+(y-20)*s,'#FFD166');}
+    for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;tag('● '+p.nome,ox+x*s,oy+(y-16)*s,'#64E9D3');if(p.rest)tag(p.rest==='cama'?'Zz':'♪',ox+(x+5)*s,oy+(y-8)*s,'#C8B9FF');if(p.look?.supportTitle)tag(p.look.supportTitle,ox+x*s,oy+(y-20)*s,'#FFD166');}
     if (D.donoPos&&!ownerOnline) {
       const title=restoreCatGift(D.dono.u,D.dono.look||outfitOf(D.dono)).supportTitle;
       tag('@' + D.dono.u, ox + D.donoPos.x * s, oy + (D.donoPos.y - 15) * s, '#FFFFFF');

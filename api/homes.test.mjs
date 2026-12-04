@@ -23,9 +23,9 @@ test('homes isolate actual WebSocket clients, synchronize movement and gestures,
   assert.equal(await readFile(new URL('./salas.mjs',import.meta.url),'utf8'),await readFile(new URL('../site/js/salas.js',import.meta.url),'utf8'));
   const A=await req('/api/login',{u:'lucianasandrinin'}),B=await req('/api/login',{u:'ana'}),C=await req('/api/session',{}),D=await req('/api/session',{});
   const a=await connect(A),b=await connect(B),c=await connect(C),d=await connect(D);
-  a.move('home:lucianasandrinin',48,56,{look:{supportSkin:'catwoman',supportTitle:'Rainha das Sete Sombras',catGiftV:1},gesto:'wave'});b.move('home:lucianasandrinin',40,50);c.move('home:ana',40,50);d.move('city',40,50);
+  a.move('home:lucianasandrinin',48,56,{look:{supportSkin:'catwoman',supportTitle:'Rainha das Sete Sombras',catGiftV:1},gesto:'wave',homeStyle:{theme:'praia',decor:'neon',tier:2}});b.move('home:lucianasandrinin',40,50,{rest:'sofa',homeStyle:{theme:'elegante',tier:3}});c.move('home:ana',40,50);d.move('city',40,50);
   await until(()=>b.seen.has(A.id)&&a.seen.has(B.id));
-  assert.equal(b.seen.get(A.id).x,48);assert.equal(b.seen.get(A.id).gesto,'wave');assert.equal(b.seen.get(A.id).look.supportSkin,'catwoman');assert.equal(b.seen.get(A.id).look.catGiftV,1);assert.equal(c.seen.size,0);assert.equal(d.seen.size,0);
+  assert.equal(b.seen.get(A.id).x,48);assert.equal(b.seen.get(A.id).gesto,'wave');assert.deepEqual(b.seen.get(A.id).homeStyle,{theme:'praia',decor:'neon',tier:2});assert.equal(a.seen.get(B.id).homeStyle,null);assert.equal(a.seen.get(B.id).rest,'sofa');assert.equal(b.seen.get(A.id).look.supportSkin,'catwoman');assert.equal(b.seen.get(A.id).look.catGiftV,1);assert.equal(c.seen.size,0);assert.equal(d.seen.size,0);
   const map=await req('/api/live-map',null,D.token);assert.ok(!map.players.some(p=>p.id===A.id||p.id===B.id));
   await sleep(100);a.move('home:lucianasandrinin',50,51,{moving:true});await until(()=>b.seen.get(A.id)?.x===50);assert.equal(b.seen.get(A.id).moving,true);
   await sleep(100);a.move('city',40,50);await until(()=>!b.seen.has(A.id)&&d.seen.has(A.id));
