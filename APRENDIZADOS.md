@@ -15,3 +15,9 @@
 - Voz: ElevenLabs Brian (`nPczCjzI2devNBz1zQrb`, multilingual_v2, stability .45, speed 1.05), masculina. A ferramenta `ELEVENLABS_SYNTHESIZE_TIMESTAMPED_SPEECH` do Composio FUNCIONA no plano free e devolve alinhamento por caractere; gerar no COMPOSIO_REMOTE_WORKBENCH e baixar com `upload_local_file` (curl -L). O áudio base64 não cabe no chat.
 - Havia uma execução anterior no mesmo GUA-25 em outra pasta (run 53696449) sem comentário na tarefa: antes de começar, procurar `ps`/`runs/*` para não duplicar render e gastar caracteres de voz (free = 10 mil/mês).
 - `build.mjs` agora aceita `GP_PORT`/`GP_DEBUG_PORT` (outro servidor já usava 5178). Auditoria de layout: `window.EP.frame(t)` em todos os quadros lança erro se alguma camada sair da caixa da cena ou colidir.
+
+## Duda — Reel Ep.19 (GUA-25, 05/12)
+- Publicado 15:07 UTC com voz Brian: https://www.instagram.com/reel/Dgkjqn7BvGA/. Revisão 1 q/s do operador: karaokê, cortes, cards, HUD e loop OK.
+- Corrigir no Ep.20: título "GUARAPA PIXEL" (confirmar nome/largura), caixas "COMENTA"/"SEGUE PRA PARTE 3" em y≈1740 → subir para y≤1500, trocar voz por premade com melhor PT (Liam/Will).
+- Stories (3 imagens de quadros reais, 15:15 UTC): voto VLT×CADEIA, resultado 13×8, "Parte 2 no ar". A API não suporta sticker de enquete: o voto vai nos comentários do Reel.
+- 48h (07/12 ~15:07 UTC): registrar views, retenção, salvamentos, comentários e seguidores ganhos do Reel e dos Stories aqui.
