@@ -262,6 +262,7 @@ function openPointList(){
  const render=()=>{const el=$('#poiResults');if(!el)return;el.innerHTML=filtrarPontos(list,$('#poiSearch').value).map(p=>`<button class="activity" data-poi="${esc(p.id)}"><span>${p.emoji}</span><div><b>${esc(p.nome)}</b><small>${esc(p.label)} · ${Math.ceil(Math.hypot(p.x-jogo.p.x,p.y-jogo.p.y)/TS)} blocos</small></div><strong>›</strong></button>`).join('')||'<p class="hint">Nenhum local encontrado. Experimente outro termo.</p>';el.querySelectorAll('[data-poi]').forEach(b=>b.onclick=()=>openPoint(b.dataset.poi));};$('#poiSearch').oninput=render;render();
 }
 function drawLabels() {
+  if (VIDEO) return; // no filme, apenas o diretor desenha textos e cards
   const s = cam.z * DPR, ox = Math.round(cam.x * s), oy = Math.round(cam.y * s);
   const toScreen = (wx, wy) => [(wx * s - ox) / DPR, (wy * s - oy) / DPR];
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
