@@ -1,5 +1,8 @@
 # Aprendizados
 
+- GUA-26: câmera linear com zoom herdado entre planos do mesmo lugar remove o para-e-arranca; validar a lista de planos antes do render pega reversões e punches em excesso.
+- Entradas de 160 ms com fade/slide deixam cards e títulos estáveis; reservar overshoot só para revelações evita o efeito de pulso.
+
 - GUA-23 (05/12): o HUD do vídeo também era desenhado no canvas; ocultar só `.ui` não tira placas e rótulos. `drawLabels` e `paintStatic` agora respeitam modo vídeo.
 - GUA-23: separar caixas fixas para título, cena, legenda e CTA permite reprovar colisões antes do render; alinhamento por caractere do ElevenLabs dá o tempo real da palavra, com `silencedetect` apenas como fallback estimado.
 
