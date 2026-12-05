@@ -56,12 +56,12 @@ try{
   const framesDir=fs.mkdtempSync(path.join(os.tmpdir(),'gp-areia-'));
   try{
     for(let i=0;i<Math.ceil(duration*FPS);i++){
-      const data=await page.evaluate(t=>{window.renderAreia(t);return document.querySelector('canvas').toDataURL('image/png').split(',')[1]},from+i/FPS);
-      fs.writeFileSync(path.join(framesDir,`${String(i).padStart(5,'0')}.png`),Buffer.from(data,'base64'));
+      const data=await page.evaluate(t=>{window.renderAreia(t);return document.querySelector('canvas').toDataURL('image/jpeg',.92).split(',')[1]},from+i/FPS);
+      fs.writeFileSync(path.join(framesDir,`${String(i).padStart(5,'0')}.jpg`),Buffer.from(data,'base64'));
       if(i%30===0)console.log(`rendered ${(from+i/FPS).toFixed(0)}s`);
     }
     const mp4=path.join(out,preview?`areia-preview${suffix}-SEM-VOZ.mp4`:'areia-video-com-voz.mp4');
-    const args=['-y','-v','error','-framerate',String(FPS),'-i',path.join(framesDir,'%05d.png')];
+    const args=['-y','-v','error','-framerate',String(FPS),'-i',path.join(framesDir,'%05d.jpg')];
     if(!preview)args.push('-i',voice);
     args.push('-c:v','libx264','-preset','fast','-crf','18','-r',String(FPS),'-pix_fmt','yuv420p');
     if(preview)args.push('-an');else args.push('-c:a','aac','-b:a','192k','-shortest');

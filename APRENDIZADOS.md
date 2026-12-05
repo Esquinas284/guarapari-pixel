@@ -11,4 +11,4 @@
 ## GUA-29 — A areia que brilha
 - A grade de 1 quadro por segundo revelou cenas históricas estáticas; ações visuais por batida de 1,4 s deixam a história avançar sem zoom pulsante.
 - O render final exige voz e alinhamento por palavra; validar o texto falado antes da montagem evita karaokê fora de sincronia.
-- `MediaRecorder` perdeu quadros (29 em 3 s); PNGs numerados + ffmpeg entregaram 90 quadros em 3 s exatos.
+- `MediaRecorder` perdeu quadros (29 em 3 s); JPEGs numerados + ffmpeg entregaram 90 quadros em 3 s exatos com menor custo que PNG.
