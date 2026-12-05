@@ -18,6 +18,8 @@ site/_render/
 site/qa-*.png
 episodios/**/audio/
 episodios/**/*.mp4
+episodios/**/*.webm
+episodios/**/qa-frames/
 tools/.browser-profile/
 tools/build-log*.txt
 node_modules/
