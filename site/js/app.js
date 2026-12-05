@@ -558,8 +558,10 @@ function openEleicao() {
   const tot = Math.max(1, e.total), ord = [...e.candidatos].sort((a, b) => b.votos - a.votos);
   const fecha = new Date(e.fecha), falta = fecha - Date.now();
   const tempo = falta > 0 ? `Fecha em ${Math.floor(falta / 3600e3)}h${String(Math.floor(falta / 60e3) % 60).padStart(2, '0')}` : 'Votação encerrada';
+  const eleito = !e.aberta && e.total ? ord[0] : null;
   openSheet(`<h2>🗳️ Eleição para prefeito</h2>
-    <p class="hint">${e.aberta ? '🔴 AO VIVO · ' : ''}${tempo} · <b>${e.total.toLocaleString('pt-BR')}</b> votos · atualiza sozinho</p>
+    <p class="hint">${e.aberta ? '🔴 AO VIVO · ' : ''}${tempo} · <b>${e.total.toLocaleString('pt-BR')}</b> votos${e.aberta ? ' · atualiza sozinho' : ''}</p>
+    ${eleito ? `<p class="hint">🏛️ <b>${esc(eleito.n)} (${eleito.num}) eleito prefeito</b> com ${eleito.votos} votos. ${city.promessa_prefeito?.status === 'em_obras' ? '🚧 Primeiro canteiro do VLT aberto perto da Câmara. A mudança da cadeia ainda está em planejamento.' : ''}</p>` : ''}
     ${ord.map((c, i) => { const m = byU.get(c.u), pct = Math.round(c.votos / tot * 100);
       return `<div class="cand ${i === 0 && e.total ? 'lider' : ''}">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt="">` : ''}
         <span class="nm"><b>${c.num} · ${esc(c.n)}</b> <small>@${esc(c.u)}</small><br><small>📜 ${esc(c.promessa)}</small>
@@ -593,7 +595,7 @@ function updEleChip() {
   const b = $('#eleChip'), e = city?.eleicao; if (!b) return;
   if (!e || !e.candidatos?.length) { b.hidden = true; return; }
   b.hidden = false; const l = [...e.candidatos].sort((a, c) => c.votos - a.votos)[0], pct = e.total ? Math.round(l.votos / e.total * 100) : 0;
-  b.innerHTML = e.aberta ? `🗳️ <b>AO VIVO</b> · ${esc(l.n)} ${pct}% · ${e.total} votos` : `🗳️ Resultado da eleição`;
+  b.innerHTML = e.aberta ? `🗳️ <b>AO VIVO</b> · ${esc(l.n)} ${pct}% · ${e.total} votos` : `🏛️ Prefeito ${esc(l.n)} · ${e.total} votos`;
 }
 
 
@@ -1004,7 +1006,7 @@ function openLandmark(l) {
   if (l.id === 'caixa') extra = `<p class="big">${city.agua_setiba ?? 100}<small>% de água</small></p>`;
   if (l.id === 'camara') {
     const v = city.moradores.filter(m => m.o < 15);
-    extra = v.length ? `<h3>Vereadores fundadores</h3>${v.map(m => linhaMorador(m)).join('')}` : '<p class="empty">15 cadeiras vazias. Os 15 primeiros sentam aqui.</p>';
+    extra = `${city.prefeito ? `<p>🏛️ Prefeito: <b>${esc(byU.get(city.prefeito)?.n || city.prefeito)}</b>. ${city.promessa_prefeito?.status === 'em_obras' ? 'O canteiro do VLT já aparece ao lado da Câmara.' : ''}</p>` : ''}${v.length ? `<h3>Vereadores fundadores</h3>${v.map(m => linhaMorador(m)).join('')}` : '<p class="empty">15 cadeiras vazias. Os 15 primeiros sentam aqui.</p>'}`;
   }
   if (l.id === 'ilha-rasa') {
     const v = city.moradores.filter(m => m.s === 'ilha_rasa');
@@ -1091,7 +1093,7 @@ function montar() {
   world = buildWorld();
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
-  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2, city52:!VIDEO }));
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2, city52:!VIDEO, vltEmObras: city.promessa_prefeito?.status === 'em_obras' }));
   live = new Live(world, city, info, VIDEO ? { video:true,crowd: Number(params.get('crowd')) || 0 } : {small:LEVE});
   if (LEVE) { live.nuvens = false; live.leve = true; }
   lastNpc=-Infinity;

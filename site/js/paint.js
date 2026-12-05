@@ -421,6 +421,13 @@ function drawLandmarks(ctx, info) {
     P(ctx, x + 14, y + 17, 4, 7, '#6B4423');
     P(ctx, x + 15, y - 6, 1, 12, '#555'); info.flag = [x + 16, y - 6];
   }
+  if (info.vltEmObras) { const l = L['vlt-obras']; const x = l.x * TS, y = l.y * TS;
+    P(ctx, x, y + 17, 24, 7, '#8B7862');
+    for (let i = 0; i < 3; i++) { P(ctx, x + 2 + i * 8, y + 19, 6, 2, '#4A4F55'); P(ctx, x + 3 + i * 8, y + 22, 4, 1, '#C2C7CB'); }
+    P(ctx, x + 2, y + 5, 2, 12, '#E8A33D'); P(ctx, x + 20, y + 5, 2, 12, '#E8A33D');
+    P(ctx, x + 2, y + 5, 20, 2, '#E8A33D'); P(ctx, x + 4, y + 7, 16, 7, '#1E3550');
+    pixelText(ctx, 'VLT', x + 7, y + 9, '#FFD166');
+  }
   { const l = L.caixa; const x = l.x * TS, y = l.y * TS;
     P(ctx, x + 3, y + 10, 1, 14, '#555'); P(ctx, x + 12, y + 10, 1, 14, '#555'); P(ctx, x + 3, y + 16, 10, 1, '#555');
     P(ctx, x + 1, y + 2, 14, 9, '#8ECAE6'); P(ctx, x + 1, y + 1, 14, 1, '#6E6A74'); P(ctx, x + 12, y + 2, 3, 9, '#6FA9C4');
@@ -659,7 +666,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
       P(ctx, lot.x * TS + 13, lot.y * TS + 12, 1, 3, '#8A6A3E'); P(ctx, lot.x * TS + 13, lot.y * TS + 12, 1, 1, '#FF8C42');
     } else if (hash2(lot.x, lot.y, 33) < 0.7) tree(ctx, lot.x * TS + Math.floor(hash2(lot.x, lot.y, 34) * 9), lot.y * TS + Math.floor(hash2(lot.x, lot.y, 35) * 9), true);
   }
-  const info = { windows: [], fundadores };
+  const info = { windows: [], fundadores, vltEmObras: !!opts.vltEmObras };
   drawBeach(ctx, world, pop);
   drawUrban(ctx,world);
   const occupied = world.lots.filter(l => l.moradores?.length).sort((a, b) => a.y - b.y || a.x - b.x);

@@ -86,6 +86,8 @@ export const LANDMARKS = [
     info: 'Construída em 1677, no tempo em que a vila ainda se chamava Guaraparim. Prédio histórico: em Guarapari Pixel, ninguém pode demolir.' },
   { id: 'camara', nome: 'Câmara Municipal', x: 44, y: 100, w: 4, h: 3,
     info: 'Aqui despacha o prefeito de Guarapari Pixel, eleito pelos moradores.' },
+  { id: 'vlt-obras', nome: 'Obras do VLT', x: 49, y: 95, w: 3, h: 3,
+    info: 'Primeiro canteiro do VLT prometido por Paulo. A ligação entre as praias ainda está em obras.' },
   { id: 'fundadores', nome: 'Placa dos Fundadores', x: 34, y: 15, w: 11, h: 10,
     info: 'Os 20 primeiros moradores de Guarapari Pixel têm o nome cravado aqui, na entrada da cidade. Para sempre.' },
   { id: 'caixa', nome: "Caixa d'água de Setiba", x: 52, y: 21, w: 2, h: 3,
