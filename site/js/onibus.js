@@ -15,6 +15,8 @@ export function gerarParadas(world,bairros,marcos,TS,T,W,H){
  for(const b of bairros.filter(b=>b.id!=='outros')){const e=world.equipamentos.find(e=>e.bairro===b.id&&e.tipo==='onibus');add(b.id,b.nome,e?e.x+.5:b.lx,e?e.y+.5:b.ly,b.nome);}
  for(const [id,nome,x,y,bairro] of [
  ['entrada','Entrada da cidade',34,12,'Entrada'],['aeroporto','Aeroporto Costa do Sol',25.5,22.5,'Aeroporto'],['horta','Horta Comunitária',50,48,'Santa Mônica'],['pier','Píer de Perocão',world.coast[79]-1,79,'Perocão'],['camara','Câmara Municipal',46,104,'Praia do Morro'],['marlim','Marlim',world.coast[120]-1,120,'Praia do Morro'],['saude','Posto de Saúde',44,144,'Praia do Morro'],['mercado','Mercado do Peixe',world.coast[128]-1,128,'Praia do Morro'],['radium','Radium / Areia Preta',58,158,'Centro'],['guaibura','Guaibura',world.coast[184]-1,184,'Enseada Azul'],['panela','Panela de Barro',52,207,'Meaípe']])add(id,nome,x,y,bairro);
+ const quartel=marcos.find(l=>l.id==='quartel-bombeiros');
+ if(quartel)add('quartel','Quartel Guarda da Costa',quartel.x+quartel.w/2,quartel.y+quartel.h+.5,'Quartel');
  return out;
 }
 export function paradaMaisProxima(paradas,p){if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;let best=null;for(const q of paradas){const d=Math.hypot(q.x-p.x,q.y-p.y);if(!best||d<best.dist)best={...q,dist:d};}return best;}

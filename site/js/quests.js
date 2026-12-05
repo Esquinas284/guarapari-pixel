@@ -2,7 +2,8 @@ import { AIR_STATIONS } from './aviacao.js';
 import { SPECIALTIES, specialtyBonus } from './mare58.js';
 // Carreira (profissões do jogador, turnos e salário) e Quests (aceitar, cumprir, entregar, títulos) de Guarapari Pixel.
 // Tudo fica no aparelho (e na conta online, que salva as chaves gp_*).
-import { TS, LANDMARKS, BAIRRO, PROF } from './config.js';
+import { TS, LANDMARKS, BAIRRO, PROF, QUARTEL, QUARTEL_PORTA } from './config.js';
+import { brigadaState } from './brigada.js';
 import { hashStr } from './util.js';
 import { scheduleSave } from './online.js';
 import { PISTAS } from './tesouro.js';
@@ -26,7 +27,7 @@ export const TRABALHOS = {
   salvavidas: { nome: 'Salva-vidas', emoji: '🛟', jogo: 'resgate', salario: 55, lugar: 'Posto de salva-vidas', onde: c => c.w.posto ? { x: c.w.posto.x + 4, y: c.w.posto.y + 20 } : c.orla(117), profs: ['salva-vidas'] },
   professor: { nome: 'Professor(a)', emoji: '📚', jogo: 'quiz', salario: 55, lugar: 'Escola do Ipiranga', onde: () => ({ x: BAIRRO.ipiranga.lx * TS, y: BAIRRO.ipiranga.ly * TS + 4 }), setores: ['saber'] },
   cozinheiro: { nome: 'Cozinheiro(a)', emoji: '🍲', jogo: 'receita', salario: 50, lugar: 'Panela de Meaípe', onde: () => frente('panela'), setores: ['panela'] },
-  bombeiro: { nome: 'Bombeiro(a)', emoji: '🚒', jogo: 'fogo', salario: 65, lugar: 'Centro', onde: () => ({ x: BAIRRO.centro.lx * TS, y: BAIRRO.centro.ly * TS + 4 }), profs: ['bombeiro'] },
+  bombeiro: { nome: 'Bombeiro(a)', emoji: '🚒', jogo: 'fogo', salario: 65, lugar: QUARTEL.nome, onde: () => QUARTEL_PORTA, profs: ['bombeiro'] },
   pedreiro: { nome: 'Pedreiro(a)', emoji: '🧱', jogo: 'obra', salario: 50, lugar: 'Obra perto do Radium', onde: () => ({ x: (L.radium.x - 2) * TS, y: (L.radium.y + L.radium.h + 1) * TS }), setores: ['obra'] },
   vendedor: { nome: 'Comerciante', emoji: '💰', jogo: 'troco', salario: 45, lugar: 'Mercado do Peixe', onde: c => c.lg?.mercado, setores: ['turismo', 'tech'] },
   dj: { nome: 'DJ', emoji: '🎧', jogo: 'ritmo', salario: 50, lugar: 'Orla (à noite rende mais)', onde: c => c.orla(126), setores: ['noite'] },
@@ -51,6 +52,8 @@ export function trabalhoDoMorador(m) {
 export class Carreira {
   constructor(){const d=objectRecord(ls.get('gp_carreira',{}));this.d={...d,atual:Object.hasOwn(TRABALHOS,d.atual)?d.atual:null,xp:Object.fromEntries(Object.entries(objectRecord(d.xp)).filter(([id])=>Object.hasOwn(TRABALHOS,id)).map(([id,x])=>[id,nonnegative(x)])),trocas:nonnegative(d.trocas),turnos:{...objectRecord(d.turnos),n:nonnegative(d.turnos?.n)},contratos:objectRecord(d.contratos),atendimentos:objectRecord(d.atendimentos),log:cleanShiftLog(d.log)};}
   salvar() { ls.set('gp_carreira', this.d); }
+  get brigada() { return this._brigada ??= brigadaState(this.d.brigada); }
+  salvarBrigada(value) { this.d.brigada=this._brigada=brigadaState(value);this.salvar(); }
   get atual() { return this.d.atual; }
   nivel(id=this.d.atual){return this.fundador&&id?10:nivelTrabalho(this.d.xp[id]);}
   cargo(id = this.d.atual) { if (!id) return null; return `${TRABALHOS[id].nome} ${CARGOS[this.nivel(id) - 1]}`; }

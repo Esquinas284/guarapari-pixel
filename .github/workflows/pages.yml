@@ -30,6 +30,7 @@ jobs:
           node --experimental-default-type=module tests/cidade-viva.mjs
           node --experimental-default-type=module tests/aviacao.mjs
           node --experimental-default-type=module tests/trafego-aereo.mjs
+          node --experimental-default-type=module tests/brigada.mjs
       - name: Testes do servidor (banco isolado e WebSocket)
         run: |
           npm ci --prefix api

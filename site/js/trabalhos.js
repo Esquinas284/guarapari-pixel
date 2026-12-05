@@ -298,24 +298,45 @@ export function receita(som = () => {}, nv = 1) {
 
 // ================= BOMBEIRO: apague o fogo antes de espalhar =================
 export function fogo(som = () => {}, nv = 1) {
-  return jogo('🚒 Incêndio no prédio', 'Toque nas <b>janelas pegando fogo</b>. Se o fogo crescer muito, ele espalha!', som, (ui, st, acabar) => {
-    const DUR = 25, jan = []; for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) jan.push({ x: 66 + i * 44, y: 40 + j * 42, f: 0 });
-    let pontos = 0, prox = 0.4, t0 = gameNow(), agua = [];
+  return jogo('🚒 Janelas em chamas', 'Toque nas <b>janelas acesas</b> assim que vir a brasa. Três acertos rápidos em sequência valem bônus.', som, (ui, st, acabar) => {
+    const DUR = 25, jan = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) jan.push({ x: 66 + i * 44, y: 40 + j * 42, f: 0 });
+    const alvo=10+Math.min(nv,6),max=alvo*9,agua=[];
+    let pontos=0,prox=.5,t0=gameNow(),combo=0,apagadas=0;
     return {
-      toque(p) { const w = jan.find(w => dentro(p, { x: w.x - 4, y: w.y - 4, w: 36, h: 34 })); if (!w) return; agua.push({ x: p.x, y: p.y, t: 0 }); if (w.f > 0) { pontos += Math.ceil(w.f * 3) + 2; w.f = 0; som('concha'); vib(15); estoura(w.x + 14, w.y + 12, '#8ECAE6', 10); } },
+      toque(p) {
+        const w=jan.find(w=>dentro(p,{x:w.x-6,y:w.y-5,w:41,h:39}));
+        if(!w)return;
+        if(!w.f){
+          combo=0;ui.msg('Procure a janela com a brasa.');return;
+        }
+        combo=w.f<.58?combo+1:0;
+        pontos=Math.min(max,pontos+(w.f<.58?9:6)+(combo&&combo%3===0?3:0));
+        w.f=0;apagadas++;som('concha');vib(15);
+        if(agua.length<4)agua.push({x:w.x+14,y:w.y+12,t:0});
+        if(!ui.light)estoura(w.x+14,w.y+12,'#8ECAE6',5);
+        ui.msg(combo>=3?'Combo de '+combo+' janelas!':'Brasa apagada · '+apagadas+' de '+alvo+'.');
+      },
       draw(dt, t) {
         const { P, txt } = ui, el = (gameNow() - t0) / 1000;
         const c = ui.c; fundo(c, 'predio'); if (Math.sin(t * 9) > 0) { c.fillStyle = '#4FC3F7'; c.beginPath(); c.arc(44, 136, 2.2, 0, 7); c.fill(); } else { c.fillStyle = '#FF3B47'; c.beginPath(); c.arc(48, 136, 2.2, 0, 7); c.fill(); } // giroflex
         if (!st.fim) {
           prox -= dt; if (prox <= 0) { const w = sorteia(jan.filter(w => w.f === 0)) || sorteia(jan); w.f = Math.max(w.f, 0.2); prox = Math.max(0.35, 1.3 - nv * 0.08) * rnd(0.7, 1.2); }
           for (const w of jan) if (w.f > 0) { w.f += dt * (0.18 + nv * 0.02); if (w.f > 1) { w.f = 0.6; const viz = jan.filter(v => v !== w && Math.abs(v.x - w.x) <= 44 && Math.abs(v.y - w.y) <= 42 && v.f === 0); const v = sorteia(viz); if (v) v.f = 0.3; pontos = Math.max(0, pontos - 3); } }
-          if (el >= DUR) acabar(pontos, Math.round(DUR * 9), 'Fogo controlado!');
+          if(apagadas>=alvo||el>=DUR)acabar(pontos,max,apagadas>=alvo?'Fogo controlado!':'Treino encerrado. Apague as brasas assim que surgirem.');
         }
         for (const w of jan) janela(c, w.x + 1, w.y + 1, 26, 24, w.f > 0);
-        for (const w of jan) if (w.f > 0) { if (w.f > .45) fumaca(c, w.x + 14, w.y + 2, t, w.x * .1); chama(c, w.x + 14, w.y + 25, 9, 8 + w.f * 24, t, w.x); }
-        for (const a of agua) { a.t += dt; c.fillStyle = `rgba(160,220,255,${.9 - a.t * 2})`; for (const [dx, dy] of [[-1, -.6], [1, -.8], [0, -1.2], [-.5, .4], [.6, .3]]) { c.beginPath(); c.arc(a.x + dx * a.t * 26, a.y + dy * a.t * 20 + a.t * a.t * 40, 1.6, 0, 7); c.fill(); } }
-        agua = agua.filter(a => a.t < 0.4);
-        txt(String(pontos), 12, 16, '#FFD166', 9, 'left'); txt(`${Math.max(0, Math.ceil(DUR - el))}s`, 288, 16, '#FFFFFF', 8, 'right');
+        for (const w of jan) if (w.f > 0) {
+          if(w.f>.45&&!ui.light)fumaca(c,w.x+14,w.y+2,t,w.x*.1);
+          if(ui.light){P(w.x+7,w.y+15,15,11,'#e56345');P(w.x+12,w.y+10,7,15,'#ffd06c');}
+          else chama(c,w.x+14,w.y+25,9,8+w.f*24,t,w.x);
+        }
+        for(let i=agua.length-1;i>=0;i--){
+          const a=agua[i];a.t+=dt;
+          if(a.t>=.36)agua.splice(i,1);
+          else {P(a.x-6-a.t*12,a.y-2,5,2,'#a0e1ff');P(a.x+5+a.t*12,a.y+3,5,2,'#74cee9');}
+        }
+        txt(apagadas+'/'+alvo,12,16,'#FFD166',9,'left');txt(`${Math.max(0,Math.ceil(DUR-el))}s`,288,16,'#FFFFFF',8,'right');
       },
     };
   });

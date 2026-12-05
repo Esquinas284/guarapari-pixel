@@ -46,7 +46,7 @@ export const SPECIALTIES = Object.freeze({
 
 export function specialtyBonus(focus, mode, stars) {
  if (stars < 1) return 0;
- if (focus === 'pratica' && ['classico','entregas','comandas'].includes(mode)) return 4;
+ if (focus === 'pratica' && ['classico','entregas','comandas','brigada'].includes(mode)) return 4;
  if (focus === 'apoio' && ['casos','ordens'].includes(mode)) return 4;
  return 0;
 }

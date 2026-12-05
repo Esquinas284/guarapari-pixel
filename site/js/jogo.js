@@ -1,4 +1,6 @@
 import { airportRoom, drawTerminal, TERMINAL_ENTRY, TERMINAL_RANGE, TERMINAL_STATIONS } from './terminal.js';
+import { QUARTEL_POSTOS,QUARTEL_INICIO,QUARTEL_ALCANCE,salaQuartel,desenharQuartel } from './quartel.js';
+import { CHAMADOS } from './brigada.js';
 import { AIRPORT, AIR_STATIONS, AIRPORT_RANGE, airState, airportBlocked, inAirport } from './aviacao.js';
 import { eventoAgora } from './eventos.js';
 import { FESTIVAL, festivalState, festivalAdvance, selectReplacement } from './mare58.js';
@@ -25,7 +27,7 @@ import { pontoValido,podeInteragir } from './guia.js';
 // Modo JOGAR: o seu bonequinho em Guarapari Pixel.
 // Anda, corre, nada, pedala, dirige e cavalga (física com inércia), adota um caramelo, entra nas casas,
 // conversa com os moradores, pesca, joga frescobol, acha conchas e cumpre missões do dia.
-import { TS, MAP_W, MAP_H, LANDMARKS, AREAS_INFO, BAIRROS, BAIRRO, PROF } from './config.js';
+import { TS, MAP_W, MAP_H, LANDMARKS, AREAS_INFO, BAIRROS, BAIRRO, PROF, QUARTEL, QUARTEL_PORTA } from './config.js';
 import { T, isRocky, SAND_W } from './world.js';
 import { hashStr, rng, pick, pixelText } from './util.js';
 import { outfitOf, profTxt } from './gente.js';
@@ -58,7 +60,7 @@ export const N_CONCHAS = 24;
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const SHIRTS = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1', '#FFFFFF', '#FF8C42', '#27AE60'];
 const LUGARES = [...LANDMARKS, ...AREAS_INFO].filter(l => !['rodovia', 'tres-ilhas', 'ilha-rasa'].includes(l.id));
-const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia']);
+const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia',QUARTEL.id]);
 const L_POSTO = LANDMARKS.find(l => l.id === 'posto-saude');
 const L_RADIUM = LANDMARKS.find(l => l.id === 'radium');
 const GOTHAM_POS = L_RADIUM ? { x: (L_RADIUM.x + L_RADIUM.w - 0.5) * TS, y: (L_RADIUM.y + L_RADIUM.h) * TS + 4 } : null;
@@ -435,12 +437,14 @@ export class Jogo {
   }
   ondeEstou() {
     if (this.dentro?.aero) return {nome:'Terminal Costa do Sol',id:'aeroporto'};
+    if (this.dentro?.brigada) return QUARTEL;
     if (this.dentro?.posto) return { nome: 'Posto de Saúde', id: 'posto-saude' };
     if (this.dentro?.qg) return { nome: 'QG da Polícia', id: 'qg-policia' };
     if (this.dentro) return { nome: `Casa de @${this.dentro.dono.u}`, id: 'casa' };
     if (this.ilha) return { nome: this.ilha.il.def.nome, id: this.ilha.il.id };
     const tx = this.p.x / TS, ty = this.p.y / TS;
     if (inAirport(tx,ty)) return { nome:AIRPORT.name,id:'aeroporto' };
+    if(dist(this.p,QUARTEL_PORTA)<=13)return QUARTEL;
     const l = LUGARES.find(l => tx >= l.x - 2 && tx <= l.x + l.w + 2 && ty >= l.y - 2 && ty <= l.y + l.h + 2);
     if (l) return { nome: l.nome, id: l.id };
     const h = this.pt.haras; if (this.p.x > h.x - 8 && this.p.x < h.x + h.w + 8 && this.p.y > h.y - 8 && this.p.y < h.y + h.h + 8) return { nome: 'Haras de Guarapari', id: 'haras' };
@@ -460,6 +464,14 @@ export class Jogo {
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
+    if(this.dentro?.brigada){
+      for(const id of Object.keys(QUARTEL_POSTOS)){
+        const action=this.acaoPonto('brigada-'+id);
+        if(action)yield action;
+      }
+      yield {tipo:'sairCasa',label:'↩ Sair do quartel'};
+      return;
+    }
     if (this.dentro?.aero) {
       const D=this.dentro;
       for(const [id,station] of Object.entries(TERMINAL_STATIONS)){
@@ -528,7 +540,12 @@ return;}
         yield {tipo:id==='mirante'?'aviacao':'aeroIn',pontoId:'aero-'+id,label:id==='mirante'?loc.emoji+' '+loc.label:'✈️ Entrar no aeroporto'};
       }
     }
-    if (!this.dentro && p.modo === 'pe' && this.carreira.atual && !['policial','aviador'].includes(this.carreira.atual)) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); yield { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
+    if(!this.dentro&&p.modo==='pe'){
+      if(dist(QUARTEL_PORTA,p)<=12)yield {tipo:'brigada:entrar',pontoId:QUARTEL.id,label:'🚒 Entrar no quartel'};
+      const local=this.alvoBrigada();
+      if(local&&dist(local,p)<=12)yield {tipo:'brigada:campo',pontoId:'brigada-campo',label:'🚒 Atender chamado',missao:true};
+    }
+    if (!this.dentro && p.modo === 'pe' && this.carreira.atual && !['policial','aviador','bombeiro'].includes(this.carreira.atual)) { const lt = this.localTrabalho(); if (lt && dist(lt, p) < 16) { const tr = TRABALHOS[this.carreira.atual], n = this.carreira.turnosHoje(); yield { tipo: 'turno', label: `${tr.emoji} Trabalhar de ${tr.nome} · turno ${Math.min(n + 1, 4)}/4` }; } }
     if (!this.dentro && p.modo === 'pe') for (const id of this.quests.turnosPedidos()) { if (id === this.carreira.atual || id === 'policial') continue; const lt = this.localTrabalho(id); if (lt && dist(lt, p) < 16) yield { tipo: 'turno', como: id, missao:true,label: `${TRABALHOS[id].emoji} Fazer o turno de ${TRABALHOS[id].nome} (quest)` }; }
     if (!this.dentro && p.modo === 'pe' && this.pier && dist(this.pier.ponta, p) < 12) yield { tipo: 'barco', label: '⛵ Barco para as ilhas' };
     if (!this.dentro && p.modo === 'pe' && this.pier && p.x > this.pier.x0 + 20 && p.x <= this.pier.x1 && Math.abs(p.y - (this.pier.y0 + 3)) < 6) yield { tipo: 'pescar', pier: true, label: '🎣 Pescar no píer (peixe maior)' };
@@ -632,11 +649,17 @@ return;}
       ['qg','🚓','QG da Polícia','Carreira policial e ocorrências',QG_PORTA,12,'pol:entrar'],
       ['mirante','🔭','Mirante','Ver paisagem',this.mirante,11,'mirante'],
       ['urna','🗳️','Eleição','Ver apuração',this.city.eleicao?this.urna:null,12,'urna'],
-      ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr?this.localTrabalho():null,15,this.carreira.atual==='policial'?'pol:entrar':this.carreira.atual==='aviador'?'aviacao':'turno'],
+      [QUARTEL.id,'🚒',QUARTEL.nome,'Entrar no quartel',QUARTEL_PORTA,12,'brigada:entrar'],
+      ['brigada-campo','🚒','Chamado da brigada','Atender chamado',this.alvoBrigada(),12,'brigada:campo'],
+      ['trabalho',tr?.emoji||'💼','Meu trabalho',tr?'Trabalhar como '+tr.nome:'Trabalhar',tr&&this.carreira.atual!=='bombeiro'?this.localTrabalho():null,15,this.carreira.atual==='policial'?'pol:entrar':this.carreira.atual==='aviador'?'aviacao':'turno'],
       ['casa','🏠','Minha casa','Entrar em casa',home?{x:home.x*TS+8,y:home.y*TS+15}:null,7,'casa']
     ].concat(this.w.airport?Object.entries(AIR_STATIONS).map(([id,p])=>['aero-'+id,p.emoji,p.nome,p.label,p,AIRPORT_RANGE,'aviacao']):[]).filter(x=>pontoValido(x[4])).map(([id,emoji,nome,label,pos,limite,tipo])=>({id,emoji,nome,label,x:pos.x,y:pos.y,limite,tipo})).concat(this.w.paradas||[]);
   }
   acaoPonto(id){
+    if(this.dentro?.brigada&&typeof id==='string'&&id.startsWith('brigada-')){
+      const station=QUARTEL_POSTOS[id.slice(8)];
+      return station&&dist(station,this.dentro.p)<=QUARTEL_ALCANCE?{tipo:'brigada:posto',pontoId:id,label:station.label}:null;
+    }
     if(this.dentro?.aero&&typeof id==='string'&&id.startsWith('aero-')){
       const station=TERMINAL_STATIONS[id.slice(5)];
       return station&&dist(station,this.dentro.p)<=TERMINAL_RANGE?{tipo:'aviacao',pontoId:id,label:station.label}:null;
@@ -649,6 +672,7 @@ return;}
       const station=id==='trabalho'?'aero-solo':id;
       return {tipo:station==='aero-mirante'?'aviacao':'aeroIn',pontoId:station,label:station==='aero-mirante'?p.label:'Entrar no aeroporto'};
     }
+    if(p.tipo.startsWith('brigada:'))return {tipo:p.tipo,label:p.label,pontoId:id};
     return {tipo:p.tipo,label:p.label};
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
@@ -698,6 +722,9 @@ return;}
     if (a.tipo === 'deliverParcel') return this.ui.delivery();
     if (a.tipo==='aeroIn')return this.entrarAeroporto(a.pontoId.slice(5));
     if (a.tipo === 'aviacao') return this.ui.aviacao(a.pontoId?.slice(5)||'solo');
+    if(a.tipo==='brigada:entrar')return this.entrarQuartel();
+    if(a.tipo==='brigada:posto')return this.ui.brigada(a.pontoId.slice(8));
+    if(a.tipo==='brigada:campo')return this.ui.resgateBrigada();
     if (a.tipo === 'turno') return this.ui.turno(a.como);
     if (a.tipo === 'posto') return this.entrarPosto();
     if (a.tipo === 'gotham') { this.evento('gotham'); return this.ui.gotham(); }
@@ -913,6 +940,28 @@ return;}
     this.alvo=route.shift()||null;this.rota=route;
     return !!this.alvo;
   }
+  entrarQuartel(){
+    if(this.acaoPonto(QUARTEL.id)?.tipo!=='brigada:entrar')return false;
+    this.stopRoute();this.stopGesture();
+    this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
+    this.dentro={brigada:true,room:salaQuartel(),desde:this.t||0,p:{...QUARTEL_INICIO,moving:false},fora:{...QUARTEL_PORTA}};
+    ls.set('gp_pos',QUARTEL_PORTA);
+    this.som('porta');this.ui.entrouQuartel();this.ui.prompt();
+    return true;
+  }
+  andarNoQuartel(id){
+    const D=this.dentro,posto=QUARTEL_POSTOS[id];
+    if(!D?.brigada||!posto)return false;
+    const rota=indoorRoute(D.room,D.p,posto);
+    this.alvo=rota.shift()||null;this.rota=rota;
+    return !!this.alvo;
+  }
+  alvoBrigada(){
+    const chamado=CHAMADOS[this.carreira.brigada.ativo];
+    if(!chamado)return null;
+    const ponto=this.w.paradas.find(p=>p.id===chamado.parada);
+    return ponto?{x:ponto.x,y:ponto.y,ponto:'brigada-campo',label:chamado.nome,missao:true}:null;
+  }
   entrarPosto() {
     const room = gerarPosto(), ms = this.city.moradores.filter(m => m.s === 'ativo' && m !== this.morador);
     const equipe = ms.filter(m => PROF[m.p]?.setor === 'saude').sort((a, b) => hashStr(a.u + hojeKey()) - hashStr(b.u + hojeKey())).slice(0, 3);
@@ -934,7 +983,7 @@ return;}
   }
   updateDentro(dt, t) {
     const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
-    if(!D.minha&&!D.posto&&!D.qg&&!D.aero){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
+    if(!D.minha&&!D.posto&&!D.qg&&!D.aero&&!D.brigada){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
     q.moving = !!(dx || dy);
     if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
@@ -948,13 +997,13 @@ return;}
   }
   // desenho do cômodo, em tela cheia (chamado pelo app no lugar do mapa)
   renderDentro(ctx, cw, ch, t, dpr) {
-    const D = this.dentro, RW = D.room.W || ROOM_W, RH = D.room.H || ROOM_H, s = Math.max(D.aero?1:2, Math.floor(Math.min(cw / (RW + 8), (ch - 120 * dpr) / (RH + 8))));
+    const D = this.dentro, RW = D.room.W || ROOM_W, RH = D.room.H || ROOM_H, s = Math.max(D.aero||D.brigada?1:2, Math.floor(Math.min(cw / (RW + 8), (ch - 120 * dpr) / (RH + 8))));
     const ox = Math.round((cw - RW * s) / 2), oy = Math.round((ch - RH * s) / 2 - 20 * dpr);
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg ? 1.3 : 1.8;
-    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg||D.brigada ? 1.3 : 1.8;
+    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else if(D.brigada) desenharQuartel(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
     for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null,pose}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p),p.gestoInicio,P.escala)});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
@@ -968,7 +1017,11 @@ return;}
       ents.push({y,f:()=>desenharBoneco(P,pos.x+4,y,AIR_CREW[id],t)});
     }
     if (D.room.ents) ents.push(...D.room.ents(P, ctx, t, desenharBoneco));
-    const playerLook=D.aero?this.visualAviacao():this.p.look;
+    if(D.brigada)for(const [i,spot] of Object.values(QUARTEL_POSTOS).entries()){
+      const y=spot.y-11,x=spot.x+Math.sin(t*1.1+i)*3;
+      ents.push({y,f:()=>desenharBoneco(P,x,y,spot.look,t,{walk:Math.cos(t*1.1+i)>.35})});
+    }
+    const playerLook=D.aero?this.visualAviacao():D.brigada?this.visualBrigada():this.p.look;
     ents.push({ y: D.p.y, f: () => {
       if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y,pose)=>desenharBoneco(P,x,y,playerLook,t,{pose}),D.p.x,D.p.y+1,playerLook,t,gestoAtual(D.p),D.p.gestoInicio,P.escala);
       else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),playerLook,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
@@ -990,9 +1043,10 @@ return;}
     }
     if(this.p.look?.supportTitle)tag(this.p.look.supportTitle,ox+D.p.x*s,oy+(D.p.y-20)*s,'#FFD166');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
-    if(!D.qg&&!D.posto&&!D.aero&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
+    if(D.brigada)for(const spot of Object.values(QUARTEL_POSTOS))tag(spot.nome,ox+spot.x*s,oy+(spot.y-25)*s,'#ffe3b6');
+    if(!D.qg&&!D.posto&&!D.aero&&!D.brigada&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px,py){
     const D=this.dentro,tf=D?.tf;if(!tf)return;
@@ -1368,7 +1422,7 @@ return;}
       desenharBoneco(P, x, y + 2, p.look, t, { corte: y - 2 });
       P(x - 5, y - 2, 11, 1, 'rgba(255,255,255,.8)'); if (Math.sin(t * 6) > 0) P(x - 6, y - 3, 2, 1, 'rgba(255,255,255,.6)');
     } else {
-      const look=inAirport(x/TS,y/TS)?this.visualAviacao():p.look;
+      const look=inAirport(x/TS,y/TS)?this.visualAviacao():this.alvoBrigada()?this.visualBrigada():p.look;
       desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,look,t,{walk:p.moving,ang:p.ang,pose,stride:p.stride}),x,y+1,look,t,gestoAtual(p),p.gestoInicio);
     }
   }
@@ -1377,6 +1431,11 @@ return;}
     if (this.carreira.atual!=='aviador'||!this.aviacao.uniform||(this.aviacao.records.solo||0)<70||
         look.supportSkin||['naruto','kiss'].includes(look.skinPresente))return look;
     return {...look,fantasia:'nenhuma',shirt:'#FFFFFF',pants:'#223A52',hatT:'bone',hatColor:'#246C79',estampa:'lisa'};
+  }
+  visualBrigada(){
+    const look=this.p.look;
+    if(this.carreira.atual!=='bombeiro'||!this.carreira.brigada.uniform||look.supportSkin||look.skinPresente)return look;
+    return {...look,fantasia:'bombeiro'};
   }
   // guia das missões do dia: aponta pro lugar da primeira missão que ainda falta (quando não tem bico nem corrida)
   alvoMissao() {
@@ -1389,6 +1448,7 @@ return;}
     }
     const delivery = this.carreira.atual === 'entregador' && deliveryStop(this.carreira.d.entrega);
     if (delivery) return { ...delivery, missao: true };
+    const chamado=this.alvoBrigada();if(chamado)return chamado;
     if (this.questAlvo) { const q = this.questAlvo(); if (q) return q; }
     if (!this.dia.foco) { const police=this.policia?.alvo(); if(police)return police; const festival = this.festivalTarget(); if (festival) return festival; }
     if (!this.dia?.foco || this.dia.feitas.includes(this.dia.foco)) return null;

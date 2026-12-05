@@ -79,6 +79,9 @@ export const BAIRROS = [
 export const BAIRRO = Object.fromEntries(BAIRROS.map(b => [b.id, b]));
 
 // Landmarks (em tiles). info = fatos reais, curtos.
+export const QUARTEL = {id:'quartel-bombeiros',nome:'Quartel Guarda da Costa',x:34,y:85,w:13,h:5,bh:4,
+  info:'Base da brigada fictícia de Guarapari Pixel. Entre para treinar, acompanhar chamados e sair em missão.'};
+export const QUARTEL_PORTA = {x:(QUARTEL.x+9)*TS,y:(QUARTEL.y+QUARTEL.h)*TS+4};
 export const LANDMARKS = [
   { id: 'radium', nome: 'Radium Hotel', x: 55, y: 153, w: 6, h: 4,
     info: 'Inaugurado em 1953 como hotel-cassino de 140 quartos, de frente para a Areia Preta. Fechou em 1992 e foi tombado em 1998. Em Guarapari Pixel, ninguém tem a chave… mas às vezes uma janela acende de madrugada.' },
@@ -98,6 +101,7 @@ export const LANDMARKS = [
     info: 'Construído porque os moradores votaram nos Stories. Os médicos, enfermeiros e dentistas da cidade trabalham aqui. Passa pra um check-up!' },
   { id: 'qg-policia', nome: 'QG da Polícia', x: 33, y: 92, w: 11, h: 5, bh: 4,
     info: 'Quartel-general da Polícia de Guarapari Pixel. Lá dentro: alistamento, quadro de ocorrências, gabinete do Comandante e carceragem. De Recruta a Coronel.' },
+  QUARTEL,
   { id: 'placa', nome: 'Entrada da cidade', x: 34, y: 10, w: 5, h: 3,
     info: 'Bem-vindo a Guarapari Pixel. Cada seguidor é um morador.' },
 ];

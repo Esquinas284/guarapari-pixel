@@ -3,7 +3,7 @@ import { criarEspacos } from './social.js';
 import { gerarParadas } from './onibus.js';
 // Geografia estilizada de Guarapari (norte no topo, mar a leste).
 // Determinística: o mesmo código gera exatamente o mesmo mapa sempre.
-import { MAP_W, MAP_H, BAIRROS, LANDMARKS } from './config.js';
+import { MAP_W, MAP_H, BAIRROS, LANDMARKS, QUARTEL } from './config.js';
 import { hash2 } from './util.js';
 
 export const T = {
@@ -128,7 +128,7 @@ export function buildWorld() {
   // Os moradores conservam seu bairro; os lotes são redistribuídos deterministicamente.
   const lots=[],lotMap=new Int32Array(MAP_W*MAP_H).fill(-1),owner=new Uint8Array(MAP_W*MAP_H),streetBlock=new Int32Array(MAP_W*MAP_H).fill(-1),bairroLots={},vias=new Uint8Array(MAP_W*MAP_H),eixo=new Uint8Array(MAP_W*MAP_H),equipamentos=[];
   let blockId=0;
-  const reserved=(x,y)=>LANDMARKS.some(l=>x>=l.x-1&&x<l.x+l.w+1&&y>=l.y-1&&y<l.y+l.h+1)||(x>=33&&x<=58&&y>=41&&y<=47)||(x>=53&&y>=82&&y<=95);
+  const reserved=(x,y)=>LANDMARKS.some(l=>l!==QUARTEL&&x>=l.x-1&&x<l.x+l.w+1&&y>=l.y-1&&y<l.y+l.h+1)||(x>=33&&x<=58&&y>=41&&y<=47)||(x>=53&&y>=82&&y<=95);
   const land=(x,y)=>inb(x,y)&&x<coast[y]-1&&!reserved(x,y)&&[T.GRASS,T.STREET,T.ROAD].includes(get(x,y));
   const road=(x,y,k,dir)=>{if(!land(x,y))return false;const i=y*MAP_W+x;if(get(x,y)===T.ROAD)return true;set(x,y,T.STREET);vias[i]=vias[i]===2||k===2?2:3;eixo[i]=dir;return true;};
   for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++){const t=get(x,y);vias[y*MAP_W+x]=t===T.ROAD?1:t===T.ORLA?4:0;}
@@ -175,6 +175,10 @@ export function buildWorld() {
     bairroLots[b.id]=list;
     if(list.length){b.lx=list.reduce((n,l)=>n+l.x+1,0)/list.length;b.ly=list.reduce((n,l)=>n+l.y+1,0)/list.length;b.bx0=Math.min(...list.map(l=>l.x));b.bx1=Math.max(...list.map(l=>l.x+2));b.by0=Math.min(...list.map(l=>l.y));b.by1=Math.max(...list.map(l=>l.y+2));}
     else{b.lx=cxm;b.ly=cym;}
+  }
+  // Acesso ao quartel no terreno público entre os bairros.
+  for(let y=QUARTEL.y+QUARTEL.h;y<=QUARTEL.y+QUARTEL.h+1;y++){
+    for(let x=rodoviaFim(y)+1;x<QUARTEL.x+QUARTEL.w;x++)road(x,y,3,1);
   }
   // Cada rua tem um bloco válido para os veículos estacionados já existentes.
   for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++)if(get(x,y)===T.STREET)streetBlock[y*MAP_W+x]=0;

@@ -35,12 +35,12 @@ export const CASOS={
  ['A mesa pediu uma refeição sem determinado ingrediente.','Respeitar a solicitação e confirmar','Ignorar o pedido','Trocar sem avisar'],
  ['Um pedido está pronto.','Conferir a comanda antes de entregar','Entregar a qualquer mesa','Cancelar o pedido'],
  ['O estoque está terminando.','Registrar a necessidade de reposição','Apagar a lista','Prometer estoque inexistente']]},
- bombeiro:{nome:'Central de ocorrências',casos:[
- ['Chegaram duas chamadas idênticas.','Conferir se são da mesma ocorrência','Apagar ambas','Contar como duas sem conferir'],
- ['Um endereço está incompleto.','Solicitar confirmação do endereço','Adivinhar','Ignorar o chamado'],
- ['O rádio da equipe informa uma mudança.','Atualizar o registro','Manter o registro antigo','Inventar outra mensagem'],
- ['O equipamento foi devolvido.','Conferir o inventário','Ocultar a devolução','Descartar a ficha'],
- ['O turno está terminando.','Repassar pendências à equipe','Excluir as pendências','Sair sem comunicar']]},
+ bombeiro:{nome:'Simulado de rádio da Guarda da Costa',casos:[
+ ['Nina chamou pelo píer. Minutos depois Davi informou o mesmo galpão, com mais uma pessoa à espera.','Completar o primeiro registro com o novo relato','Criar dois destinos para o mesmo galpão','Guardar só o primeiro relato'],
+ ['Mara marcou Mercado da Praia do Morro. Na resposta pelo rádio, a equipe repetiu Mercado do Centro.','Confirmar o ponto antes de liberar o chamado','Manter a rota que a equipe repetiu','Anotar os dois mercados como destino final'],
+ ['No quadro de Meaípe, a primeira equipe voltou com uma pessoa. A ficha original incluía duas pessoas e a gata Pipa.','Marcar um resgate concluído e dois pendentes','Encerrar a ficha assim que a primeira pessoa voltar','Manter os três resgates como pendentes'],
+ ['Theo devolveu duas lanternas e um rádio. O inventário indicava duas lanternas e dois rádios.','Registrar a devolução e deixar um rádio pendente','Marcar o kit completo pela quantidade de lanternas','Apagar a ficha e abrir outra para as lanternas'],
+ ['Na troca de turno, Areia Preta está resolvida e a equipe ainda segue para o píer.','Repassar só a pendência do píer com a situação atual','Reabrir os dois registros para a próxima equipe','Repassar apenas o chamado que já terminou']]},
  pedreiro:{nome:'Organização da obra',casos:[
  ['A entrega contém quantidade diferente da nota.','Conferir e registrar a diferença','Aceitar sem conferir','Inventar outra nota'],
  ['A planta mudou.','Consultar o responsável pelo projeto','Continuar com a versão antiga','Alterar por conta própria'],

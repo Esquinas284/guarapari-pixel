@@ -274,3 +274,44 @@ body.dentroAeroporto #gAirport {
   #mg.trafficActivity canvas { grid-row:2 / span 6; }
   #mg.trafficActivity :is(.trafficStatus,.trafficQueue,.trafficActions) { grid-column:2; }
 }
+
+/* Guarda da Costa */
+#gQuartel { display:none; }
+body.dentroQuartel :is(#gCol,#gMini,#gBusQuick) { display:none; }
+body.dentroQuartel #gQuartel {
+  display:block; min-height:44px; padding:6px 10px; color:#fff1d7;
+  background:#643842; border:1px solid #e5a77a; border-radius:8px; font:750 13px system-ui,sans-serif;
+}
+.brigadaHero {
+  background:linear-gradient(145deg,#7a3c42,#263c53 75%); border:1px solid #b38479;
+  border-radius:10px; padding:10px 50px 10px 10px; margin-bottom:8px;
+}
+#sheet.brigadaSheet .brigadaHero h2 { margin:0; font-size:clamp(15px,5vw,21px); }
+.brigadaHero small { color:#ffe6b6; }
+.brigadaNav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.brigadaNav button[aria-pressed="true"] { background:#ffd39a; border-color:#ffdcb0; }
+.brigadaCard { padding:8px 0; border-top:1px solid #9da9bf55; }
+.brigadaCard h3,.brigadaCard p { margin:4px 0 7px; }
+.brigadaCard small { display:block; color:#b6dfdf; }
+.brigadaCard summary { cursor:pointer; min-height:44px; padding:10px 0; }
+.brigadaSheet button.btn { min-height:44px; }
+.brigadaReceipt { color:#ffebc2; background:#3f3547; border-left:3px solid #e7a974; border-radius:6px; padding:8px; }
+.brigadaReceipt small { display:block; }
+.brigadaRanks { list-style:none; padding-left:0; display:grid; gap:7px; }
+#mg.brigadaActivity:not([data-phase="play"]) :is(.brigadaPad,.brigadaLineControl,.brigadaStats),
+#mg.brigadaActivity:not([data-phase="result"]) .mgbtn { display:none; }
+#mg.brigadaActivity canvas { image-rendering:pixelated; touch-action:none; }
+#mg.brigadaActivity .mgbox { border-color:#a77865; background:linear-gradient(146deg,#243953,#14263e); }
+#mg.brigadaActivity[data-phase="play"] .mgmsg { height:3.9em; min-height:0; line-height:1.25; overflow:auto; }
+.brigadaPad,.brigadaLineControl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.brigadaPad button,.brigadaLineControl :is(button,select) {
+  min-height:44px; min-width:0; padding:6px 4px; border-radius:7px; border:1px solid #b29480;
+  font:700 13px system-ui,sans-serif; color:#fff1da; background:#364d60;
+}
+.brigadaPad button:active,.brigadaLineControl button:active { background:#f5ca93; color:#243449; }
+.brigadaLineControl label { display:flex; align-items:center; gap:6px; }
+.brigadaStats { display:block; margin:3px 0; color:#bce8e9; font:700 13px/1.2 system-ui,sans-serif; }
+@media (orientation:landscape) and (max-height:460px) {
+  #mg.brigadaActivity canvas { grid-row:2 / span 5; }
+  #mg.brigadaActivity :is(.brigadaLineControl,.brigadaPad,.brigadaStats) { grid-column:2; }
+}

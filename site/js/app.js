@@ -1,5 +1,7 @@
 import { TRAFFIC_SHIFTS, TRAFFIC_EQUIPMENT, availableTrafficEquipment, recordTrafficShift } from './trafego-aereo.js';
 import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, AIR_LIVERIES, AIR_SPOT_IDS, airAvailable, airStage, airComplete, airLiveries, airBoard, airDay, dailyFlight, recordAirDay } from './aviacao.js';
+import { CHAMADOS,nivelBrigada,chamadoDisponivel,atualizarChamado } from './brigada.js';
+import { QUARTEL_POSTOS } from './quartel.js';
 import { towerSchedule } from './torre.js';
 import { paintAircraft } from './aeroporto-art.js';
 import { FESTIVAL, SPECIALTIES, matchesActivity, joystickVector } from './mare58.js';
@@ -17,7 +19,7 @@ import { drawSupportSkin } from './apoio-visual.js';
 import { GESTOS } from './social.js';
 import { paradaMaisProxima,podeEmbarcar,nomeParada,ordenarParadas,acaoOnibus,distribuirRotulos } from './onibus.js';
 import { aventura } from './aventura.js';
-import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO } from './config.js';
+import { MAP_W, MAP_H, TS, SITE, BAIRROS, BAIRRO, PROF, LANDMARKS, AREAS_INFO, FRASES_MONAZITO, QUARTEL, QUARTEL_PORTA } from './config.js';
 import { buildWorld } from './world.js';
 import { PATRIMONIO } from './balanco.js';
 import {GARAGE_IDS,CAR_IDS,DECOR,TOURS,tourPoints} from './horizontes.js';
@@ -380,9 +382,10 @@ function closeSheet() {
 }
 $('#sheetClose').onclick = closeSheet;
 $('#gAirport').onclick=()=>openAirport();
+$('#gQuartel').onclick=()=>openBrigada();
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
-  if (e.key === 'Escape') { if ($('#mg')) { $('#mg .mgx')?.click(); return; } if ($('#accountDialog')?.open) return; if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
+  if (e.key === 'Escape') { if ($('#mg')) { $('#mg .mgx')?.click(); return; } if(cancelarCargaBrigada)return cancelarCargaBrigada(); if ($('#accountDialog')?.open) return; if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
   if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
@@ -625,6 +628,7 @@ function openQuests() {
   const onde = m => { const b = BAIRRO[m.b]; return b && m.b !== 'outros' ? b.nome : 'na cidade'; };
   openSheet(`<h2>📜 Diário de missões</h2>
     <button class="btn wide" id="airStory">✈️ Linha do horizonte · ${AIR_STAGES.filter(id=>(jogo.aviacao.records[id]||0)>=70).length}/5 etapas</button>
+    <button class="btn wide" id="brigadaStory">🚒 Guarda da Costa · ${jogo.carreira.brigada.total}/4 chamados</button>
     <h3>Em andamento (${at.length})</h3>
     ${at.length ? at.map(({ q, st }) => { const pronta = jogo.quests.pronta(q.id), m = jogo.quests.doador(q, city.moradores);
       return `<div class="quest ${rast === q.id ? 'foco' : ''}"><b>${esc(q.titulo)}</b>
@@ -637,6 +641,7 @@ function openQuests() {
       return `<div class="row" ${npc ? '' : `data-u="${esc(m.u)}"`}><img src="${avatarImg(npc ? { u: npc.u, look: npc.look } : m, 2)}" width="22" height="32" alt=""><span class="nm"><b>❗ ${esc(q.titulo)}</b><br><small>Fale com ${esc(quem)}${npc ? '' : ' · ' + esc(onde(m))}</small></span><button class="tag" data-ir="${esc(m.u)}">🧭</button></div>`; }).join('') || '<p class="empty">Você pegou todas as quests de agora. Volte depois!</p>'}
     <p class="hint">Concluídas: ${jogo.quests.d.feitas.length}/${QUESTS.length} · Títulos: ${jogo.quests.t.tem.length}</p>`, 'quests');
   $('#airStory').onclick=()=>openAirport();
+  $('#brigadaStory').onclick=()=>openBrigada();
   body.querySelectorAll('[data-rast]').forEach(b => b.onclick = () => { jogo.quests.rastrear(b.dataset.rast); jogo.alvoFixo=null; if(jogo.quests.d.rastreada){jogo.dia.foco=null;jogo.salvarDia();} closeSheet(); toast(jogo.quests.d.rastreada ? '🧭 Siga a seta azul!' : '🧭 Seta desligada'); });
   body.querySelectorAll('[data-larga]').forEach(b => b.onclick = () => { if (confirm('Desistir dessa quest? Dá pra pegar de novo depois.')) { jogo.quests.abandonar(b.dataset.larga); openQuests(); } });
   body.querySelectorAll('[data-ir]').forEach(b => b.onclick = e => { e.stopPropagation();
@@ -647,6 +652,7 @@ function openQuests() {
 async function previewCareer(id) {
   if (!jogando() || shiftBusy || !Object.hasOwn(TRABALHOS,id)) return;
   if (id==='aviador') return openAirport();
+  if (id==='bombeiro') return openBrigada('patio');
   shiftBusy=true;
   try {
     const job=TRABALHOS[id];
@@ -673,6 +679,7 @@ function openAgencia() {
     if (custo && !confirm(`Trocar pra ${TRABALHOS[id].nome} por ${custo} 🪙? Teu nível nas outras profissões fica guardado.`)) return;
     if(!c.trocar(id))return;if(id!=='policial')jogo.policia.cancelarPerseguicao();
     if (custo) { prog.moedas -= custo; prog.salvar(); }campoCancelarRota();jogo.som('missao'); jogoUI.banner(`${TRABALHOS[id].emoji} Agora você é ${TRABALHOS[id].nome}!`, `Trabalho em: ${TRABALHOS[id].lugar}`); jogoUI.hud();
+    if(id==='bombeiro')return openBrigada();
     navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar);
   });
   body.querySelectorAll('[data-irtrab]').forEach(b => b.onclick = () => { navigateTo(jogo.localTrabalho(),TRABALHOS[c.atual].lugar); });
@@ -687,6 +694,177 @@ function escolherTurno(id,nv){
  });
 }
 let shiftBusy=false;
+let turnoBrigada=0;
+let cancelarCargaBrigada=null;
+function irQuartel(){
+  if(jogo.dentro?.brigada)return openBrigada();
+  if(jogo.acaoPonto(QUARTEL.id))return jogo.entrarQuartel();
+  navigateTo(QUARTEL_PORTA,QUARTEL.nome,QUARTEL.id);
+}
+function noPostoBrigada(id){
+  return jogo.acaoPonto('brigada-'+id)?.tipo==='brigada:posto';
+}
+function usarPostoBrigada(id,action){
+  if(noPostoBrigada(id))return action();
+  if(!jogo.dentro?.brigada)return irQuartel();
+  closeSheet();
+  if(jogo.andarNoQuartel(id))toast('Ao chegar, toque em '+QUARTEL_POSTOS[id].label+'.');
+}
+function irChamadoBrigada(){
+  const target=jogo.alvoBrigada();
+  if(!target)return openBrigada();
+  if(jogo.acaoPonto(target.ponto))return jogarChamadoBrigada();
+  if(jogo.dentro?.brigada)jogo.sairDeCasa();
+  navigateTo(target,target.label,target.ponto);
+}
+function limparChamadoBrigada(){
+  if(jogo.alvoFixo?.ponto==='brigada-campo')jogo.stopRoute();
+  jogoUI.limparChegada();
+}
+function openBrigada(area='radio',report=''){
+  if(!jogando())return;
+  const c=jogo.carreira,s=c.brigada,inside=!!jogo.dentro?.brigada,employed=c.atual==='bombeiro';
+  const active=CHAMADOS[s.ativo],pitch=name=>noPostoBrigada(name)?'':' · ir ao posto';
+  const letters={radio:'Central',patio:'Pátio',armario:'Carreira'};
+  const scene=area==='radio'?`
+    <p>Mara acompanha os chamados. Passe no pátio com Theo para receber sua primeira credencial.</p>
+    ${active?`<div class="brigadaReceipt" role="status"><b>Em andamento · ${esc(active.nome)}</b><small>${esc(active.local)}</small></div>
+      <button class="btn primary wide" id="bbFollow">${jogo.acaoPonto('brigada-campo')?'Começar resgate':'Seguir para o chamado'}</button>
+      <button class="btn wide" id="bbCancel">Cancelar chamado</button>`:''}
+    ${Object.entries(CHAMADOS).map(([id,op])=>{
+      const record=s.records[id]||0,available=chamadoDisponivel(s,id);
+      return `<section class="brigadaCard"><small>${esc(op.local)}${record?' · Recorde '+record+'/100':''}</small><h3>${esc(op.nome)}</h3>
+      <p>${esc(op.briefing)}</p><button class="btn wide" data-chamado="${id}" ${!available||active?'disabled':''}>${!available?(s.treino?'Conclua o chamado anterior':'Passe no treino do pátio'):active?'Em plantão':'Aceitar chamado'+pitch('radio')}</button></section>`;
+    }).join('')}`
+    :area==='patio'?`
+      <section class="brigadaCard"><h3>Linha d’água</h3><p>Theo deixou a linha desmontada. Gire os trechos e leve a água até a saída.</p>
+        ${s.treino?`<small>Credencial de pátio · Recorde ${s.treino}/100</small>`:''}
+        <button class="btn primary wide" id="bbTrain">Montar linha${pitch('patio')}</button></section>
+      <details class="brigadaCard"><summary>Exercícios clássicos</summary>
+        <p>Pratique a pontaria, a separação de material ou decisões da equipe.</p>
+        <button class="btn wide" data-bb-legacy="classico">Janelas em chamas</button>
+        <button class="btn wide" data-bb-legacy="ordens">Inventário do quartel</button>
+        <button class="btn wide" data-bb-legacy="casos">Atendimento de ocorrências</button></details>`
+    :`
+      <p>Iara cuida do vestiário. Complete os chamados para subir de patente e receber o uniforme de serviço.</p>
+      <ul class="brigadaRanks">${['Treino de pátio',...Object.values(CHAMADOS).map(op=>op.nome)].map((name,i)=>`<li>${(i===0?s.treino:i<=s.total)?'✓':'○'} ${esc(name)}</li>`).join('')}</ul>
+      ${s.total&&employed?`<button class="btn wide" id="bbUniform" aria-pressed="${s.uniform}">${s.uniform?'Guardar uniforme':'Vestir uniforme'}${pitch('armario')}</button>`:''}
+      ${employed?`<p class="hint">Nível profissional ${c.nivel('bombeiro')} · ${c.turnosHoje()} turnos hoje</p><button class="btn wide" id="bbLog">Histórico de trabalho</button><button class="btn wide" id="bbGoals">Contratos profissionais</button>`:
+        '<p class="hint">Visitantes podem treinar e atender chamados. Escolha Bombeiro(a) na Agência para receber salários pelos resgates.</p><button class="btn wide" id="bbHire">Agência do Trabalhador</button>'}`;
+  openSheet(`<header class="brigadaHero"><h2>🚒 Guarda da Costa</h2><small>${esc(nivelBrigada(s))} · ${s.total}/4 chamados certificados</small></header>
+    <nav class="airNav brigadaNav" aria-label="Áreas do quartel">${Object.entries(letters).map(([id,label])=>`<button data-bb-area="${id}" aria-pressed="${area===id}">${label}</button>`).join('')}</nav>
+    ${report?`<div class="brigadaReceipt" role="status">${esc(report)}</div>`:''}
+    ${!inside?`<button class="btn ${active?'':'primary'} wide" id="bbEnter">${jogo.acaoPonto(QUARTEL.id)?'Entrar no quartel':'Traçar rota ao quartel'}</button>`:''}
+    ${scene}
+    ${inside?'<button class="btn wide" id="bbExit">Sair do quartel</button>':''}`,'brigadaSheet');
+  for(const button of body.querySelectorAll('[data-bb-area]'))button.onclick=()=>{
+    openBrigada(button.dataset.bbArea);
+    body.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+  $('#bbEnter')?.addEventListener('click',irQuartel);
+  $('#bbExit')?.addEventListener('click',()=>{closeSheet();jogo.sairDeCasa();});
+  $('#bbFollow')?.addEventListener('click',irChamadoBrigada);
+  $('#bbCancel')?.addEventListener('click',()=>{
+    c.salvarBrigada({...c.brigada,ativo:null});limparChamadoBrigada();openBrigada('radio','Chamado liberado. Seu progresso foi guardado.');
+  });
+  for(const b of body.querySelectorAll('[data-chamado]'))b.onclick=()=>usarPostoBrigada('radio',()=>{
+    const id=b.dataset.chamado;
+    if(c.brigada.ativo||!chamadoDisponivel(c.brigada,id))return;
+    c.salvarBrigada({...c.brigada,ativo:id});irChamadoBrigada();
+  });
+  $('#bbTrain')?.addEventListener('click',()=>usarPostoBrigada('patio',treinoBrigada));
+  $('#bbUniform')?.addEventListener('click',()=>usarPostoBrigada('armario',()=>{
+    c.salvarBrigada({...c.brigada,uniform:!c.brigada.uniform});openBrigada('armario');
+  }));
+  $('#bbLog')?.addEventListener('click',openWorkDesk);
+  $('#bbGoals')?.addEventListener('click',()=>openCareerGoals('bombeiro'));
+  $('#bbHire')?.addEventListener('click',()=>{openAgencia();body.querySelector('[data-trab="bombeiro"]')?.scrollIntoView({block:'nearest'});});
+  for(const button of body.querySelectorAll('[data-bb-legacy]'))button.onclick=()=>usarPostoBrigada('patio',()=>exercicioBrigada(button.dataset.bbLegacy));
+}
+async function jogarBrigada(area,play){
+  if(shiftBusy||$('#mg'))return;
+  const career=jogo.carreira,room=jogo.dentro,player=jogo.p;
+  let canceled=false;
+  const active=()=>!canceled&&jogando()&&jogo.p===player&&jogo.carreira===career&&jogo.dentro===room;
+  const cancel=()=>{
+    if(!active())return;
+    canceled=true;
+    cancelarCargaBrigada=null;shiftBusy=false;
+    openBrigada(area);
+  };
+  shiftBusy=true;jogo.stopRoute(false);closeSheet();
+  cancelarCargaBrigada=cancel;
+  const loaded=()=>{if(cancelarCargaBrigada===cancel)cancelarCargaBrigada=null;};
+  try {
+    const report=await play(career,active,loaded);
+    if(active()&&!sheetOpen())openBrigada(area,report);
+  } catch {
+    if(!canceled){
+      $('#mg .mgx')?.click();
+      toast('Atividade indisponível. Você pode retomar pelo painel do quartel.');
+    }
+  } finally {
+    loaded();
+    if(!canceled)shiftBusy=false;
+  }
+}
+function treinoBrigada(){
+  if(!noPostoBrigada('patio'))return;
+  return jogarBrigada('patio',async(c,active,loaded)=>{
+    const {linhaBrigada}=await import('./brigada-jogos.js');
+    loaded();
+    let replay,report;
+    do {
+      replay=false;report='';
+      if(!active())break;
+      await linhaBrigada(++turnoBrigada,t=>jogo.som(t),{
+        onReplay:()=>{replay=true;},
+        onFinish:res=>{
+          if(!active())return;
+          if(res.pontos>c.brigada.treino)c.salvarBrigada({...c.brigada,treino:res.pontos});
+          report='Credencial de pátio · '+res.pontos+'/100. Os chamados estão na Central.';
+        }
+      });
+    }while(replay);
+    return report;
+  });
+}
+function jogarChamadoBrigada(){
+  const id=jogo.carreira.brigada.ativo;
+  if(!id||!jogo.acaoPonto('brigada-campo'))return;
+  return jogarBrigada('radio',async(c,active,loaded)=>{
+    const {resgateBrigada}=await import('./brigada-jogos.js');
+    loaded();
+    let replay,report;
+    do {
+      replay=false;report='';
+      if(!active()||c.brigada.ativo!==id)break;
+      await resgateBrigada(id,++turnoBrigada,t=>jogo.som(t),{
+        local:CHAMADOS[id].local,
+        onReplay:()=>{replay=c.brigada.ativo===id;},
+        onFinish:res=>{
+          if(!active())return;
+          const next=atualizarChamado(c.brigada,id,res.pontos);
+          if(next===c.brigada){report='O chamado segue disponível para outra tentativa.';return;}
+          c.salvarBrigada(next);limparChamadoBrigada();
+          const pay=c.atual==='bombeiro'?finalizarTurno('bombeiro','brigada',res):null;
+          if(next.total===4)jogo.quests.ganharTitulo('Guarda da Costa');
+          report='Resgate concluído · '+res.pontos+'/100'+(pay?' · +'+pay.moedas+' moedas e +'+pay.xp+' XP':'');
+        }
+      });
+    }while(replay);
+    return report;
+  });
+}
+function exercicioBrigada(mode){
+  return jogarBrigada('patio',async(c,active,loaded)=>{
+    loaded();
+    const nv=c.nivel('bombeiro');
+    const res=mode==='ordens'?await serviceOrders('bombeiro',nv,t=>jogo.som(t)):mode==='casos'?await atendimento('bombeiro',nv,t=>jogo.som(t)):await jogoUI.minigame('fogo',{nv});
+    if(!res||!active()||!c.atual||c.atual!=='bombeiro')return;
+    finalizarTurno('bombeiro',mode,res);
+  });
+}
 function atAirport(id) {
   return jogo.acaoPonto('aero-'+id)?.tipo==='aviacao';
 }
@@ -957,6 +1135,7 @@ async function fazerTurno(como = null) {
   if(!jogando()||shiftBusy)return;
   const c=jogo.carreira,id=como||c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
   if(id==='aviador')return openAirport('solo');
+  if(id==='bombeiro'&&!como)return openBrigada();
   const player=jogo.p,still=()=>jogando()&&jogo.p===player&&jogo.carreira===c;shiftBusy=true;try{
   await tutorial('turno');if(!still())return;
   const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo||!still())return;
@@ -979,7 +1158,7 @@ function finalizarTurno(id, modo, res, como = null) {
   jogo.evento(`turno:${id}:${res.estrelas || 0}`);markStarter('turno');
   if(id==='dj'&&res.pontos>0)jogo.evento('festival:dj');
   if (pg.subiu && id!=='aviador') { jogoUI.banner(`📈 Promoção!`, `Agora você é ${c.cargo()}`); if (pg.subiu >= 3) jogo.evento('cargo3'); }
-  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();if(id==='aviador')return pg;showShiftResult(tr,pg,res);
+  if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();if(id==='aviador'||modo==='brigada')return pg;showShiftResult(tr,pg,res);
 }
 
 // ---------- CHAT DA CIDADE ----------
@@ -1069,6 +1248,7 @@ function openLandmark(l) {
     extra = f.length ? `<h3>Os ${f.length} fundadores</h3>${f.map(m => linhaMorador(m, `<span class="andar">${m.fundador}º</span>`)).join('')}` : '<p class="empty">20 vagas. Os 20 primeiros moradores entram aqui.</p>';
   }
   if (l.id === 'posto-saude') return openPosto();
+  if (l.id === QUARTEL.id && jogando()) return openBrigada();
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
   openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
@@ -1234,6 +1414,8 @@ const jogoUI = {
   agencia: () => openAgencia(),
   turno: como => fazerTurno(como),
   aviacao: station => openAirport(station),
+  brigada: posto => openBrigada(posto),
+  resgateBrigada: jogarChamadoBrigada,
   delivery: () => openDelivery(),
   async festivalDJ() {
     const result = await this.minigame('ritmo', { nv: 1 });
@@ -1260,7 +1442,11 @@ const jogoUI = {
     if(D.minha)return toast(multiplayer.homeSupported()?'🏠 Bem-vindo(a)! Outros jogadores na casa aparecem em tempo real.':'🏠 Bem-vindo(a)! Toque no chão para andar e aproxime-se dos móveis para interagir.');
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
-  saiu() { document.body.classList.remove('dentro','dentroAeroporto'); fecharDlg(); this.prompt(); },
+  saiu() { document.body.classList.remove('dentro','dentroAeroporto','dentroQuartel'); fecharDlg(); this.prompt(); },
+  entrouQuartel() {
+    closeSheet();document.body.classList.add('dentro','dentroQuartel');
+    toast('🚒 Abra Quartel ou caminhe até a Central, o Pátio e o Vestiário.');
+  },
   entrouAeroporto() {
     closeSheet();document.body.classList.add('dentro','dentroAeroporto');
     toast('✈️ Toque no piso para andar. Procure o balcão, o portão, a torre ou o hangar.');
@@ -1357,7 +1543,7 @@ function sairJogo() {
   if (!jogo) return;
   $('#chatX').click();document.dispatchEvent(new Event('gp:reset-controls')); jogo.stop(); fecharDlg(); closeSheet(); gente.oculto = null;
   if (jogo.p?.modo === 'carro') zoomAt(W / 2, H / 2, stepZ(1));
-  document.body.classList.remove('jogando', 'dentro'); $('#game').hidden = true;
+  document.body.classList.remove('jogando', 'dentro','dentroAeroporto','dentroQuartel'); $('#game').hidden = true;
   zoomAt(W / 2, H / 2, snapZ(W < 760 ? 3 : 4));
 }
 function openQuem() {
@@ -1622,9 +1808,7 @@ function updateExploreHud(t) {
   exploreTick=t; const target=destinationNow(), qid=jogo.quests.d.rastreada, q=QID[qid], step=q&&jogo.quests.passoAtual(qid);
   const daily=jogo.missoes().find(m=>m.id===jogo.dia.foco&&!m.ok), place=jogo.ondeEstou();
   $('#gPlace').textContent=place?.nome||'Guarapari';$('#gMini').title='Mapa · clima do jogo: '+weatherNow();
-  if(jogo.dentro?.aero){
-    $('#gTargetText').textContent='Terminal Costa do Sol';
-    $('#gTargetDistance').textContent='Check-in · Portão · Torre · Hangar';
+  if(jogo.dentro?.aero||jogo.dentro?.brigada){
     return;
   }
   const intro=starterState().ativo?starterStep():'livre';
@@ -1644,6 +1828,7 @@ function updateExploreHud(t) {
 }
 function goToCurrentTarget() {
   const target = destinationNow();
+  if(target?.ponto==='brigada-campo'&&jogo.acaoPonto(target.ponto))return jogarChamadoBrigada();
   if (target?.bus) return openViajar();
   if (target?.pol && jogo.policia.pertoCena(jogo.p)) return interagir(null, chaveAcao(jogo.policia.pertoCena(jogo.p)));
   if (jogo.corrida || jogo.jetCircuit || jogo.policia.ativa?.fase === 'perseguicao') return toast('Siga o indicador no mapa.');
@@ -1907,7 +2092,7 @@ function openHomeInvitation(u){
  $('#inviteGo').onclick=()=>goMeetingHome(m);$('#inviteShare').onclick=()=>shareMeetingHome(m);
 }
 function openHomeVisitors(){
- const D=jogo?.dentro;if(!D||D.posto||D.qg||D.aero)return openMyHome();
+ const D=jogo?.dentro;if(!D?.dono?.u||D.posto||D.qg)return openMyHome();
  openSheet(`<h2>🏠 Casa de @${esc(D.dono.u)}</h2><div class="gp43-journal"><span>ENCONTRO NA RESIDÊNCIA</span><b id="homeCount">—</b><small id="homeStatus"></small></div><div id="homeGuests"></div><button class="btn primary wide" id="homeInvite">🔗 Convidar amigos</button><button class="btn wide" id="homeWave">👋 Acenar para todos</button><button class="btn wide" id="homeDance">🎵 Dançar</button><button class="btn wide" id="homeChat">💬 Chat da cidade</button><button class="btn wide" id="homeResume">Voltar à casa</button>`,'meeting');
  const list=$('#homeGuests'),refresh=()=>{if(!list.isConnected||sheet.classList.contains('hidden')||jogo.dentro!==D)return false;const peers=multiplayer.homeOccupants(D);$('#homeCount').textContent=String(peers.length+1);$('#homeStatus').textContent=multiplayer.homeSupported()?'Jogadores nesta casa, incluindo você':'Modo local · multiplayer aguarda atualização do servidor';list.innerHTML=peers.map(p=>`<div class="activity"><span>🟢</span><div><b>${esc(p.nome)}</b><small>${p.rest?'Descansando':p.moving?'Andando':'Na casa'}</small></div></div>`).join('')||'<p class="hint">Ainda não há outros visitantes online.</p>';return true;};
  refresh();const timer=setInterval(()=>{if(!refresh())clearInterval(timer);},1000);
@@ -1949,10 +2134,10 @@ function goToActivity(activity) {
 }
 function openGameMenu(){
  const groups=[
- ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()]]],
+ ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()],['🚒','Bombeiros e quartel',()=>openBrigada()]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['🚓','Central policial',()=>{closeSheet();jogo.policia.central();}],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
- ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro&&!jogo.dentro.posto&&!jogo.dentro.qg&&!jogo.dentro.aero?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
+ ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro?.dono?.u&&!jogo.dentro.posto&&!jogo.dentro.qg?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><section id="gpActivityResults" aria-label="Atividades"></section><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');
@@ -2055,9 +2240,9 @@ function openDelivery(start = false) {
 function openWorkDesk(){
  if(!jogando())return;const c=jogo.carreira,id=c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
  const n=c.turnosHoje(),log=cleanShiftLog(c.d.log),today=new Date(Date.now()-3*3600000).toISOString().slice(0,10),todayLog=log.filter(v=>new Date(v.at-3*3600000).toISOString().slice(0,10)===today);
- openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button>${id==='entregador'&&deliveryStop(c.d.entrega)?'<button class="btn wide" id="workDelivery">📦 Retomar entregas</button>':''}<button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens',entregas:'Entregas na cidade',comandas:'Comandas de Meaípe',aviacao:'Aviação'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
+ openSheet(`<h2>💼 Central de trabalho</h2><div class="gp43-journal"><span>MINHA PROFISSÃO</span><b style="font-size:23px">${tr.emoji} ${esc(c.cargo())}</b><small>${esc(tr.lugar)} · ${n} turnos hoje</small></div><div class="gp43-stats"><div><b>${Math.max(0,4-n)}</b><small>Turnos integrais</small></div><div><b>${todayLog.reduce((s,x)=>s+x.coins,0)}</b><small>Moedas registradas hoje</small></div><div><b>${todayLog.filter(x=>x.stars===3).length}</b><small>Turnos perfeitos</small></div></div><h3>Atividades no local</h3><div class="activity"><span>🎮</span><div><b>Atividade prática</b><small>Minigame da profissão</small></div></div><div class="activity"><span>🗂️</span><div><b>${esc(PLANTOES[id]?.title||'Ordens de serviço')}</b><small>Três ordens com sequência de itens e dificuldade por nível.</small></div></div><div class="activity"><span>📋</span><div><b>Atendimentos</b><small>${c.nivel(id)<2?'Desbloqueia no nível 2':'Situações e decisões do trabalho'}</small></div></div><button class="btn primary wide" id="workGo">🧭 Ir ao trabalho</button>${id==='entregador'&&deliveryStop(c.d.entrega)?'<button class="btn wide" id="workDelivery">📦 Retomar entregas</button>':''}<button class="btn wide" id="workGoals">🏅 Contratos</button><h3>Últimos turnos</h3>${log.length?log.slice(0,12).map(v=>`<div class="activity"><span>${TRABALHOS[v.id].emoji}</span><div><b>${esc(TRABALHOS[v.id].nome)} · ${'⭐'.repeat(v.stars)}${'☆'.repeat(3-v.stars)}</b><small>${({classico:'Prática',casos:'Atendimento',ordens:'Ordens',entregas:'Entregas na cidade',comandas:'Comandas de Meaípe',aviacao:'Aviação',brigada:'Resgate da brigada'})[v.mode]} · ${new Date(v.at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})} · +${v.coins} 🪙 · +${v.xp} XP</small></div></div>`).join(''):'<p class="hint">O histórico começa a contar a partir desta atualização.</p>'}`,'workdesk');
  $('#workDelivery')?.addEventListener('click', () => openDelivery());
- $('#workGo').onclick=()=>navigateTo(jogo.localTrabalho(),tr.lugar);$('#workGoals').onclick=()=>openCareerGoals();
+ $('#workGo').onclick=()=>id==='bombeiro'?openBrigada():navigateTo(jogo.localTrabalho(),tr.lugar);$('#workGoals').onclick=()=>openCareerGoals();
 }
 function openCareerGoals(id=jogo.carreira.atual){
   if (id==='aviador') return openAirport();

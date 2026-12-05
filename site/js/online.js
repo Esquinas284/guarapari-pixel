@@ -136,7 +136,7 @@ export function presence(){return {online,players:[...peers.values()].filter(isP
 export function nearbyPlayers(pos,r=15){return [...peers.values()].filter(p=>isPublicPeer(p)&&Math.hypot(p.x-pos.x,p.y-pos.y)<r).sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y)-Math.hypot(b.x-pos.x,b.y-pos.y));}
 export function homeSupported(){return !!features.homeRooms;}
 export function homeSocialSupported(){return !!features.homeSocial;}
-export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||D.aero||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
+export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||D.aero||D.brigada||!authenticated)return [];const list=homePeers(peers.values(),homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
 setInterval(()=>{
  if(document.hidden||!game||!authenticated||ws?.readyState!==1)return;
  if(!game.on){if(!left&&!stopped){try{ws.send(JSON.stringify({type:'leave'}));left=true;peers.clear();sentMove='';}catch{}}return;}

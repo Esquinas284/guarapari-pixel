@@ -4,7 +4,8 @@ import { desenharEspacos } from './social.js';
 import { copa,quiosque } from './visual.js';
 import { barcoPraia,guardaSol } from './praia-art.js';
 // Pintura da camada estática (terreno, landmarks, casas) em pixel art
-import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE } from './config.js';
+import { MAP_W, MAP_H, TS, BAIRROS, LANDMARKS, SETORES, PROF, SITE, QUARTEL } from './config.js';
+import { desenharQuartelFora } from './quartel.js';
 import { T, rodoviaX, rodoviaInicio, rodoviaFim, isRocky, SAND_W } from './world.js';
 import { hash2, hashStr, rng, pick, pixelText, pixelTextWidth, fmt } from './util.js';
 
@@ -392,6 +393,7 @@ export function drawAvatar(ctx, x, y, s, morador) {
 
 // ---------- Landmarks ----------
 function drawLandmarks(ctx, info) {
+  desenharQuartelFora((x,y,w,h,color)=>P(ctx,x,y,w,h,color),ctx,QUARTEL.x*TS,QUARTEL.y*TS);
   const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
   { const l = L.radium; const x = l.x * TS, y = l.y * TS;
     P(ctx, x + 1, y + 32, 48, 1, 'rgba(0,0,0,.25)');
