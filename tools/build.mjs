@@ -13,6 +13,7 @@ import { estimateWords, wordsFromAlignment } from '../site/video/captions.js';
 const EP = process.argv.find(a => /^ep\d+$/.test(a)) || 'ep01';
 const { LINES, estimateSegments, beats, FPS, QUERY } = await import(`../site/video/${EP}.timeline.js`);
 
+const PORT = Number(process.env.GP_PORT || 5178), DBG = Number(process.env.GP_DEBUG_PORT || 9333);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const site = path.join(root, 'site');
@@ -97,24 +98,24 @@ run('node', [path.join(here, 'audio/ep01-audio.mjs'), EP]);
 log('trilha e efeitos gerados');
 
 // ---------- 3) quadros ----------
-async function serverUp() { try { const r = await fetch('http://127.0.0.1:5178/'); return r.ok; } catch { return false; } }
+async function serverUp() { try { const r = await fetch(`http://127.0.0.1:${PORT}/`); return r.ok; } catch { return false; } }
 async function renderFrames() {
   let srv = null;
-  if (!(await serverUp())) { srv = spawn('node', [path.join(site, 'server.js')], { stdio: 'ignore' }); await new Promise(r => setTimeout(r, 800)); }
+  if (!(await serverUp())) { srv = spawn('node', [path.join(site, 'server.js')], { stdio: 'ignore', env: { ...process.env, PORT: String(PORT) } }); await new Promise(r => setTimeout(r, 800)); }
   fs.rmSync(framesDir, { recursive: true, force: true });
   const exe = ['/usr/bin/chromium', '/usr/bin/google-chrome', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
   if (!exe) throw new Error('Chromium ou Edge não encontrado');
   const prof = path.join(root, 'tools/.browser-profile');
-  const br = spawn(exe, ['--no-sandbox', '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${prof}`, '--window-size=540,960',
+  const br = spawn(exe, ['--no-sandbox', '--headless=new', `--remote-debugging-port=${DBG}`, `--user-data-dir=${prof}`, '--window-size=540,960',
     '--force-device-scale-factor=1', '--hide-scrollbars', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
-  const url = `http://127.0.0.1:5178/?${QUERY}&render`;
+  const url = `http://127.0.0.1:${PORT}/?${QUERY}&render`;
   let ok = false;
-  for (let k = 0; k < 40 && !ok; k++) { await new Promise(r => setTimeout(r, 300)); try { await fetch('http://127.0.0.1:9333/json/version'); ok = true; } catch {} }
-  await fetch('http://127.0.0.1:9333/json/new?' + encodeURIComponent(url), { method: 'PUT' });
+  for (let k = 0; k < 40 && !ok; k++) { await new Promise(r => setTimeout(r, 300)); try { await fetch(`http://127.0.0.1:${DBG}/json/version`); ok = true; } catch {} }
+  await fetch(`http://127.0.0.1:${DBG}/json/new?` + encodeURIComponent(url), { method: 'PUT' });
   const t0 = Date.now(); let last = '';
   while (true) {
     await new Promise(r => setTimeout(r, 1500));
-    const list = await (await fetch('http://127.0.0.1:9333/json/list')).json();
+    const list = await (await fetch(`http://127.0.0.1:${DBG}/json/list`)).json();
     const p = list.find(x => x.url.includes(`ep=${EP}`));
     if (p && p.title !== last) { last = p.title; process.stdout.write(`\r[${EP}] ${last}      `); }
     if (fs.existsSync(path.join(framesDir, 'done.txt'))) break;

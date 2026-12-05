@@ -1,0 +1,2 @@
+/tmp/qa-preview
+exit 0
