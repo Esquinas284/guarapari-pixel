@@ -5,10 +5,12 @@ import { TS, LANDMARKS, AREAS_INFO } from '../js/config.js';
 import { paintStatic } from '../js/paint.js';
 import { Gente } from '../js/gente.js';
 import { retrato } from '../js/boneco.js';
+import { fundo } from '../js/cenarios-hd.js';
 import { drawKaraoke } from './captions.js';
 import { VIDEO_LAYOUT as VL } from './layout.js';
 import { LINES, FPS, WT, estimateSegments, beats } from './ep19.timeline.js';
 import { createCameraTrack, entrance, enterLayer, actions } from './motion.js';
+import { cardSeguidor, closeRetrato, poseGodzilla, vinheta, particulas, transicao, VIDEO_COLORS } from './visuals.js';
 
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -31,10 +33,25 @@ export async function start(GP) {
   const fund = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
   const hd = paintStatic(world, stats, city.populacao, fund, { fences: true, hd: 2 });
   const gente = new Gente(world, city, hd.info || info);
-  live.extra = (c, t, P, v) => gente.draw(c, t, P, v);
+  let focusTime = 0;
+  live.extra = (c, t, P, v) => {
+    gente.draw(c, t, P, v);
+    if (lannay && focusTime >= 6.8 && focusTime < 7.92) {
+      const st = gente.cur.get(lannay), x = st?.x, y = st?.y;
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        const pulse = Math.floor(focusTime * 3) % 2;
+        P(x - 11, y - 14, 22, 2, VIDEO_COLORS.yellow);
+        P(x - 11, y + 8, 22, 2, VIDEO_COLORS.yellow);
+        P(x - 11, y - 14, 2, 24, VIDEO_COLORS.yellow);
+        P(x + 9, y - 14, 2, 24, VIDEO_COLORS.yellow);
+        P(x - 2, y - 23 - pulse * 2, 4, 5, VIDEO_COLORS.red);
+      }
+    }
+  };
   const HORA = 10.5 * 3600;
 
   const ativos = city.moradores.filter(m => m.s === 'ativo' && m.home);
+  const lannay = ativos.find(m => m.u === 'lannay_apolinario');
   const cands = (city.eleicao?.candidatos || []).map(c => ({ ...c, m: city.moradores.find(m => m.u === c.u) })).filter(c => c.m);
   const godz = cands.find(c => c.u === 'godzilla_evolved_ofc'), paulo = cands.find(c => c.u === city.prefeito) || cands.find(c => c.num === 30);
   const candU = new Set(cands.map(c => c.u));
@@ -77,6 +94,10 @@ export async function start(GP) {
     const place = (m, state) => { if (m) gente.cur.set(m, { ...state, hidden: false }); };
     for (const [m, st] of gente.cur) if (candU.has(m.u)) st.hidden = true;
     const gx = sx - 1.5 * TS, px = sx + 1.5 * TS;
+    if (lannay && t >= 6.8 && t < 7.92) {
+      const h = lannay.home;
+      place(lannay, { x: (h.x + 1.4) * TS, y: (h.y + 1.8) * TS, moving: false, pose: 'wave', act: 'reagindo' });
+    }
     if (godz && t < 24.8) {
       const walk = actions.walk({ x: gx - 2 * TS, y: sy }, { x: gx, y: sy }, t, 13.43, 14.78);
       place(godz.m, t >= 21.54 ? actions.godzillaSad(gx, sy, t, 21.54) : t >= 13.43 && t < 14.78 ? walk : { x: gx, y: sy, moving: false, act: 'parado' });
@@ -120,8 +141,10 @@ export async function start(GP) {
     const tt = TITULOS.find(x => ft >= x[0] && ft < x[1]) || TITULOS[0], k = prog(ft, tt[0], tt[0] + 0.2);
     ctx.save(); ctx.translate(W / 2, 270);
     ctx.globalAlpha = clamp01(k * 4 + (tt[0] === 0 ? 1 : 0));
-    const sm = 'PARTE 2'; ctx.font = F(36, 900); const pw = ctx.measureText(sm).width + 44;
-    ctx.fillStyle = '#E63946'; ctx.fillRect(-pw / 2, -100, pw, 56); outlined(sm, 0, -71, F(36), '#FFFFFF', '#E63946', 2);
+    if (tt[2] !== 'PARTE 3') {
+      const sm = 'PARTE 2'; ctx.font = F(36, 900); const pw = ctx.measureText(sm).width + 44;
+      ctx.fillStyle = '#E63946'; ctx.fillRect(-pw / 2, -100, pw, 56); outlined(sm, 0, -71, F(36), '#FFFFFF', '#E63946', 2);
+    }
     outlined(tt[2], 0, -8, F(fit(tt[2], z => F(z), 860, 76)), tt[4] || '#FFFFFF');
     outlined(tt[3], 0, 70, F(fit(tt[3], z => F(z), 860, 76)), tt[4] === undefined && tt[2] === 'PARTE 3' ? '#FFFFFF' : tt[4] ? '#FFD166' : '#FFD166');
     ctx.restore();
@@ -135,7 +158,7 @@ export async function start(GP) {
   function hero(t) { // Godzilla + coroa (primeiros 2 s)
     if (t >= 2.05) return;
     const k = prog(t, 0, 0.25), s = 22; ctx.save(); ctx.translate(0, 0);
-    const bob = Math.sin(t * 7) * 6, cx = 540, cy = 790 + bob;
+    const bob = t < 0.8 ? Math.sin(t * 7) * 3 : 0, cx = 540, cy = 790 + bob;
     const sh = t < 1.0 ? Math.sin(t * 60) * 5 * (1 - t) : 0;
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(cx - 180, cy + 190, 360, 24);
     sprite(GODZ, cx + sh, cy, s * lerp(0.6, 1, entrance(t, 0, { duration: 0.25, pop: true })));
@@ -143,6 +166,16 @@ export async function start(GP) {
     const kc = prog(t, 1.2, 1.5), fall = prog(t, 1.75, 2.05), cy2 = lerp(cy - 330, cy - 215, easeOut(kc)) + fall * 160, rot = fall * 0.8;
     if (t >= 1.2) { ctx.translate(cx + 40 + fall * 120, cy2); ctx.rotate(rot); ctx.fillStyle = '#000'; ctx.fillRect(-60, -34, 120, 70); ctx.fillStyle = '#FFD166'; ctx.fillRect(-54, -28, 108, 58); ctx.fillRect(-54, -58, 20, 32); ctx.fillRect(-10, -66, 20, 40); ctx.fillRect(34, -58, 20, 32); ctx.fillStyle = '#E63946'; ctx.fillRect(-8, -14, 16, 16); }
     ctx.restore(); reg('godzilla', 340, 600, 400, 340);
+    if (godz) { outlined('@' + godz.u, 540, 1012, F(30, 800), '#FFD166'); reg('godzilla-handle', 340, 980, 400, 60); }
+  }
+  function godzillaAcao(t) {
+    if (!godz || !((t >= 9.6 && t < 10.4) || (t >= 24.2 && t < 25.04))) return;
+    const sad = t >= 24.2;
+    poseGodzilla(ctx, (x, y, s) => sprite(GODZ, x, y, s), {
+      x: 540, y: 780, scale: 19, t, start: sad ? 24.2 : 9.6, pose: sad ? 'triste' : 'andando',
+    });
+    reg('godzilla-acao', 290, 560, 500, 440);
+    outlined('@' + godz.u, 540, 1030, F(29, 800), '#FFD166'); reg('godzilla-acao-handle', 290, 1001, 500, 55);
   }
   function candRow(t) { // 5 cartões; lista completa antes do corte
     if (t < 7.92 || t >= 9.6) return;
@@ -155,6 +188,7 @@ export async function start(GP) {
       retrato(ctx, x + (cw - 99) / 2, yy + 12, 9, c.m.look);
       ctx.fillStyle = g ? '#0B1730' : '#FFD166'; ctx.fillRect(x, yy + 178, cw, 50); ctx.font = PX(30); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = g ? '#FFD166' : '#0B1730'; ctx.fillText(String(c.num), x + cw / 2, yy + 204);
       ctx.font = F(fit(c.n, z => F(z, 800), cw - 16, 30), 800); ctx.fillStyle = g ? '#0B1730' : '#FFFFFF'; ctx.fillText(c.n, x + cw / 2, yy + 262);
+      ctx.font = F(fit('@' + c.u, z => F(z, 700), cw - 12, 19), 700); ctx.fillText('@' + c.u, x + cw / 2, yy + 291);
     });
     ctx.restore(); reg('candidatos', 90, 480, 900, 340);
   }
@@ -162,9 +196,11 @@ export async function start(GP) {
     if (!c || t < a || t >= b) return;
     const k = prog(t, a, a + 0.22), out = prog(t, b - 0.08, b);
     ctx.save(); ctx.globalAlpha = 1 - out; box(540, 500, 380, 520, k, cor);
-    retrato(ctx, 540 - 121, 530, 22, c.m.look);
+    if (c === paulo) closeRetrato(ctx, c.m, { x: 419, y: 530, scale: 22, expression: 'surpreso' });
+    else retrato(ctx, 540 - 121, 530, 22, c.m.look);
     ctx.fillStyle = '#FFD166'; ctx.fillRect(540 - 190, 890, 380, 62); ctx.font = PX(34); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#0B1730'; ctx.fillText('Nº ' + c.num, 540, 922);
-    outlined(c.n.toUpperCase(), 540, 988, F(fit(c.n.toUpperCase(), z => F(z), 340, 46)), '#FFFFFF');
+    outlined(c.n.toUpperCase(), 540, 978, F(fit(c.n.toUpperCase(), z => F(z), 340, 42)), '#FFFFFF');
+    outlined('@' + c.u, 540, 1008, F(fit('@' + c.u, z => F(z, 700), 340, 25), 700), '#FFD166', '#0B1730', 3);
     ctx.restore(); reg('cartao-' + c.n, 344, 494, 392, 532);
   }
   function aviao(t) { // avião cruzando a tela
@@ -191,7 +227,8 @@ export async function start(GP) {
       if (k <= 0) return;
       ctx.fillStyle = '#000'; ctx.fillRect(100, y - 4, 880, 88); ctx.fillStyle = '#0B2545'; ctx.fillRect(104, y, 872, 80);
       ctx.fillStyle = j === 0 ? '#FFD166' : c.u === godz?.u ? '#3E8E5A' : '#5C7AA6'; ctx.fillRect(310, y + 10, w, 60);
-      outlined(c.n.toUpperCase(), 200, y + 42, F(fit(c.n.toUpperCase(), z => F(z, 800), 190, 36), 800), '#FFFFFF', '#0B1730', 6);
+      outlined(c.n.toUpperCase(), 200, y + 29, F(fit(c.n.toUpperCase(), z => F(z, 800), 190, 29), 800), '#FFFFFF', '#0B1730', 4);
+      outlined('@' + c.u, 200, y + 66, F(fit('@' + c.u, z => F(z, 700), 190, 20), 700), '#FFD166', '#0B1730', 2);
       outlined(String(c.votos), 310 + w + 50, y + 42, PX(36), j === 0 ? '#FFD166' : '#FFFFFF', '#0B1730', 6);
     });
     ctx.restore(); reg('barras', 90, 470, 900, 520);
@@ -200,6 +237,7 @@ export async function start(GP) {
     const a = 23.12, b = 24.2; if (t < a || t >= b) return;
     const k = prog(t, a, a + 0.2), out = prog(t, b - 0.08, b);
     ctx.save(); ctx.globalAlpha = 1 - out; box(540, 480, 380, 470, k, '#0B2545'); retrato(ctx, 540 - 121, 504, 22, paulo?.m.look);
+    if (paulo) outlined('@' + paulo.u, 540, 931, F(fit('@' + paulo.u, z => F(z, 700), 340, 25), 700), '#FFD166', '#0B1730', 2);
     const cy = lerp(430, 500, easeOut(prog(t, a + 0.05, a + 0.35)));
     ctx.fillStyle = '#000'; ctx.fillRect(480, cy - 6, 120, 70); ctx.fillStyle = '#FFD166'; ctx.fillRect(486, cy, 108, 58); ctx.fillRect(486, cy - 30, 20, 32); ctx.fillRect(530, cy - 38, 20, 40); ctx.fillRect(574, cy - 30, 20, 32);
     ctx.restore();
@@ -267,16 +305,32 @@ export async function start(GP) {
     ctx.restore();
   }
   function caso(t) { // a "história do seguidor": comentário vira morador
-    const a = 6.8, b = 7.92; if (t < a || t >= b) return; const m = ativos[7 % ativos.length], k = prog(t, a, a + 0.2);
-    ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, 24 * (1 - k)); ctx.translate(540, 780);
-    ctx.fillStyle = '#000'; ctx.fillRect(-360, -80, 720, 160); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-354, -74, 708, 148);
-    outlined('@' + m.u, 0, -22, F(fit('@' + m.u, z => F(z, 800), 640, 40), 800), '#0B1730', '#FFFFFF', 0);
-    outlined(m.pt || m.p, 0, 30, F(34, 700), '#E63946', '#FFFFFF', 0); ctx.restore(); reg('comentario', 170, 680, 740, 180);
+    const a = 6.8, b = 7.92; if (!lannay || t < a || t >= b) return;
+    const k = prog(t, a, a + 0.16);
+    cardSeguidor(ctx, lannay, { alpha: k });
+    reg('seguidora', 174, 424, 732, 232);
   }
   function populacao(t) { // contador de moradores
     const a = 5.6, b = 6.8; if (t < a || t >= b) return; const k = prog(t, a, a + 0.2), n = Math.round(city.populacao * easeOut(prog(t, a + 0.1, b - 0.2)));
     ctx.save(); ctx.globalAlpha *= k; ctx.translate(0, 24 * (1 - k)); ctx.translate(540, 700); ctx.fillStyle = '#000'; ctx.fillRect(-300, -120, 600, 240); ctx.fillStyle = '#0B2545'; ctx.fillRect(-294, -114, 588, 228);
     outlined(String(n), 0, -22, PX(96), '#FFD166', '#000', 10); outlined('MORADORES', 0, 62, F(46), '#FFFFFF', '#0B1730', 6); ctx.restore(); reg('populacao', 230, 570, 620, 260);
+  }
+  function creditos(t) {
+    if (t < 39.48 || t >= 40.4) return;
+    const people = [...cands.map(c => c.u), lannay?.u].filter(Boolean);
+    ctx.save(); ctx.fillStyle = '#0B1730'; ctx.fillRect(100, 425, 880, 45);
+    ctx.font = F(19, 800); ctx.fillStyle = '#FFD166'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('MORADORES: ' + people.map(u => '@' + u).join('  '), 540, 447, 850);
+    ctx.restore(); reg('creditos', 100, 425, 880, 45);
+  }
+  function cenarioHD(t) {
+    const beat = [[18.37, 19.53, 'orla'], [27.45, 29.13, 'obra'], [30.7, 31.75, 'mar']].find(([a, b]) => t >= a && t < b);
+    if (!beat) return;
+    const [a, b, nome] = beat, S = VL.scene;
+    ctx.save(); ctx.beginPath(); ctx.rect(S.x, S.y, S.w, S.h); ctx.clip();
+    ctx.globalAlpha = Math.min(0.9, prog(t, a, a + 0.15), 1 - prog(t, b - 0.12, b));
+    ctx.translate(S.x - 15 + prog(t, a, b) * 30, S.y); ctx.scale(3.05, S.h / 190);
+    fundo(ctx, nome); ctx.restore();
   }
 
   function overlay(t, ft) {
@@ -284,17 +338,24 @@ export async function start(GP) {
     const dimmed = (t >= 7.92 && t < 9.6) || (t >= 21.54 && t < 23.12) || (t >= 35.76 && t < 40.4) || (t >= 32.61 && t < 34.02) || (t >= 31.2 && t < 32.61) || (t >= 14.78 && t < 16.09) || (t >= 19.53 && t < 20.55) || (t >= 5.6 && t < 6.8) || (t < 2.05);
     if (dimmed) dim(t >= 35.76 || t < 2.05 ? 0.5 : 0.42);
     titulo(t, ft);
-    hero(t); populacao(t); caso(t); candRow(t); retratoCard(godz, 10.4, 11.8, t, '#1E4D2B'); aviao(t);
+    hero(t); populacao(t); caso(t); candRow(t); godzillaAcao(t); retratoCard(godz, 10.4, 11.8, t, '#1E4D2B'); aviao(t);
     numero(t, WT.oito, 16.09, 8, 'VOTOS', '#64E9D3', 0.55); retratoCard(paulo, 16.09, 17.36, t, '#13315C'); trem(t);
     numero(t, WT.treze, 20.55, 13, 'VOTOS', '#FFD166', 0.95); resultado(t); prefeito(t); cone(t); cadeiaCard(t); duvida(t); decisao(t);
     confete(t, 20.55, 21.54); confete(t, 24.2, 25.04); confete(t, 25.04, 26.3);
-    cta(t);
+    creditos(t); cta(t);
     if (words.length) drawKaraoke(ctx, words, t, { caption: VL.caption, title: VL.title, scene: VL.scene, cta: VL.cta });
   }
   const render0 = (t, ft = t) => {
     const c = camera(ft);
+    focusTime = ft;
     GP.setStatic(hd.canvas); GP.hour(10.5); gente.update(HORA + ft, false, ft); patch(ft); live.scene.vanishAt = null;
-    GP.cameraRaw(c.x, c.y, c.z); GP.render(ft); overlay(t, ft);
+    GP.cameraRaw(c.x, c.y, c.z); GP.render(ft);
+    cenarioHD(ft);
+    vinheta(ctx, W, H, 0.22);
+    particulas(ctx, ft, 27.45, 29.13, 'poeira');
+    particulas(ctx, ft, 30.7, 32.61, 'agua');
+    overlay(t, ft);
+    for (const [at, kind] of [[3.03, 'whip'], [13.43, 'match'], [30.7, 'wipe']]) transicao(ctx, ft, at, kind, { w: W, h: H });
   };
   const off = document.createElement('canvas'); off.width = W; off.height = H;
   function frame(t) {
@@ -302,7 +363,7 @@ export async function start(GP) {
     if (t < tail) { render0(t); return; }
     // último quadro ecoa o primeiro (loop): dissolve para o plano de abertura
     render0(t, Math.min(t, 40.4)); const o = off.getContext('2d'); o.clearRect(0, 0, W, H); o.drawImage(canvas, 0, 0);
-    render0(t, 0.0);
+    render0(0.0, 0.0);
     const f = prog(t, tail, B.end - 0.05); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1 - f; ctx.drawImage(off, 0, 0); ctx.globalAlpha = 1;
   }
   window.EP = { frame, seg, B, end: B.end, fps: FPS, audit: used, motion: track };

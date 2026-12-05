@@ -23,4 +23,5 @@ test('entrada comum não passa do tamanho final e ações têm extremos estávei
   assert.ok(entrance(0.12, 0, { pop: true }) > 1);
   assert.deepEqual(actions.walk(places.a, places.b, 1, 0, 2).x, 5);
   assert.equal(actions.godzillaSad(10, 10, 2, 1).sad, 1);
+  assert.equal(actions.cheer(10, 10, 2, 1).y, 10); // comemoração termina, sem pulso infinito
 });

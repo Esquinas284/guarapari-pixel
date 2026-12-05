@@ -58,7 +58,9 @@ export const actions = {
     return { x, y: y - Math.sin(k * Math.PI) * 4, moving: false, pose: 'wave', act: 'reagindo' };
   },
   cheer(x, y, t, start, phase = 0) {
-    return { x, y: y - Math.abs(Math.sin((t - start) * 7 + phase)) * 3, moving: false, pose: 'cheer', act: 'comemorando' };
+    const dt = t - start - phase * 0.025;
+    const jump = dt >= 0 && dt <= 0.48 ? Math.sin(dt / 0.48 * Math.PI) * 3 : 0;
+    return { x, y: y - jump, moving: false, pose: jump > 0 ? 'cheer' : null, act: 'comemorando' };
   },
   godzillaSad(x, y, t, start, duration = 0.9) {
     const k = progress(t, start, start + duration);
