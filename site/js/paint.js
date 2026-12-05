@@ -439,14 +439,14 @@ function drawLandmarks(ctx, info) {
     P(ctx, x + 2, y, 84, 74, '#1E1D22'); P(ctx, x + 3, y + 1, 82, 72, '#2B2A31');
     P(ctx, x + 2, y, 84, 1, '#8F8A96'); P(ctx, x + 85, y, 1, 74, '#141317');
     P(ctx, x + 3, y + 1, 82, 10, '#8E3B46');
-    pixelText(ctx, 'FUNDADORES', x + 44 - Math.floor(pixelTextWidth('FUNDADORES') / 2), y + 4, '#FFD166');
+    if (!ctx.video) pixelText(ctx, 'FUNDADORES', x + 44 - Math.floor(pixelTextWidth('FUNDADORES') / 2), y + 4, '#FFD166');
     P(ctx, x + 44, y + 14, 1, 57, '#4A4850');
     info.fundadoresSlots = [];
     for (let i = 0; i < 20; i++) {
       const cx = x + 5 + (i >= 10 ? 41 : 0), cy = y + 14 + (i % 10) * 6;
       info.fundadoresSlots.push([cx, cy]);
       const nome = info.fundadores?.[i];
-      if (nome) pixelText(ctx, nome.slice(0, 9), cx, cy, i === 0 ? '#FFD166' : '#FFFFFF');
+      if (nome && !ctx.video) pixelText(ctx, nome.slice(0, 9), cx, cy, i === 0 ? '#FFD166' : '#FFFFFF');
       else P(ctx, cx, cy + 4, 34, 1, '#4A4850');
     }
   }
@@ -635,6 +635,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   const cv = document.createElement('canvas');
   cv.width = MAP_W * TS * R; cv.height = MAP_H * TS * R; cv.R = R;
   const ctx = cv.getContext('2d');
+  ctx.video = !!opts.video || document.body.classList.contains('video');
   if (R > 1) { ctx.scale(R, R); ctx.hd = true; }ctx.city52=!!opts.city52;
   const unfounded = new Set(BAIRROS.map((b, i) => (!stats[b.id].fundado ? i : -1)).filter(i => i >= 0));
   const occBlocks = new Set(world.lots.filter(l => l.moradores?.length).map(l => l.block));
@@ -669,7 +670,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
   desenharEspacos(ctx,world.social,(x,y,w,h,c)=>P(ctx,x,y,w,h,c),pixelText);
   if(ctx.hd){for(const l of LANDMARKS){if(!['radium','igreja','camara','posto-saude','qg-policia'].includes(l.id))continue;const x=l.x*TS,y=l.y*TS,w=l.w*TS,h=l.h*TS;P(ctx,x+1,y+h,w-1,1,'#B9B9AD');P(ctx,x+2,y+h+1,w-3,1,'rgba(24,46,57,.2)');for(let k=3;k<w-3;k+=9){P(ctx,x+k,y+h-2,3,.5,'rgba(250,245,219,.6)');} } }
   if (opts.fences) for (const [i, b] of BAIRROS.entries()) if (unfounded.has(i)) drawFence(ctx, b, stats[b.id].count);
-  popSign(ctx, info, pop);
+  if (!ctx.video) popSign(ctx, info, pop);
   return { canvas: cv, info };
 }
 

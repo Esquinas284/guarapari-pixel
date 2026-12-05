@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { estimateWords, wordsFromAlignment } from '../site/video/captions.js';
 const EP = process.argv.find(a => /^ep\d+$/.test(a)) || 'ep01';
 const { LINES, estimateSegments, beats, FPS, QUERY } = await import(`../site/video/${EP}.timeline.js`);
 
@@ -19,6 +20,8 @@ const epDir = path.join(root, `episodios/${EP}`);
 const audioDir = path.join(epDir, 'audio');
 const framesDir = path.join(site, `_render/${EP}`);
 const segFile = path.join(site, `video/${EP}.segments.json`);
+const wordsFile = path.join(audioDir, 'palavras.json');
+const wordsPublicFile = path.join(site, `video/${EP}.words.json`);
 const args = new Set(process.argv.slice(2));
 const log = (...a) => console.log(`[${EP}]`, ...a);
 const run = (cmd, a) => { const r = spawnSync(cmd, a, { encoding: 'utf8', maxBuffer: 1 << 26 }); if (r.status !== 0) throw new Error(`${cmd} falhou:\n${r.stderr?.slice(-2000)}`); return r; };
@@ -71,6 +74,21 @@ function align(file) {
 let seg;
 if (voz) seg = align(voz);
 else { log('sem narração ainda: usando tempos estimados (prévia)'); if (fs.existsSync(segFile)) fs.unlinkSync(segFile); seg = estimateSegments(); }
+const alignedFile = process.argv.find(a => a.startsWith('--alignment='))?.slice(12) || path.join(audioDir, 'elevenlabs-alignment.json');
+let words, wordSource = 'silencedetect + proporção de letras (estimado)';
+if (voz && fs.existsSync(alignedFile)) {
+  const data = JSON.parse(fs.readFileSync(alignedFile, 'utf8'));
+  words = wordsFromAlignment(data.alignment || data.normalized_alignment || data);
+  wordSource = 'ElevenLabs character alignment';
+} else {
+  const silences = voz ? JSON.parse(fs.readFileSync(segFile, 'utf8')).silences : [];
+  words = estimateWords(LINES, seg, silences);
+}
+fs.mkdirSync(audioDir, { recursive: true });
+const wordJson = JSON.stringify({ source: wordSource, fps: FPS, words }, null, 2);
+fs.writeFileSync(wordsFile, wordJson);
+fs.writeFileSync(wordsPublicFile, wordJson); // o diretor de cena carrega este arquivo no navegador
+log(`palavras: ${words.length} (${wordSource})`);
 const B = beats(seg);
 if (args.has('--align-only')) process.exit(0);
 
@@ -84,9 +102,10 @@ async function renderFrames() {
   let srv = null;
   if (!(await serverUp())) { srv = spawn('node', [path.join(site, 'server.js')], { stdio: 'ignore' }); await new Promise(r => setTimeout(r, 800)); }
   fs.rmSync(framesDir, { recursive: true, force: true });
-  const exe = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
+  const exe = ['/usr/bin/chromium', '/usr/bin/google-chrome', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(f => fs.existsSync(f));
+  if (!exe) throw new Error('Chromium ou Edge não encontrado');
   const prof = path.join(root, 'tools/.browser-profile');
-  const br = spawn(exe, ['--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${prof}`, '--window-size=540,960',
+  const br = spawn(exe, ['--no-sandbox', '--headless=new', '--remote-debugging-port=9333', `--user-data-dir=${prof}`, '--window-size=540,960',
     '--force-device-scale-factor=1', '--hide-scrollbars', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
   const url = `http://127.0.0.1:5178/?${QUERY}&render`;
   let ok = false;
@@ -124,3 +143,11 @@ run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '4.2', '-r', String(FPS),
   '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', '-shortest', outMp4]);
 log('pronto:', outMp4);
+// Grade de 1 quadro/s para revisão visual antes de qualquer publicação.
+const grid = path.join(epDir, 'grade-%02d.jpg');
+run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', outMp4, '-vf', 'fps=1,scale=180:320,tile=6x6', '-vsync', '0', '-q:v', '3', grid]);
+const lastFrame = run('ffmpeg', ['-hide_banner', '-loglevel', 'info', '-sseof', '-0.2', '-i', outMp4,
+  '-vf', 'signalstats,metadata=print', '-frames:v', '1', '-f', 'null', '-']).stderr;
+const brightness = Number(lastFrame.match(/lavfi\.signalstats\.YAVG=([\d.]+)/)?.[1]);
+if (!Number.isFinite(brightness) || brightness < 12) throw new Error('Último quadro parece preto; corrija o loop antes de publicar');
+log('grade de revisão:', grid);

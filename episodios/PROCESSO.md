@@ -26,4 +26,10 @@ Roteiro → ElevenLabs (você) → voz.wav em episodios/epNN/audio/ → build �
 | Sintetizador (trilha e efeitos originais) | `tools/audio/synth.mjs` | A biblioteca de sons cresce a cada episódio |
 | Pipeline | `tools/build-ep01.mjs` | Será generalizado para `build.mjs epNN` depois do lançamento |
 
+## Vídeos novos (a partir da Parte 2)
+
+- Gerar a voz masculina no ElevenLabs com `WITH_TIMESTAMPS`. Salvar a resposta de alinhamento por caractere em `episodios/epNN/audio/elevenlabs-alignment.json` e a voz em `voz.mp3` ou `voz.wav`. `node tools/build.mjs epNN` gera `audio/palavras.json` e `site/video/epNN.words.json` para o diretor carregar; sem alinhamento, marca os tempos como estimados pelo silêncio e proporção de letras. Revise o sincronismo antes de publicar.
+- Usar `site/video/captions.js` para `drawKaraoke(ctx, words, t, boxes)` e `site/video/layout.js` para reservar título, cena, legenda e CTA. A checagem de caixas lança erro quando há sobreposição ou corte na zona segura. Protagonistas devem caber entre x=90 e x=990; CTA e legenda até y=1500, sem conteúdo na lateral direita da interface.
+- O modo `?video=manual` suprime o HUD HTML e os rótulos do canvas. O build gera `episodios/epNN/grade-01.jpg` (e páginas adicionais) com 1 quadro/s. Conferir visualmente todos os quadros, o último quadro, ritmo e listas antes de publicar; a grade é só evidência de revisão, não aprovação automática de conteúdo.
+
 **Direitos:** a trilha e os efeitos são gerados pelo nosso próprio código, então não há licença de terceiros envolvida. As fontes Montserrat e Press Start 2P usam a licença OFL, que permite uso comercial.
