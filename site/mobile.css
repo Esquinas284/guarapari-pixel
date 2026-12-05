@@ -177,18 +177,34 @@ body.chat-open #gInteractions,body:has(#sheet:not(.hidden)) #gInteractions { vis
   font:700 13px system-ui,sans-serif; touch-action:none;
 }
 .airControls button:active { background:var(--air-key); color:#102837; }
+.airControls button:disabled { opacity:.58; }
+.airControls button small { display:block; font:600 11px/1.15 system-ui,sans-serif; }
 @media (orientation:landscape) and (max-height:460px) {
   #mg.aviationActivity .airControls { grid-column:2; }
 }
 #sheet.aeroporto .airHero {
-  padding:14px; border:1px solid #678b9c; border-radius:10px; margin-bottom:12px;
-  background:linear-gradient(152deg,#186b72,#152e4a 68%); color:#fff1d1;
+  padding:10px 12px; border:1px solid #678b9c; border-radius:10px; margin-bottom:8px;
+  background:linear-gradient(152deg,#186b72,#152e4a 76%); color:#fff1d1;
 }
-.airHero small { display:block; margin-top:5px; color:#bce6dc; }
+.airHero small { display:block; color:#bce6dc; }
+#sheet.aeroporto .airHero h2 { margin:0; font-size:clamp(16px,5vw,22px); }
+.airNav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-bottom:10px; }
+.airNav button {
+  min-height:44px; min-width:0; padding:4px 2px; border-radius:7px; border:1px solid #7194a6;
+  font:700 13px system-ui,sans-serif; background:#173650; color:#e2f2ec;
+}
+.airNav button[aria-pressed="true"] { color:#122b38; background:#9de2ce; border-color:#baf7e1; }
+.airNav button:focus-visible, #gAirport:focus-visible { outline:2px solid #ffd68b; outline-offset:2px; }
+#sheet.aeroporto [data-air-panel][hidden] { display:none; }
+.airCareer { background:#132e44; border-radius:8px; padding:10px; margin-bottom:8px; }
+.airCareer small { display:block; color:#a9d5d5; }
+.airCareer progress { display:block; width:100%; height:10px; margin:5px 0; accent-color:#87dfc8; }
+.airCareer p { margin:6px 0; }
 .airCard { padding:9px 0; border-top:1px solid #71899f55; }
+.airCard small { color:#b4d7d7; }
 .airCard h3 { margin:3px 0; }
 .airCard p { margin:5px 0 8px; }
-.airCard button { min-height:44px; }
+#sheet.aeroporto .btn,#airLivery { min-height:44px; }
 
 body.video #onlineStatus { display:none; }
 
@@ -198,11 +214,10 @@ body.video #onlineStatus { display:none; }
   border-radius:8px; color:#e4f4f0; font-size:.85rem;
 }
 .airBoard time { color:#ffd68b; text-align:right; }
-.airActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.airActions .btn { min-height:44px; margin:0; }
 .airFlightProfile { display:flex; gap:8px; align-items:center; }
 .airFlightProfile canvas { flex:none; background:#174657; border-radius:8px; image-rendering:pixelated; }
-#mg.freeFlight .airControls { display:flex; gap:5px; }
+#mg.freeFlight .airControls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+#mg.freeFlight .airControls button:last-child { grid-column:1 / -1; }
 #mg.freeFlight:not([data-phase="play"]) .airControls { display:none; }
 #mg.aviationActivity .airRequestHelp,
 #mg.aviationActivity .towerControls button {
@@ -214,17 +229,29 @@ body.video #onlineStatus { display:none; }
 .towerTickets { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .towerWindows { grid-template-columns:repeat(6,minmax(0,1fr)); }
 #mg.towerActivity button:is([aria-pressed="true"],.reserved) { background:#1b615e; color:#fff0bc; border-color:#b1e5d2; }
+#mg.towerActivity button.spacing { background:#604237; color:#ffe3ad; }
+#mg.towerActivity button.possible { box-shadow:inset 0 -3px #8fddba; }
 #mg.towerActivity button:disabled { opacity:.64; }
 @media (orientation:landscape) and (max-height:460px) {
   #mg.aviationActivity :is(.airRequestHelp,.towerControls), #mg.freeFlight .airControls { grid-column:2; }
 }
 
-body.dentroAeroporto #gEvento, body.dentroAeroporto #gMini { display:none; }
+#gAirport { display:none; }
+body.dentroAeroporto :is(#gCol,#gMini,#gBusQuick) { display:none; }
+body.dentroAeroporto #gAirport {
+  display:block; min-height:44px; padding:6px 9px; color:#fff0c0;
+  background:#14394c; border:1px solid #79adad; border-radius:7px; font:750 13px system-ui,sans-serif;
+}
 
-#mg.freeFlight .flightTurn { font-size:22px; }
+#mg.freeFlight .airControls button { font-size:clamp(11px,2.8vw,13px); white-space:normal; }
+#mg.airTourActivity canvas { border-color:#78a6a8; }
 
 
 .trafficPractice { display:block; padding:8px 0; }
+#trafficSettings { padding:0 8px 4px; margin:0 0 8px; border-radius:8px; background:#15324a; }
+#trafficSettings summary { min-height:44px; padding:10px 0; cursor:pointer; }
+#trafficConfig { color:#b4dbdb; }
+#trafficGear { min-height:44px; max-width:100%; }
 #mg.trafficActivity .trafficStatus { margin:0; font:700 13px/1.2 system-ui,sans-serif; color:#ffeda8; }
 #mg.trafficActivity .mgmsg { min-height:2.3em; }
 #mg.trafficActivity .trafficQueue { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }

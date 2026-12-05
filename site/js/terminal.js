@@ -2,10 +2,10 @@ import { paintAircraft } from './aeroporto-art.js';
 import { pixelText } from './util.js';
 
 export const TERMINAL_STATIONS = {
-  solo:{x:42,y:35,label:'🎫 Balcão da Bia',text:'CHECK-IN'},
-  cabine:{x:105,y:35,label:'🧳 Portão da Luísa',text:'PORTAO'},
-  torre:{x:24,y:68,label:'📡 Controle da pista',text:'TORRE'},
-  voo:{x:116,y:68,label:'🛩️ Hangar e escola',text:'HANGAR'}
+  solo:{x:42,y:35,label:'🎫 Balcão da Bia',text:'CHECK-IN',color:'#e6b565'},
+  cabine:{x:105,y:35,label:'🧳 Portão da Luísa',text:'PORTAO',color:'#b5a9e7'},
+  torre:{x:24,y:68,label:'📡 Controle da pista',text:'TORRE',color:'#70c4d7'},
+  voo:{x:116,y:68,label:'🛩️ Hangar e escola',text:'HANGAR',color:'#8bd4a8'}
 };
 export const TERMINAL_ENTRY={x:74,y:78};
 export const TERMINAL_RANGE=11;
@@ -53,12 +53,16 @@ function buildTerminal(P,c) {
     }
     if(r.type==='tools')for(let i=0;i<5;i++)P(r.x+3+i*3,r.y+2,2,3,i%2?'#ecbd75':'#f7e8ac');
   }
-  for(const {x,y,text} of Object.values(TERMINAL_STATIONS)){
+  for(const {x,y,text,color} of Object.values(TERMINAL_STATIONS)){
     const left=Math.round(x-(text.length*4-1)/2);
+    const width=Math.abs(x-74),start=Math.min(x,74),row=y>50?81:47;
+    P(start,row,width,2,'#788d88');P(start,row,width,1,color);
+    P(x,row-5,2,5,'#788d88');P(x,row-5,1,5,color);
     P(left-3,y+3,text.length*4+5,8,'#295267');
-    pixelText(c,text,left,y+5,'#fff0c3');
+    P(left-3,y+3,2,8,color);
+    pixelText(c,text,left,y+5,'#fff0dc');
   }
-  for(const x of [12,132]){
+  for(const x of [6,132]){
     P(x,76,6,6,'#4e6d62');P(x+1,72,4,6,'#69a288');P(x+2,73,3,2,'#abcf90');
   }
   P(9,25,7,16,'#345967');P(10,26,5,14,'#628187');

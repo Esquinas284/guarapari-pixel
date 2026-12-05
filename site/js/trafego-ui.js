@@ -32,6 +32,7 @@ export function trafficGame(map, {id, seed, equipment, practice}, som, {onFinish
     actions.append(reserve);
     const exit=ui.el.querySelector('.mgx');
     let previous=gameNow(),selected=null,finished=false,lastIncident=null,feedback='',showUntil=0,result=null;
+    let boardSecond=-1;
     const close=onceResult(()=>{
       window.removeEventListener('keydown',onKey,true);
       ui.close();
@@ -41,8 +42,10 @@ export function trafficGame(map, {id, seed, equipment, practice}, som, {onFinish
       if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();exit.click();return;}
       if(ui.phase!=='play'||e.repeat||document.hidden)return;
       const i=Number(e.key)-1;
-      if(e.key.length!==1||!Number.isInteger(i)||!cards[i]||cards[i].button.hidden)return;
-      e.preventDefault();cards[i].button.click();
+      if(e.key.length!==1||!Number.isInteger(i)||i<0)return;
+      const card=cards.filter(({button})=>!button.hidden)[i];
+      if(!card)return;
+      e.preventDefault();card.button.click();
     }
     window.addEventListener('keydown',onKey,true);
     exit.onclick=close;
@@ -96,11 +99,13 @@ export function trafficGame(map, {id, seed, equipment, practice}, som, {onFinish
       const issue=trafficPermission(shift,selected);
       const ready=ui.phase==='ready';
       primary.disabled=!active()||!!issue;
-      primary.textContent=f?(f.arrival?'Autorizar pouso':'Autorizar partida'):waiting?'Selecione um voo':'Aguardando voo';
+      const command=f?(f.arrival?'Autorizar pouso':'Autorizar partida'):waiting?'Selecione um voo':'Aguardando voo';
+      if(primary.textContent!==command)primary.textContent=command;
       reserve.disabled=!active()||shift.reserveUsed||!f;
-      const label=ready?'Escolha um voo e use Autorizar quando a pista estiver livre.':f?f.place+' · '+(f.arrival?'Chegada':'Partida')+(f.priority?' prioritária':''):waiting?'Qual voo tem menos tempo na fila?':'Fila livre. Próximo voo a caminho.';
+      const runway=shift.active?'Pista em uso':current?.kind==='closed'?'Pista em vistoria':current?.kind==='departure'?'Só pousos':'Pista livre';
+      const label=f?f.call+' · '+f.place+' · '+(issue||runway):runway+' · '+(waiting?'Escolha um voo':'Aguardando próximo voo');
       if(status.textContent!==label)status.textContent=label;
-      ui.msg(ready?shift.profile.briefing:current?.message||(shift.now<showUntil?feedback:null)||'Escolha um voo da fila antes que o prazo acabe.');
+      ui.msg(ready?shift.profile.briefing+'<br>Toque em um voo e autorize quando a pista estiver livre. Dê atenção aos prazos curtos e aos prioritários.':current?.message||(shift.now<showUntil?feedback:null)||'↓ Chegada · ↑ Partida. O cartão mostra o tempo restante.');
     }
 
     const R=map.R||1, Wx=280, Wy=208, mx=10, my=32, zoomX=1, zoomY=.63;
@@ -118,6 +123,10 @@ export function trafficGame(map, {id, seed, equipment, practice}, som, {onFinish
       if(incident!==lastIncident){if(incident)som('oi');lastIncident=incident;}
       c.strokeStyle=incident?.kind==='closed'||shift.active?AMBER:CYAN;c.lineWidth=2;
       c.strokeRect(rw.x,rw.y,rw.w,rw.h);
+      P(16,42,98,21,'#193b4c');
+      txt('↓ CHEGADAS',24,56,CYAN,7,'left');
+      P(16,114,98,21,'#193b4c');
+      txt('↑ PARTIDAS',24,128,AMBER,7,'left');
       if(shift.active){
         const f=shift.flights[shift.active.id],part=(shift.now-shift.active.start)/(shift.active.until-shift.active.start);
         paintAircraft(c,rw.x+rw.w/2,rw.y+rw.h*(f.arrival?.10+part*.8:.90-part*.8),f.arrival?Math.PI/2:-Math.PI/2,.78);
@@ -141,12 +150,17 @@ export function trafficGame(map, {id, seed, equipment, practice}, som, {onFinish
         result={points:trafficScore(shift),handled:shift.handled,redirected:shift.redirected};
         onFinish?.(result);
         list.remove();status.remove();reserve.remove();
-        ui.msg('<b>Turno encerrado · '+result.points+'/100</b><br>'+result.handled+' atendidos · '+result.redirected+' redirecionados'+(practice?' · treino':''));
+        const tip=practice?'Treino sem registro de recorde.':result.redirected?'Na próxima escala, compare os prazos antes de autorizar.':'Todos os voos atendidos.';
+        ui.msg('<b>Turno encerrado · '+result.points+'/100</b><br>'+result.handled+' atendidos · '+result.redirected+' redirecionados<br>'+tip);
         ui.result(()=>close(),onReplay);
         exit.onclick=()=>close();
         return;
       }
-      update();
+      const second=Math.floor(shift.now*4);
+      if(second!==boardSecond||time===0){
+        boardSecond=second;
+        update();
+      }
       ui.frame(draw);
     }
     ui.frame(draw);

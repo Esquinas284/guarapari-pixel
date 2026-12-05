@@ -60,6 +60,7 @@ try{
   const notice=page.locator('#mg .mgmsg');
   async function launch(id){
     await page.locator('[data-traffic-shift="'+id+'"]').tap();
+    await page.getByText('Dê atenção aos prazos curtos',{exact:false}).waitFor();
     await page.locator('#mg .mgGate').tap();
     await page.locator('[data-traffic-flight]:visible').first().waitFor();
     assert.equal(await page.locator('#mg canvas').evaluate(el=>el.width),300);
@@ -90,6 +91,7 @@ try{
   await launch('orla');
   await page.locator('[data-traffic-flight="0"]').tap();
   await act.tap();
+  assert.match(await page.locator('.trafficStatus').textContent(),/Pista em uso/);
   await page.clock.runFor(4500);
   await page.locator('#mg .mgPause').tap();
   const paused=await page.evaluate(async()=> (await import('./js/estabilidade55.js')).gameNow());
@@ -107,6 +109,7 @@ try{
   const cdp=await context.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
   await page.locator('#airTraffic').tap();
+  await page.locator('#trafficSettings summary').tap();
   assert.ok(await page.locator('#trafficGear option[value=reserva]').isDisabled());
   await page.locator('#trafficGear').selectOption('luzes');
   await launch('farol');
@@ -123,6 +126,7 @@ try{
 
   await page.setViewportSize({width:360,height:640});
   await page.locator('#airTraffic').tap();
+  await page.locator('#trafficSettings summary').tap();
   await page.locator('#trafficGear').selectOption('reserva');
   await page.locator('#trafficPractice').check();
   await launch('enseada');

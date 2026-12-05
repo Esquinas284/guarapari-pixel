@@ -19,7 +19,6 @@ export const AIR_STATIONS = {
   solo: { ...at(23.5, 36.5), nome: AIRPORT.name, label: 'Abrir terminal de aviação', emoji: '✈️' },
   cabine: { ...at(17.5, 34.5), nome: 'Portão Leste', label: 'Visitar o Portão Leste', emoji: '🧳' },
   voo: { ...at(25.5, 27.5), nome: 'Escola de Aviação', label: 'Entrar na Escola de Aviação', emoji: '🛩️' },
-  torre: { ...at(26, 23), nome: 'Torre de controle', label: 'Abrir controle de pista', emoji: '📡' },
   torre: { ...at(25.5,23.15), nome:'Torre Costa do Sol', label:'Abrir controle da pista', emoji:'📡' },
   mirante: { ...at(16.5, 40.5), nome: 'Mirante da pista', label: 'Observar os aviões', emoji: '🔭' }
 };

@@ -32,11 +32,30 @@ const flightScenery = (rules,night) => {
   return bg;
 };
 const bagTags = ['CS-103','CS-221','CS-416'];
+const BRIEF = {
+  solo:'Leia o destino da mala e toque no portão correspondente. Acerte 4 de 5 para conseguir a licença.',
+  cabine:'Memorize os cinco pedidos antes de atender. Depois, sirva os assentos na ordem. Quatro acertos liberam a licença.',
+  flight:'Segure Subir ou Descer para cruzar os arcos. Na chegada, entre na faixa de pouso e solte o comando antes da cabeceira.',
+  practice:'Pratique a descida. Entre na faixa de pouso e solte o comando antes da cabeceira. O resultado fica fora da carreira.'
+};
+
+function paintCabinItem(P,item,x,y) {
+  P(x-6,y-1,12,12,'#14283e');
+  if(item===2){
+    P(x-5,y,10,8,'#b8a5e4');P(x-4,y+1,8,2,'#e2d7f8');P(x-4,y+6,8,2,'#8a78b2');
+  }else{
+    P(x-4,y+1,8,9,item===0?'#76cee2':'#f6ab53');
+    P(x-3,y+1,6,2,item===0?'#d3f3ed':'#ffe1a0');
+    if(item===0)P(x-2,y-2,4,3,'#b8e8e9');
+    else {P(x+1,y-3,2,6,'#a5d69c');P(x+2,y-3,3,1,'#a5d69c');}
+  }
+}
 
 export function aviationGame(id, som, seed, options={}) {
   return new Promise(resolve => {
     const ui = overlay(options.title||AIR_JOBS[id].title, '', { ready:true });
     ui.el.classList.add('aviationActivity');
+    ui.cv.setAttribute('aria-label',id==='solo'?'Esteira de bagagens':id==='cabine'?'Mapa dos assentos':'Avião, arcos e indicador de altura');
     hd(ui);
     const primary = ui.el.querySelector('.mgbtn');
     const controls = document.createElement('div');
@@ -74,15 +93,16 @@ export function aviationGame(id, som, seed, options={}) {
     clear.onclick = () => close(null);
     const running = () => ui.phase === 'play' && !finished && !document.hidden;
     ui.el.addEventListener('gp:release', release);
-    const buttons = sim ? ['Descer','Subir'] : id==='solo' ? ['Portão A','Portão B','Portão C'] : CABIN_REQUESTS;
+    const buttons = sim ? ['↓ Descer','↑ Subir'] : id==='solo' ? ['Portão A','Portão B','Portão C'] : CABIN_REQUESTS;
     const keys = sim ? ['ArrowDown','ArrowUp'] : ['1','2','3'];
     const play = sim ? flightScene(ui,id,finish,currentInput,som,options) : serviceScene(ui,id,seed,finish,som);
+    let help;
     if (id==='cabine') {
-      const help=document.createElement('button');
+      help=document.createElement('button');
       help.type='button';
       help.className='airRequestHelp';
       help.textContent='Consultar pedido';
-      help.onclick=()=>{if(running())play.hint();};
+      help.onclick=()=>{if(running())play.cabinAction();};
       controls.after(help);
     }
 
@@ -96,6 +116,11 @@ export function aviationGame(id, som, seed, options={}) {
       const b=document.createElement('button');
       b.type='button';
       b.textContent=buttons[i];
+      if(id==='solo'){
+        const dest=document.createElement('small');
+        dest.textContent=play.destination(i);
+        b.append(dest);
+      }
       b.style.setProperty('--air-key',COLORS[i]);
       controls.append(b);
       if (sim) {
@@ -117,7 +142,7 @@ export function aviationGame(id, som, seed, options={}) {
       } else b.onclick = () => press(i);
     }
     function keydown(e) {
-      if (e.key==='Escape') { e.preventDefault();e.stopPropagation();clear.click();return; }
+      if (e.key==='Escape') { e.preventDefault();e.stopImmediatePropagation();clear.click();return; }
       const i=keys.indexOf(e.key);
       if (i<0||!running()) return;
       e.preventDefault();e.stopPropagation();
@@ -132,8 +157,17 @@ export function aviationGame(id, som, seed, options={}) {
       hdReset(ui.c);
       const dt=ui.phase==='play'?Math.max(0,Math.min((now-previous)/1000,.06)):0;
       previous=now;
-      play.draw(dt);
-      ui.frame(draw);
+      const ready=ui.phase==='ready';
+      play.draw(dt,ready);
+      if(ready)ui.msg(BRIEF[options.practice?'practice':sim?'flight':id]);
+      if(help&&!finished){
+        const text=play.memorizing()?'Já memorizei':'Consultar pedido · máx. 80';
+        if(help.textContent!==text)help.textContent=text;
+        const disabled=play.memorizing()||play.switching();
+        for(const button of controls.children)if(button.disabled!==disabled)button.disabled=disabled;
+        help.disabled=play.switching();
+      }
+      if(!finished)ui.frame(draw);
     };
     ui.frame(draw);
   });
@@ -148,12 +182,12 @@ function serviceScene(ui,id,seed,finish,som) {
   const results=[];
   function status() {
     if(cue>0)return feedback;
-    if (solo) return 'Compare o destino da mala com a lista dos portões.';
-    if (elapsed<5) return 'Memorize os pedidos antes de servir.';
+    if (solo) return '<b>Mala '+(received+1)+' de '+count+' · '+AIR_DESTINATIONS[manifest[received]]+'</b><br>Escolha o portão desse destino.';
+    if (elapsed<5) return 'Leia os cinco pedidos.'+(elapsed<4.55?' Toque em Já memorizei quando estiver pronto.':'');
     if(helpTime>0)return 'Assento '+(received+1)+'A pediu '+CABIN_REQUESTS[manifest[received]]+'.';
     return 'Sirva o pedido do assento '+(received+1)+'A. No teclado, use 1, 2 e 3.';
   }
-  function draw(dt) {
+  function draw(dt,ready) {
     elapsed += dt;
     cue=Math.max(0,cue-dt);
     helpTime=Math.max(0,helpTime-dt);
@@ -162,7 +196,7 @@ function serviceScene(ui,id,seed,finish,som) {
       finish(score,correct>=4?'Turno aprovado':'Mais um turno de treino',correct+' de '+count+' '+(solo?'malas encaminhadas':'pedidos atendidos')+(correct<4?' · releia a sequência':''));
       return;
     }
-    ui.msg(status());
+    if(!ready)ui.msg(status());
     P(0,0,300,190,INK);
     P(0,30,300,5,'#35627b');
     txt(solo?'TRIAGEM DE BAGAGENS':'CABINE · COSTA DO SOL',150,20,TEXT,10);
@@ -172,8 +206,9 @@ function serviceScene(ui,id,seed,finish,som) {
         txt('PORTÃO '+String.fromCharCode(65+i),i*97+52,62,COLORS[i],8);
         txt(AIR_DESTINATIONS[(i+rotate)%3],i*97+52,78,TEXT,7);
       }
-      P(13,119,274,47,'#254556');
-      for(let k=16;k<286;k+=14)P(k,162,7,1,'#537888');
+      P(13,119,274,47,'#254556');P(13,119,274,3,'#638694');P(13,165,274,3,'#142a40');
+      const beltOffset=ui.light?0:Math.floor(elapsed*12)%14;
+      for(let k=16+beltOffset;k<283;k+=14)P(k,160,5,2,'#537888');
       const dest = manifest[Math.min(received,count-1)];
       P(35,119,49,32,COLORS[dest]);P(50,114,19,6,'#487387');P(54,116,11,3,INK);
       P(39,124,41,2,'#f3eac5');P(64,134,15,13,'#efe6c9');
@@ -182,14 +217,20 @@ function serviceScene(ui,id,seed,finish,som) {
     } else {
       P(21,45,258,114,'#254b61');
       P(21,45,258,4,'#56889a');
+      P(21,143,258,11,'#31596d');
+      for(let x=23;x<273;x+=11)P(x,148,6,1,'#6d9d9c');
       for(let i=0;i<count;i++) {
         const active=i===received&&elapsed>=5, x=30+i*50;
         P(x,67,38,72,active?'#ba9259':'#37667d');P(x+2,69,34,15,'#548692');
         P(x+4,88,30,11,'#224b62');P(x+4,134,30,3,active?'#ffdc88':'#639991');
+        P(x-2,95,4,22,'#213e50');P(x+36,95,4,22,'#213e50');
+        P(x+10,68,16,3,'#86a9ad');P(x+7,128,24,2,'#678d98');
         txt((i+1)+'A',x+18,82,TEXT,8);
-        const visible=elapsed<5||helpTime>0&&i===received;
+        const visible=!ready&&(elapsed<5||helpTime>0&&i===received);
         const message = visible?CABIN_REQUESTS[manifest[i]]:i<received?(results[i]?'✓':'×'):i===received?'?':'–';
-        txt(message,x+19,117,visible?COLORS[manifest[i]]:TEXT,7);
+        if(active){P(x+16,57,7,3,'#ffdc88');P(x+18,60,3,4,'#ffdc88');}
+        if(visible)paintCabinItem(P,manifest[i],x+19,104);
+        txt(message,x+19,visible?127:117,visible?COLORS[manifest[i]]:TEXT,7);
       }
       if(elapsed<5)P(21,154,258*Math.max(0,1-elapsed/5),3,'#f5bc68');
     }
@@ -198,8 +239,12 @@ function serviceScene(ui,id,seed,finish,som) {
   }
   const play={
     last:false,draw,
-    hint() {
-      if(elapsed<5||received>=count)return;
+    destination:index=>AIR_DESTINATIONS[(index+rotate)%3],
+    memorizing:()=>elapsed<5,
+    switching:()=>cue>0||received>=count,
+    cabinAction() {
+      if(elapsed<5){elapsed=5;return;}
+      if(received>=count||cue>0)return;
       helpTime=2;
       helped=true;
     },
@@ -208,7 +253,7 @@ function serviceScene(ui,id,seed,finish,som) {
       play.last=(solo?(index+rotate)%3:index)===manifest[received];
       if(play.last)correct++;
       results[received]=play.last;
-      feedback=play.last?'✓ Encaminhamento correto.':solo?'Esta mala seguia para '+AIR_DESTINATIONS[manifest[received]]+'.':'Pedido do assento '+(received+1)+'A: '+CABIN_REQUESTS[manifest[received]]+'.';
+      feedback=play.last?(solo?'✓ Mala no portão certo.':'✓ Pedido entregue.') : solo?'Esta mala seguia para '+AIR_DESTINATIONS[manifest[received]]+'.':'Pedido do assento '+(received+1)+'A: '+CABIN_REQUESTS[manifest[received]]+'.';
       helpTime=0;
       cue=.36;
       received++;
@@ -235,9 +280,9 @@ function flightScene(ui,id,finish,control,som,{rules=flightRules[id],practice=fa
     stepFlight(s,dt,control(),rules);
     const landing=s.t>=AIR_LANDING.visible, next=rules.gates[s.gate];
     const feedback=s.landing ? (s.touchdown?'Toque confirmado. A aeronave está desacelerando.':'Arremetida. A aeronave está subindo novamente.')
-      : landing ? (s.alt>AIR_LANDING.crashHeight?'Desça até a faixa verde.':'Solte os comandos para estabilizar o pouso.')
+      : landing ? (s.alt>AIR_LANDING.crashHeight?'Desça até a faixa de pouso.':s.alt<AIR_LANDING.ground?'Suba um pouco para entrar na faixa.':'Na faixa de pouso. Solte os comandos para estabilizar.')
       : s.t<.22?'A decolagem é assistida. Prepare-se para o primeiro arco.'
-      :'Use Subir e Descer para atravessar os arcos. Solte para estabilizar.';
+      : next===undefined?'Prepare a descida para a pista.':s.alt>next+rules.window?'Próximo arco abaixo. Segure Descer.':s.alt<next-rules.window?'Próximo arco acima. Segure Subir.':'Alinhado ao próximo arco. Solte para estabilizar.';
     ui.msg(feedback);
     c.drawImage(background,0,0);
     for (let i=0; i<(ui.light?4:8); i++) {
@@ -261,14 +306,15 @@ function flightScene(ui,id,finish,control,som,{rules=flightRules[id],practice=fa
       P(runwayX,145,240,2,'#ece0be');
       for(let x=runwayX+10;x<runwayX+235;x+=16){P(x,159,6,2,'#e0dcca');P(x,147,2,2,'#ffdd90');}
     }
-    if (!landing) {
+    if (!landing && !practice) {
       for (let j=s.gate; j<Math.min(s.gate+2,rules.gates.length); j++) {
         const x=79+(gateAt(j)-s.t)*455, y=height(rules.gates[j]), h=rules.window*112;
         P(x-4,y-h-2,14,3,'#fff0a8');P(x-4,y+h,14,3,'#fff0a8');
         P(x+9,y-h-2,3,h*2+5,'#f2ce75');P(x-3,y-1,6,2,'#ffffff');
       }
     }
-    altimeter(s.alt,landing?AIR_LANDING.ground:Math.max(.035,(next??.25)-rules.window),landing?AIR_LANDING.crashHeight:Math.min(.88,(next??.25)+rules.window));
+    const approach=landing||practice;
+    altimeter(s.alt,approach?AIR_LANDING.ground:Math.max(.035,(next??.25)-rules.window),approach?AIR_LANDING.crashHeight:Math.min(.88,(next??.25)+rules.window));
     const nose=-s.vertical*.38;
     paintAircraft(c,77,height(s.alt),nose,1.16,livery||(night?'#e29c72':'#289b92'),.71);
     P(0,0,300,26,INK);P(0,177,300,13,INK);P(0,185,300*s.t,3,'#ffd48b');
@@ -286,9 +332,11 @@ function flightScene(ui,id,finish,control,som,{rules=flightRules[id],practice=fa
   }};
 }
 
-export function airTour(map) {
+export function airTour(map,onReplay) {
   return new Promise(resolve => {
     const ui=overlay('Janela para Guarapari','Trocar lado da janela',{ready:true});
+    ui.el.classList.add('airTourActivity');
+    ui.cv.setAttribute('aria-label','Vista aérea de Guarapari pela janela');
     hd(ui);
     const zoom=ui.light?1.12:1.26, h=145, w=300, scale=map.R||1;
     const {c,P,txt}=ui, sample={};
@@ -296,7 +344,7 @@ export function airTour(map) {
     let previous=gameNow(),elapsed=0,side=1,offset=1,done=false;
     const key=e=>{
       if(e.key!=='Escape')return;
-      e.preventDefault();e.stopPropagation();close();
+      e.preventDefault();e.stopImmediatePropagation();close();
     };
     const close=onceResult(()=>{
       window.removeEventListener('keydown',key,true);
@@ -319,16 +367,20 @@ export function airTour(map) {
       c.imageSmoothingEnabled=false;
       c.drawImage(map,left*scale,top*scale,sw*scale,sh*scale,0,21,w,h);
       paintAircraft(c,(p.x-left)*zoom,21+(p.y-top-p.alt*.34)*zoom,p.angle,zoom*1.2);
+      for(const x of [0,293]){
+        P(x,21,7,145,'#274654');P(x,21,7,2,'#a9ccc9');
+        P(x===0?7:288,22,5,5,'#274654');P(x===0?7:288,160,5,5,'#274654');
+      }
       const caption=coastal?flightCoastLabel(p.y):t<16?'Aproximação norte':t<22?'Pousando no Costa do Sol':'No pátio do aeroporto';
       P(0,0,300,21,INK);P(0,166,300,24,INK);
       P(0,187,Math.min(300,300*elapsed/32),2,'#ffd478');
       txt(caption,150,14,TEXT,8);
-      txt(coastal?'Voo panorâmico':'Chegada ao terminal',150,183,TEXT,8);
-      ui.msg(coastal?'Olhe pela janela para acompanhar o avião sobre a cidade.':'Da aproximação ao pátio, acompanhe a chegada ao Costa do Sol.');
+      txt(coastal?(side===1?'Janela direita':'Janela esquerda'):'Chegada ao terminal',150,183,TEXT,8);
+      ui.msg(ui.phase==='ready'?'Um passeio de cerca de meio minuto pela costa. Troque de janela durante o voo para ver o outro lado.':coastal?caption+' · Troque de janela para ver o outro lado.':'Acompanhe o pouso e a chegada ao pátio.');
       if(elapsed>=32&&!done){
         done=true;
         ui.msg('Chegamos ao Aeroporto Costa do Sol.');
-        ui.result(close);
+        ui.result(close,onReplay);
       }
       if(!done)ui.frame(draw);
     };
@@ -336,7 +388,7 @@ export function airTour(map) {
   });
 }
 
-export function towerGame(flights, som, onFinish) {
+export function towerGame(flights, som, onFinish, onReplay) {
   return new Promise(resolve=>{
     const ui=overlay('Controle de pista','',{ready:true,pause:false});
     ui.el.classList.add('aviationActivity','towerActivity');
@@ -350,16 +402,16 @@ export function towerGame(flights, som, onFinish) {
       ui.close();
       resolve(result);
     });
-    function escape(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}}
+    function escape(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();}}
     window.addEventListener('keydown',escape,true);
     clear.onclick=close;
-    ui.msg('Reserve uma janela por voo. Deixe uma janela livre logo após cada pouso.');
+    ui.msg('Toque em um voo e escolha uma das seis janelas. Deixe a janela seguinte livre após cada pouso.');
     hd(ui);
     ui.cv.setAttribute('aria-label','Visão da pista de pouso');
     function paint() {
       const {P,txt,c}=ui;
       hdReset(c);
-      P(0,0,300,190,'#478075');
+      P(0,0,300,190,'#478075');P(0,0,300,39,'#163747');P(0,38,300,3,'#5b9d94');
       P(27,53,246,88,'#2f4856');
       P(27,56,246,2,'#c4dacf');P(27,137,246,2,'#c4dacf');
       for(let i=32;i<270;i+=14)P(i,96,8,2,'#ecd9ad');
@@ -367,7 +419,8 @@ export function towerGame(flights, som, onFinish) {
       txt('COSTA DO SOL',150,30,TEXT,11);
       for(let i=0;i<slots.length;i++){
         const x=39+i*44;
-        P(x-13,151,26,19,slots[i]==null?INK:'#176d6d');
+        const spacing=flights[slots[i-1]]?.arrival;
+        P(x-13,151,26,19,slots[i]!=null?'#176d6d':spacing?'#7d4d36':INK);
         txt(String(i+1),x,165,TEXT,8);
         if(slots[i]!=null)paintAircraft(c,x,82,flights[slots[i]].arrival?Math.PI:0,.82,COLORS[slots[i]%3]);
       }
@@ -386,13 +439,15 @@ export function towerGame(flights, som, onFinish) {
         const b=button(number+' · '+type+' '+start+(end===start?'':'–'+end)+(slot>=0?' · reservado':''),()=>{
           if(ui.phase!=='play')return;
           selected=i;
-          ui.msg(number+' · '+type+' na janela '+(start===end?start:start+' a '+end)+'.');
+          ui.msg(number+' · '+type+' na janela '+(start===end?start:start+' a '+end)+(arrival?'. Deixe a próxima livre.':'.'));
           render('slot');
         });
         b.dataset.ticket=i;b.setAttribute('aria-pressed',String(selected===i));tickets.append(b);
       });
       for(let i=0;i<slots.length;i++){
-        const b=button(String(i+1),()=>{
+        const spacing=slots[i]==null&&flights[slots[i-1]]?.arrival&&slots[i-1]!==selected;
+        const possible=selected!==null&&!towerPlace(flights,slots,selected,i+1).error;
+        const b=button(String(i+1)+(spacing?' •':''),()=>{
           if(ui.phase!=='play'||selected===null)return;
           const assignment=towerPlace(flights,slots,selected,i+1);
           if(assignment.error){errors++;ui.msg(assignment.error);som('erro');return;}
@@ -403,8 +458,8 @@ export function towerGame(flights, som, onFinish) {
             const points=Math.max(40,100-errors*5);
             result={pontos:points,estrelas:points>=95?3:points>=80?2:1};
             onFinish?.(result);
-            ui.msg('✓ Quatro voos organizados · '+points+'/100.');
-            ui.result(close);
+            ui.msg('✓ Quatro voos organizados · '+points+'/100.<br>'+(!errors?'Plano sem conflitos.':'Conflitos corrigidos: '+errors+'.'));
+            ui.result(close,onReplay);
           }else{
             ui.msg('Janela '+(i+1)+' reservada. Escolha outro voo.');
             render('ticket');
@@ -413,8 +468,10 @@ export function towerGame(flights, som, onFinish) {
         });
         b.dataset.window=i+1;
         b.disabled=selected===null;
-        b.setAttribute('aria-label','Janela '+(i+1)+(slots[i]==null?' livre':' · '+flights[slots[i]].code));
+        b.setAttribute('aria-label','Janela '+(i+1)+(spacing?' · intervalo após pouso':slots[i]==null?' livre':' · '+flights[slots[i]].code));
         if(slots[i]!=null)b.className='reserved';
+        if(spacing)b.classList.add('spacing');
+        if(possible)b.classList.add('possible');
         windows.append(b);
       }
       const reset=button('Recomeçar plano',()=>{
@@ -426,7 +483,7 @@ export function towerGame(flights, som, onFinish) {
       });
       reset.disabled=slots.every(v=>v==null);
       controls.replaceChildren(tickets,windows,reset);
-      if(focus==='slot')windows.querySelector('button')?.focus({preventScroll:true});
+      if(focus==='slot')(windows.querySelector('.possible')||windows.querySelector('button'))?.focus({preventScroll:true});
       if(focus==='ticket')tickets.querySelector('button')?.focus({preventScroll:true});
     }
     render();
@@ -434,10 +491,11 @@ export function towerGame(flights, som, onFinish) {
   });
 }
 
-export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
+export function freeFlight(map, livery, som, {onSpot,onLanding,onReplay}={}) {
   return new Promise(resolve=>{
     const ui=overlay('Voo livre · Costa do Sol','Pousar',{ready:true});
     ui.el.classList.add('freeFlight');
+    ui.cv.setAttribute('aria-label','Mapa do voo. Toque para definir um rumo.');
     hd(ui);
     const s=openFlight(), {c,P,txt}=ui, primary=ui.el.querySelector('.mgbtn');
     const controls=document.createElement('div');
@@ -461,7 +519,7 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
     document.addEventListener('visibilitychange',stop);
     const active=()=>ui.phase==='play'&&!document.hidden&&!closed;
     function keydown(e){
-      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();return;}
+      if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return;}
       if(!active()||!['ArrowLeft','ArrowRight'].includes(e.key))return;
       e.preventDefault();e.stopPropagation();
       held.set(e.key,e.key==='ArrowLeft'?-1:1);
@@ -469,7 +527,7 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
     function keyup(e){held.delete(e.key);}
     window.addEventListener('keydown',keydown,true);window.addEventListener('keyup',keyup,true);
 
-    for(const [direction,symbol,label] of [[-1,'←','Virar à esquerda'],[1,'→','Virar à direita']]){
+    for(const [direction,symbol,label] of [[-1,'← Esquerda','Virar à esquerda'],[1,'Direita →','Virar à direita']]){
       const button=document.createElement('button');
       button.type='button';button.textContent=symbol;
       button.className='flightTurn';
@@ -490,14 +548,13 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
       button.onblur=()=>held.delete(button);
     }
     const guide=document.createElement('button');
-    guide.type='button';guide.textContent='Ponto';guide.setAttribute('aria-label','Traçar rumo ao próximo ponto');
+    guide.type='button';guide.textContent='Próximo ponto';
     guide.style.setProperty('--air-key','#f5bc68');
     controls.append(guide);
-    const aimNext=()=>FLIGHT_SPOTS.find(p=>!s.visited.includes(p.id))||LAND_MARKER;
+    const aimNext=()=>FLIGHT_SPOTS.find(p=>!s.visited.includes(p.id));
     guide.onclick=()=>{
-      if(s.phase!=='cruise')return;
       const target=aimNext();
-      flightGuide(s,s.target&&target!==LAND_MARKER?LAND_MARKER:target);
+      if(target&&active())flightGuide(s,target);
     };
     primary.onclick=()=>{
       if(!active())return;
@@ -527,12 +584,19 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
       c.imageSmoothingEnabled=false;
       c.drawImage(map,left*scale,top*scale,sw*scale,sh*scale,0,20,w,h);
       const x=(s.x-left)*zoom,y=20+(s.y-top)*zoom;
-      const target=s.target||aimNext();
-      if(s.phase==='cruise'){
+      const next=aimNext(),target=s.target||next,landingRoute=target?.x===LAND_MARKER.x&&target?.y===LAND_MARKER.y;
+      if(s.phase==='cruise'&&target){
         const tx=Math.max(16,Math.min(284,(target.x-left)*zoom));
         const ty=Math.max(30,Math.min(154,20+(target.y-top)*zoom));
         c.strokeStyle='#ffe1a080';c.lineWidth=1;c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();
         P(tx-3,ty-3,6,6,'#ffe09a');P(tx-1,ty-1,2,2,INK);
+      }
+      for(const point of FLIGHT_SPOTS){
+        const px=(point.x-left)*zoom,py=20+(point.y-top)*zoom;
+        if(px<8||px>292||py<28||py>157)continue;
+        const seen=s.visited.includes(point.id);
+        P(px-4,py-4,9,9,INK);P(px-3,py-3,7,7,seen?'#9de0aa':'#ffe09a');
+        if(seen){P(px-2,py,2,2,INK);P(px,py-1,2,2,INK);}
       }
       c.save();c.globalAlpha=.27;
       paintAircraft(c,x+s.alt*6,y+s.alt*7,s.heading,.80,'#172738');
@@ -544,14 +608,14 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
       txt(phase,290,14,TEXT,8,'right');
       const landingDistance=Math.hypot(s.x-LAND_MARKER.x,s.y-LAND_MARKER.y);
       const distance=Math.ceil(landingDistance/8),landingClear=landingDistance<=LAND_RANGE;
-      const show=s.phase==='cruise'?(s.target?.x===LAND_MARKER.x?'Pista · '+distance+' blocos':sight&&now<sightUntil?'Avistado · '+sight.name:aimNext().name||'Aeroporto Costa do Sol'):'Aeroporto Costa do Sol';
+      const show=s.phase==='cruise'?(landingRoute?'Pista · '+distance+' blocos':sight&&now<sightUntil?'Avistado · '+sight.name:next?.name||'Todos os pontos avistados'):'Aeroporto Costa do Sol';
       txt(show,150,181,TEXT,8);
-      const returnGuide=!!s.target||s.visited.length===FLIGHT_SPOTS.length;
-      guide.textContent=returnGuide?'Pista':'Ponto';
-      guide.setAttribute('aria-label',returnGuide?'Traçar rumo à pista':'Traçar rumo ao próximo ponto');
-      primary.textContent=s.phase==='cruise'&&landingClear?'Iniciar pouso':'Voltar à pista';
-      const hint=s.phase==='takeoff'?'Decolagem assistida. Depois, vire ou toque no mapa para escolher o rumo.'
-        :s.phase==='cruise'?failedUntil>now?'Siga a marca da pista. Ao entrar na área, toque em Iniciar pouso.':landingClear?'Você está na área de pouso. Use Iniciar pouso para voltar ao terminal.':'Sobrevoe os pontos marcados. Vire pelos botões ou toque no mapa.'
+      guide.disabled=s.phase!=='cruise'||!next;
+      primary.disabled=s.phase!=='cruise';
+      primary.textContent=s.phase==='cruise'?(landingClear?'Iniciar pouso':'Voltar à pista'):s.phase==='takeoff'?'Decolando…':'Pousando…';
+      const hint=ui.phase==='ready'?'Pilote com Esquerda e Direita ou toque no mapa. Use Próximo ponto para seguir um marco da costa e Voltar à pista para pousar.'
+        :s.phase==='takeoff'?'Decolagem assistida…'
+        :s.phase==='cruise'?sight&&now<sightUntil?'Avistado: '+sight.name+'.':landingClear?'Pouso disponível. Toque em Iniciar pouso quando quiser voltar.':failedUntil>now||landingRoute?'Seguindo para a pista. O botão de pouso ficará disponível ao se aproximar.':next?'Explore a costa. Próximo marco: '+next.name+'.':'Você avistou toda a costa. Explore mais ou volte para pousar.'
         :'Pouso assistido em andamento.';
       ui.msg(hint);
       if(s.phase==='arrived'){
@@ -559,7 +623,7 @@ export function freeFlight(map, livery, som, {onSpot,onLanding}={}) {
         som('oi');
         controls.remove();
         ui.msg('Pouso no Costa do Sol · '+s.visited.length+'/'+FLIGHT_SPOTS.length+' pontos avistados.');
-        ui.result(close);
+        ui.result(close,onReplay);
         return;
       }
       ui.frame(draw);
