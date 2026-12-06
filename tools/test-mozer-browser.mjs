@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {chromium} from '/usr/local/lib/node_modules/playwright-core/index.mjs';
+const root=path.resolve(import.meta.dirname,'..');
+const db=await mkdtemp(path.join(tmpdir(),'gp-mozer-'));
 const output=process.env.GP_QA_OUTPUT||'/tmp/gua-32-capturas';await mkdir(output,{recursive:true});
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const origin='http://127.0.0.1:15478', backend='http://127.0.0.1:15191';
+const web=spawn(process.execPath,['server.js'],{cwd:path.join(root,'site'),env:{...process.env,HOST:'127.0.0.1',PORT:'15478'},stdio:'ignore'});
+const api=spawn(process.execPath,['multiplayer.mjs'],{cwd:path.join(root,'api'),env:{...process.env,PORT:'15191',ORIGINS:origin,DATA_DIR:db},stdio:'ignore'});
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let browser;
 try{
+ for(const url of [origin+'/healthz',backend+'/api/saude']){for(let i=0;i<80;i++){try{if((await fetch(url)).ok)break;}catch{}assert.ok(i<79,url);await delay(100);}}
+ browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  console.log('browser aberto');
- await page.goto('http://127.0.0.1:15478/?leve&hora=12&api=http://127.0.0.1:15191',{waitUntil:'domcontentloaded'});
+ await page.goto(origin+'/?leve&hora=12&api='+backend,{waitUntil:'domcontentloaded'});
  console.log('site aberto');
  const checks=await page.evaluate(async()=>{const m=await import('./js/mozer.js'),{buildWorld}=await import('./js/world.js');return {level1:m.nivelMozer(0),level10:m.nivelMozer(100000),route:m.rotaMozer(buildWorld(),{x:50,y:125}).length,score:m.pontuarMozer({pedido:{itens:['queijo']},escolhidos:['queijo'],massa:12,molho:13,forno:.6,cortes:8,tempo:50,delivery:true}).pontos};});
  assert.equal(checks.level1,1);assert.equal(checks.level10,10);assert.ok(checks.route>0,'rota em ruas reais');assert.ok(checks.score>80);
@@ -22,4 +32,4 @@ try{
  for(let i=0;i<24;i++){const a=(i+.5)*Math.PI*2/24;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}
  await snap('06-corte');await snap('07-entrega');await tap(220,110);await page.waitForTimeout(1000);await snap('08-moto');
  assert.equal(errors.length,0,errors.join('\n'));console.log(JSON.stringify({ok:true,route:checks.route,capturas:output}));
-}finally{await browser.close();}
+}finally{if(browser)await browser.close();web.kill();api.kill();await rm(db,{recursive:true,force:true});}
