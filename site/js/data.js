@@ -9,18 +9,42 @@ const VAZIA = {
   profissoes_em_falta: [], anuncios: [], moradores: [],
 };
 
+// A cópia publicada pode ficar atrasada em relação ao cartório.
+let ultimaDataPublica = 0;
+const stamp = d => Date.parse(d?.atualizado_em || '') || 0;
+async function lerCidade(f, fresco) {
+  const url = fresco ? f + '?v=' + Date.now() : f;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
+  try {
+    const r = await fetch(url, { cache: fresco ? 'no-store' : 'default', ...(ctrl ? { signal: ctrl.signal } : {}) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (!d || !Array.isArray(d.moradores) || d.moradores.some(m => !m || typeof m.u !== 'string') ||
+        !Number.isFinite(d.populacao) || d.populacao < 0) return null;
+    return d;
+  } catch { return null; } finally { if (timer !== null) clearTimeout(timer); }
+}
+
 export async function loadCity(opts = {}) {
   let d;
   try {
-    const alt = new URLSearchParams(location.search).get('dados'); // ?dados=ep02 -> data/ep02.json (vídeos)
-    // o robô envia o cidade.json pro ramo "cidade" do GitHub (a Vercel não republica a cada morador novo); o GitHub Pages fica de reserva
-    const publico = /\.vercel\.app$|\.github\.io$/.test(location.hostname) && !alt;
-    const remoto = 'https://raw.githubusercontent.com/Esquinas284/guarapari-pixel/cidade/site/data/cidade.json';
-    const fontes = publico ? (opts.refresh ? [remoto, 'data/cidade.json'] : ['data/cidade.json', remoto]) : [`data/${alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade'}.json`];
-    let r; for (const f of fontes) { try { r = await fetch(opts.refresh ? `${f}?v=${Date.now()}` : f, { cache: opts.refresh ? 'no-store' : 'default', signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined }); if (r.ok) break; } catch { r = null; } }
-    if (!r) throw new Error('rede');
-    if (!r.ok) throw new Error(r.status);
-    d = { ...VAZIA, ...(await r.json()) };
+    const alt = new URLSearchParams(location.search).get('dados');
+    const publico = /\.vercel\.app$|\.github\.io$|^pixel\.esquinasbar\.com\.br$/i.test(location.hostname) && !alt;
+    if (publico) {
+      const remoto = 'https://raw.githubusercontent.com/Esquinas284/guarapari-pixel/cidade/site/data/cidade.json';
+      const [atual, local] = await Promise.all([lerCidade(remoto, true), lerCidade('data/cidade.json', true)]);
+      const melhor = [atual, local].filter(v => v && v.demo !== true)
+        .sort((a, b) => stamp(b) - stamp(a))[0];
+      if (!melhor || (opts.refresh && stamp(melhor) < ultimaDataPublica)) return opts.refresh ? null : { ...VAZIA };
+      ultimaDataPublica = Math.max(ultimaDataPublica, stamp(melhor));
+      d = { ...VAZIA, ...melhor };
+    } else {
+      const f = 'data/' + (alt && /^[a-z0-9-]+$/.test(alt) ? alt : 'cidade') + '.json';
+      const local = await lerCidade(f, !!opts.refresh);
+      if (!local) throw new Error('dados indisponíveis');
+      d = { ...VAZIA, ...local };
+    }
   } catch { if (opts.refresh) return null; d = { ...VAZIA }; }
   // ?vazia = pré-visualizar o Dia 1 (cidade com 0 moradores)
   if (new URLSearchParams(location.search).has('vazia')) d = { ...VAZIA, anuncios: ['Atenção, Guarapari Pixel! Tá aberta a mudança!'] };
