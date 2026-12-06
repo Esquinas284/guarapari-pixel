@@ -1,6 +1,7 @@
 import { paintAirport } from './aeroporto-art.js';
 import {facadeStyle} from './visual52.js';
 import { desenharEspacos } from './social.js';
+import { desenharMozer } from './mozer-art.js';
 import { copa,quiosque } from './visual.js';
 import { barcoPraia,guardaSol } from './praia-art.js';
 // Pintura da camada estática (terreno, landmarks, casas) em pixel art
@@ -395,6 +396,7 @@ export function drawAvatar(ctx, x, y, s, morador) {
 function drawLandmarks(ctx, info) {
   desenharQuartelFora((x,y,w,h,color)=>P(ctx,x,y,w,h,color),ctx,QUARTEL.x*TS,QUARTEL.y*TS);
   const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
+  if (L.mozer) desenharMozer(ctx, L.mozer, P, pixelText);
   { const l = L.radium; const x = l.x * TS, y = l.y * TS;
     P(ctx, x + 1, y + 32, 48, 1, 'rgba(0,0,0,.25)');
     P(ctx, x, y + 6, 48, 26, '#F2E2C4'); P(ctx, x, y + 4, 48, 2, '#B5651D'); P(ctx, x + 44, y + 6, 4, 26, '#D8C6A4');
@@ -613,9 +615,13 @@ export function assignHomes(world, moradores, fundadosIniciais) {
     const fundado = fundados.has(b.id) || list.length >= SITE.fundacaoMinima;
     stats[b.id] = { count: list.length, fundado, lots: lots.length };
     // Todo morador ganha casa na hora. A fundação do bairro (20 moradores) só tira a cerca do loteamento.
+    const occupiedLegacy = new Set(lots.length ? list.map((_, i) => lots[i % lots.length]).filter(l => !l.bloqueadoMozer) : []);
+    const spare = lots.filter(l => !l.bloqueadoMozer && !occupiedLegacy.has(l));
+    let moved = 0;
     list.forEach((m, i) => {
       if (!lots.length) { m.home = null; return; }
-      const lot = lots[i % lots.length];
+      const legacy = lots[i % lots.length];
+      const lot = legacy.bloqueadoMozer ? (spare[moved++ % spare.length] || lots.find(l => !l.bloqueadoMozer)) : legacy;
       m.home = lot; m.andar = Math.floor(i / lots.length) + 1; m.fila = false;
       (lot.moradores ||= []).push(m);
     });
@@ -661,7 +667,7 @@ export function paintStatic(world, stats, pop, fundadores = [], opts = { fences:
     if (hash2(x, y, 31) < 0.16) tree(ctx, x * TS, y * TS, hash2(x, y, 32) < 0.5);
   }
   for (const lot of world.lots) {
-    if (lot.moradores?.length) continue;
+    if (lot.moradores?.length || lot.bloqueadoMozer) continue;
     const bi = BAIRROS.findIndex(b => b.id === lot.b);
     if (hash2(lot.x, lot.y, 36) < 0.45) tree(ctx, lot.x * TS + Math.floor(hash2(lot.x, lot.y, 34) * 9), lot.y * TS + Math.floor(hash2(lot.x, lot.y, 35) * 9), true);
     else if (unfounded.has(bi) && opts.fences) { // estacas do loteamento

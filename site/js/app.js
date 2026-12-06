@@ -27,6 +27,7 @@ import { metas, recomendar, etapaInicial } from './guia.js';
 import { cameraMapa,tela as mapaTela,mundo as mapaMundo,zoomMapa,moverMapa } from './mapnav.js';
 import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos, deliveryRun, deliveryStop, deliveryAnswer } from './campo.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
+import { turnoMozer } from './mozer.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
@@ -1249,12 +1250,28 @@ function openLandmark(l) {
     extra = f.length ? `<h3>Os ${f.length} fundadores</h3>${f.map(m => linhaMorador(m, `<span class="andar">${m.fundador}º</span>`)).join('')}` : '<p class="empty">20 vagas. Os 20 primeiros moradores entram aqui.</p>';
   }
   if (l.id === 'posto-saude') return openPosto();
+  if (l.id === 'mozer' && jogando()) return openMozer();
   if (l.id === QUARTEL.id && jogando()) return openBrigada();
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
   openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
   bindRows();
   $('#bMist')?.addEventListener('click', openJornal);
+}
+
+function openMozer() {
+  if (!jogando() || $('#mg')) return;
+  return turnoMozer({
+    moradores: city.moradores,
+    world,
+    look: jogo.p.look,
+    som: tipo => jogo.som(tipo),
+    recompensa: r => {
+      const moedas = Math.round(12 + r.pontos * .55);
+      prog.ganharRepetivel('mozer', Math.round(15 + r.pontos * .6), moedas, '🍕 Turno na Mozer');
+      jogoUI.hud();
+    },
+  });
 }
 
 async function share(text, url) {
@@ -1358,6 +1375,7 @@ function executarGesto(id){if(!jogando())return;if(id==='stop'){jogo.stopGesture
 $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)renderGestos();panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
 function renderGestos(){const panel=$('#gGestosPanel');panel.innerHTML='<div class="gestureHeading"><b>Interagir</b><small>Escolha um gesto · mova-se para cancelar</small></div>'+Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}" aria-label="${g.nome}"><span>${g.emoji}</span>${g.nome}</button>`).join('')+'<button class="gestureStop" data-gesto="stop"><span>✕</span>Parar gesto</button>';panel.querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
+  mozer:openMozer,
   gesto:executarGesto,
   meeting:openMeetingPlace,
   toast: m => toast(m),

@@ -28,6 +28,11 @@ test('identity, atomic save, ranking, recovery, transfer, restart and isolated m
     assert.equal((await req('/api/placar',a.token,{nome:'Teste isolado A',xp:60,peixes:1,fresco:3,album:2})).status,200);
     assert.equal((await req('/api/placar',b.token,{nome:'Teste isolado B',xp:120,peixes:2,fresco:5,album:3})).status,200);
     for(const cat of ['xp','peixes','fresco','album']){const r=await req('/api/ranking?cat='+cat,a.token);assert.equal(r.body.top[0].nome,'Teste isolado B');assert.equal(r.body.voce.pos,2);}
+    assert.equal((await req('/api/mozer/turno',a.token,{pontos:101})).status,400);
+    assert.equal((await req('/api/mozer/turno',a.token,{pontos:82})).status,200);
+    assert.equal((await req('/api/mozer/turno',a.token,{pontos:82})).status,429);
+    assert.equal((await req('/api/mozer/turno',b.token,{pontos:73})).status,200);
+    const mozer=await req('/api/mozer/ranking',b.token);assert.deepEqual(mozer.body.top.map(x=>x.pontos),[82,73]);assert.equal(mozer.body.top[1].eu,true);
     const c=await account();assert.equal((await req('/api/placar',c.token,{xp:5000000})).status,400);
     const transfer=await req('/api/transfer',a.token,{});assert.equal((await req('/api/transfer/redeem',b.token,{code:transfer.body.code})).body.id,a.id);assert.equal((await req('/api/transfer/redeem',b.token,{code:transfer.body.code})).status,400);
     await stop();await start();assert.deepEqual((await req('/api/state',a.token)).body.state,state);assert.equal((await req('/api/ranking')).body.total,2);
