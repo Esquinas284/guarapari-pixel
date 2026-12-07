@@ -10,6 +10,7 @@ const sabores = [
   { nome: 'Portuguesa', itens: ['queijo', 'presunto', 'ovo'] },
 ];
 const cores = { queijo: '#F6E7AA', calabresa: '#B83838', tomate: '#E94F40', frango: '#C99A62', catupiry: '#FFFAE8', presunto: '#E9A394', ovo: '#FFE186' };
+const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
   const certo = pedido.itens.every(i => escolhidos.includes(i)) && escolhidos.every(i => pedido.itens.includes(i));
@@ -117,10 +118,10 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
       cozinha(c);
       if (state.etapa === 0 || state.fim) {
         c.fillStyle='rgba(10,20,31,.9)';c.fillRect(15,38,270,134);
-        c.save();c.translate(65,151);c.scale(4.5,4.5);desenharBonecoHD(c,0,0,uniformeMozer(look),0);c.restore();
-        c.fillStyle='#fff'; c.font='bold 12px Montserrat,sans-serif'; c.fillText(state.fim?'SELFIE DO PIZZAIOLO':safeUser,182,77);
-        c.fillStyle='#FFD166'; c.font='11px Montserrat,sans-serif'; c.fillText(state.fim?'Polo preta · bandana vermelha':order,182,103);
-        c.fillStyle='#fff'; c.fillText(state.fim?'Compartilhe seu turno!':`NÍVEL ${nivel} · toque em COMEÇAR`,182,129);
+        if(marca.complete&&marca.naturalWidth){c.save();c.shadowColor='#FFB14B';c.shadowBlur=10;c.drawImage(marca,18,52,88,81);c.restore();}else{c.save();c.translate(65,151);c.scale(4.5,4.5);desenharBonecoHD(c,0,0,uniformeMozer(look),0);c.restore();}
+        c.fillStyle='#fff'; c.font='bold 12px Montserrat,sans-serif'; c.fillText(state.fim?'SELFIE DO PIZZAIOLO':safeUser,205,77);
+        c.fillStyle='#FFD166'; c.font='11px Montserrat,sans-serif'; c.fillText(state.fim?'Polo preta · bandana vermelha':order,205,103);
+        c.fillStyle='#fff'; c.fillText(state.fim?'Compartilhe seu turno!':`NÍVEL ${nivel} · toque em COMEÇAR`,205,129);
       } else if (state.etapa === 4) {
         if (!state.fornoInicio) state.fornoInicio = performance.now();
         c.fillStyle='#3A2421';c.fillRect(35,39,230,120);const glow=c.createRadialGradient(150,123,5,150,123,72);glow.addColorStop(0,'#FFE9A0');glow.addColorStop(.55,'#ED6B2A');glow.addColorStop(1,'#54261E');c.fillStyle=glow;c.beginPath();c.arc(150,124,59,Math.PI,0);c.fill();
