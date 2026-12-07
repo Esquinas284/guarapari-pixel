@@ -65,7 +65,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
     const disponiveis=sabores.slice(0,clamp(2+Math.floor(nivel/2),2,sabores.length));
     const pedido = { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
     const charada = pedido.nome === 'Tomatíssima' && Math.random() < .6;
-    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
+    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null, fatiasEncaixadas: 0 };
     const etapas = ['PEDIDO', 'MASSA', 'MOLHO', 'COBERTURA', 'FORNO A LENHA', 'CORTE', 'ENTREGA'];
     const order = (charada ? 'Quero uma bem vermelha!' : `Quero ${pedido.nome}!`) + (pedido.gigante ? ' GIGANTE, 24 fatias.' : '');
     const safeUser = cliente ? '@' + cliente.u.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
