@@ -1,6 +1,12 @@
 import { overlay, hd, hdReset } from './minigames.js';
 import { desenharBonecoHD } from './boneco.js';
 import { request, scheduleSave } from './online.js';
+import { renderPizza } from './mozer-pizza-renderer.js';
+import {
+  handleMassaInteraction, handleMolhoInteraction, handleCoberturaInteraction,
+  handleFornoInteraction, handleCorteInteraction, handleEmbalagemInteraction,
+  desenharMassaUI, desenharMolhoUI, desenharCoberturaUI, desenharFornoUI, desenharCorteUI, desenharEmbalagemUI
+} from './mozer-interactions.js';
 
 const sabores = [
   { nome: 'Mussarela', itens: ['queijo'] },
@@ -34,12 +40,8 @@ function cozinha(c){
   for(let x=0;x<300;x+=43){c.fillStyle='rgba(255,216,146,.08)';c.fillRect(x,151,2,37);}
   c.fillStyle='rgba(255,238,201,.09)';for(let i=0;i<16;i++){const x=(i*89)%300,y=146+(i*37)%43;c.beginPath();c.arc(x,y,.6+(i%3)*.4,0,7);c.fill();}
 }
-function pizza(c,state){
-  c.save();c.shadowColor='#120B10';c.shadowBlur=15;c.shadowOffsetY=8;c.fillStyle='#36201E';c.beginPath();c.ellipse(150,108,69,61,0,0,7);c.fill();c.restore();
-  const crust=c.createRadialGradient(140,85,8,150,103,64);crust.addColorStop(0,'#FFE0A0');crust.addColorStop(.78,'#E3A95A');crust.addColorStop(1,'#92502B');c.fillStyle=crust;c.beginPath();c.arc(150,103,64,0,7);c.fill();
-  c.fillStyle=state.etapa>=2?'#B33D2B':'#F8DCAB';c.beginPath();c.arc(150,103,55,0,7);c.fill();
-  if(state.etapa===2)for(const n of state.molho){const a=(n+.5)*Math.PI/6;c.fillStyle='#D44A32';c.beginPath();c.ellipse(150+28*Math.cos(a),103+28*Math.sin(a),20,12,a,0,7);c.fill();}
-  if(state.etapa>=3)for(const q of state.postos){c.fillStyle=cores[q.item];c.shadowColor=cores[q.item];c.shadowBlur=3;c.beginPath();c.arc(q.x,q.y,5,0,7);c.fill();}c.shadowBlur=0;
+function pizza(c, state, tempo = 0) {
+  renderPizza(c, state, { cx: 150, cy: 103, tempo });
 }
 export function rotaMozer(world,home){
   if(!world?.vias||!home)return [];
@@ -111,7 +113,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
     };
     cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); touch(e); });
     cv.addEventListener('pointermove', e => { if (e.buttons) touch(e); });
-    function render() {
+    function render(now = performance.now()) {
       if (!ui.el.isConnected) return;
       hdReset(c); c.fillStyle = '#0B1730'; c.fillRect(0,0,300,190);
       c.fillStyle = '#241D20'; c.fillRect(0,0,300,27); c.fillStyle = '#FFD166'; c.font = 'bold 12px Montserrat,sans-serif'; c.textAlign='center'; c.fillText('MOZER · ' + (state.fim ? 'FIM DO TURNO' : etapas[state.etapa]),150,18);
@@ -146,14 +148,16 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
           say('Toque à esquerda ou direita para desviar do trânsito.');btn.hidden=true;
         }
       } else {
-        pizza(c,state);
-        if(state.etapa===3){Object.entries(cores).forEach(([item,col],i)=>{c.fillStyle=col;c.fillRect(i*42.85+2,153,39,30);c.fillStyle='#0B1730';c.font='bold 7px sans-serif';c.fillText(item.slice(0,7),i*42.85+21,172);});say('Toque nos ingredientes; toque na pizza para distribuir.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.escolhidos.length;}
-        else if(state.etapa===5){c.strokeStyle='#5C3527';for(const n of state.cortes){const a=n*Math.PI*2/(pedido.gigante?24:8)-Math.PI;c.beginPath();c.moveTo(150,103);c.lineTo(150+54*Math.cos(a),103+54*Math.sin(a));c.stroke();}say(`Corte em ${pedido.gigante?24:8} fatias: toque nas direções ao redor da pizza.`);btn.hidden=true;}
-        else {say(state.etapa===1?'Passe o dedo em círculo para abrir a massa.':'Espalhe o molho por todo o disco.');btn.hidden=true;}
+        state.corteAlvo = pedido.gigante ? 24 : 8;
+        pizza(c, state, now);
+        if(state.etapa===1){say('Abra a massa com movimento suave');btn.hidden=true;desenharMassaUI(c,state,cores);}
+        else if(state.etapa===2){say('Espalhe o molho em espiral');btn.hidden=true;desenharMolhoUI(c,state,cores);}
+        else if(state.etapa===3){desenharCoberturaUI(c,state,cores);say('Arraste ingredientes para a pizza. Sua receita conta só o que você colocar.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.escolhidos.length;}
+        else if(state.etapa===5){say(`Trace linhas do centro até a borda para cortar ${state.corteAlvo} fatias.`);btn.hidden=true;desenharCorteUI(c,state,state.corteAlvo);}
       }
     }
     ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = performance.now(); advance(); } });
-    const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;const hazard=Math.floor(r.progress/14);if(hazard!==r.hazard&&r.progress%14>8&&r.progress%14<11){r.hazard=hazard;if(r.lane===(hazard%2)){r.hits++;r.progress=Math.max(0,r.progress-3);som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
+    const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;const hazard=Math.floor(r.progress/14);if(hazard!==r.hazard&&r.progress%14>8&&r.progress%14<11){r.hazard=hazard;if(r.lane===(hazard%2)){r.hits++;r.progress=Math.max(0,r.progress-3);som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render(now);}else if(state.etapa===4&&ui.phase==='play')render(now);ui.frame(loop); };
     render(); ui.frame(loop);
   });
 }
