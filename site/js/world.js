@@ -119,7 +119,7 @@ export function buildWorld() {
   }
 
   // 9. Landmarks reservam terreno
-  for (const L of LANDMARKS)
+  for (const L of LANDMARKS.filter(l => l.id !== 'mozer'))
     for (let y = L.y; y < L.y + L.h; y++)
       for (let x = L.x; x < L.x + L.w; x++)
         if (get(x, y) === T.GRASS || get(x, y) === T.RESTINGA) set(x, y, T.PLAZA);
@@ -128,7 +128,7 @@ export function buildWorld() {
   // Os moradores conservam seu bairro; os lotes são redistribuídos deterministicamente.
   const lots=[],lotMap=new Int32Array(MAP_W*MAP_H).fill(-1),owner=new Uint8Array(MAP_W*MAP_H),streetBlock=new Int32Array(MAP_W*MAP_H).fill(-1),bairroLots={},vias=new Uint8Array(MAP_W*MAP_H),eixo=new Uint8Array(MAP_W*MAP_H),equipamentos=[];
   let blockId=0;
-  const reserved=(x,y)=>LANDMARKS.some(l=>l!==QUARTEL&&x>=l.x-1&&x<l.x+l.w+1&&y>=l.y-1&&y<l.y+l.h+1)||(x>=33&&x<=58&&y>=41&&y<=47)||(x>=53&&y>=82&&y<=95);
+  const reserved=(x,y)=>LANDMARKS.some(l=>l!==QUARTEL&&l.id!=='mozer'&&x>=l.x-1&&x<l.x+l.w+1&&y>=l.y-1&&y<l.y+l.h+1)||(x>=33&&x<=58&&y>=41&&y<=47)||(x>=53&&y>=82&&y<=95);
   const land=(x,y)=>inb(x,y)&&x<coast[y]-1&&!reserved(x,y)&&[T.GRASS,T.STREET,T.ROAD].includes(get(x,y));
   const road=(x,y,k,dir)=>{if(!land(x,y))return false;const i=y*MAP_W+x;if(get(x,y)===T.ROAD)return true;set(x,y,T.STREET);vias[i]=vias[i]===2||k===2?2:3;eixo[i]=dir;return true;};
   for(let y=0;y<MAP_H;y++)for(let x=0;x<MAP_W;x++){const t=get(x,y);vias[y*MAP_W+x]=t===T.ROAD?1:t===T.ORLA?4:0;}
@@ -191,6 +191,13 @@ export function buildWorld() {
   for (let y=accessY-1;y<=accessY+1;y++) for (let x=21;x<rodoviaInicio(y);x++) {
     set(x,y,T.STREET);
     const i=y*MAP_W+x;vias[i]=3;eixo[i]=1;streetBlock[i]=0;
+  }
+
+  // Preserva os IDs dos lotes antigos; o restaurante só desloca casas do seu terreno.
+  const mozer = LANDMARKS.find(l => l.id === 'mozer');
+  if (mozer) {
+    for (const lot of lots) if (lot.x < mozer.x + mozer.w && lot.x + 2 > mozer.x && lot.y < mozer.y + mozer.h && lot.y + 2 > mozer.y) lot.bloqueadoMozer = true;
+    for (let y=mozer.y;y<mozer.y+mozer.h;y++) for(let x=mozer.x;x<mozer.x+mozer.w;x++) if(get(x,y)===T.GRASS) set(x,y,T.PLAZA);
   }
 
   // Coqueiros: na primeira faixa de areia, espaçados de forma determinística

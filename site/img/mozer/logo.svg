@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 880" role="img" aria-label="Mozer Pizza Delivery">
+<defs>
+  <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff3ab"/><stop offset=".24" stop-color="#f3cb61"/><stop offset=".57" stop-color="#bc7419"/><stop offset=".8" stop-color="#ffdd76"/><stop offset="1" stop-color="#9b5b12"/></linearGradient>
+  <clipPath id="disc"><circle cx="505" cy="426" r="305"/></clipPath>
+</defs>
+<circle cx="505" cy="426" r="307" fill="#080909" stroke="url(#gold)" stroke-width="24"/>
+<g clip-path="url(#disc)"><path fill="#009d53" d="M190 120h225v615H190z"/><path fill="#fffdf1" d="M415 120h180v615H415z"/><path fill="#d0090d" d="M595 120h225v615H595z"/></g>
+<g fill="none" stroke="#b70712" stroke-linecap="round" stroke-width="19"><path d="M495 92c-30-43 5-77-9-111M552 85c-19-34 25-58 6-91"/></g>
+<path d="M394 311 667 95q52 6 93 56 72 57 71 129-4 18-20 23-12 4-24-6l-12-20-371 123q-56 21-10-89Z" fill="#060707" stroke="#070707" stroke-width="25" stroke-linejoin="round"/>
+<path d="M393 318 665 111q53 12 97 65 53 50 59 108l-416 103Z" fill="#df0711" stroke="url(#gold)" stroke-width="15" stroke-linejoin="round"/>
+<path d="M665 111q55 6 97 62 49 53 59 111-23 9-43-19-37-53-114-66-28-5-53-8Z" fill="url(#gold)" stroke="#080808" stroke-width="10"/>
+<g fill="#ffd44c" stroke="#090909" stroke-width="11"><ellipse cx="608" cy="268" rx="24" ry="17"/><ellipse cx="681" cy="212" rx="26" ry="19"/><ellipse cx="730" cy="279" rx="30" ry="22"/></g>
+<text x="480" y="665" text-anchor="middle" font-size="225" font-style="italic" font-weight="bold" font-family="Brush Script MT, URW Chancery L, cursive" fill="url(#gold)" stroke="#080808" stroke-width="22" paint-order="stroke">Mozer</text>
+<text x="480" y="768" text-anchor="middle" font-size="83" font-style="italic" font-family="Georgia,serif" fill="url(#gold)" stroke="#0b0908" stroke-width="6" paint-order="stroke">Pizza Delivery</text>
+</svg>

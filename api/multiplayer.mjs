@@ -14,6 +14,7 @@ db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, recovery TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT '{}', saved INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER DEFAULT 0, peixes INTEGER DEFAULT 0, fresco INTEGER DEFAULT 0, album INTEGER DEFAULT 0, updated INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mozer_scores(week TEXT NOT NULL, account TEXT NOT NULL, name TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(week,account));
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
@@ -40,6 +41,7 @@ const secret = () => randomBytes(32).toString('base64url');
 const one = (sql,...v) => db.prepare(sql).get(...v);
 const run = (sql,...v) => db.prepare(sql).run(...v);
 const now = () => Date.now();
+const mozerWeek=()=>{const d=new Date(now()-3*3600000);const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day);return d.toISOString().slice(0,10);};
 const peers = new Map(), buckets = new Map(), assists = new Map();
 function policePosition(id) {
   const position = peers.get(id)?.state;
@@ -143,8 +145,20 @@ const server=http.createServer(async(req,res)=>{
       const me=a&&!excluido(a.id)&&one('SELECT * FROM scores WHERE account=?',a.id);const pos=me&&me[cat]>0?one(`SELECT COUNT(*)+1 n FROM scores WHERE ${filtroRanking} AND (${cat}>? OR (${cat}=? AND updated<?))`,me[cat],me[cat],me.updated).n:0;
       return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0 AND ${filtroRanking}`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
     }
+    if(p==='/api/mozer/ranking'&&req.method==='GET'){
+      const week=mozerWeek(),rows=db.prepare('SELECT account,name,points,turns FROM mozer_scores WHERE week=? ORDER BY points DESC,updated ASC LIMIT 20').all(week);
+      return reply(req,res,200,{week,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,eu:r.account===a?.id}))});
+    }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/mozer/turno'&&req.method==='POST'){
+      if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});
+      const b=await body(req);if(!Number.isInteger(b.pontos)||b.pontos<0||b.pontos>100)return reply(req,res,400,{erro:'Pontuação inválida'});
+      if(!limit('mozer:'+a.id,1,30000))return reply(req,res,429,{erro:'Aguarde o próximo turno'});
+      const week=mozerWeek(),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
+      run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,b.pontos,now());
+      return reply(req,res,200,{ok:true,week});
+    }
     if(p==='/api/chat'&&req.method==='GET'){return reply(req,res,200,{messages:historico.slice(-30)});}
     if(p==='/api/chat'&&req.method==='POST'){const b=await body(req);const result=falar(a.id,peers.get(a.id),b);return reply(req,res,result.type==='chat'?200:400,result);}
     if(p==='/api/live-map'&&req.method==='GET'){if(!limit('map:'+a.id,30,60000))return reply(req,res,429,{erro:'Aguarde antes de atualizar'});const active=[...peers.values()].map(p=>p.state).filter(p=>p&&now()-p.at<30000);return reply(req,res,200,{online:active.length,players:active.filter(p=>p.id!==a.id&&p.room==='city').map(p=>({id:p.id,nome:p.nome,nivel:p.nivel,x:Math.min(767,Math.round(p.x/8)*8),y:Math.min(1919,Math.round(p.y/8)*8)}))});}

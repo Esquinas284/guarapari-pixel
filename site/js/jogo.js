@@ -60,7 +60,7 @@ export const N_CONCHAS = 24;
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const SHIRTS = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1', '#FFFFFF', '#FF8C42', '#27AE60'];
 const LUGARES = [...LANDMARKS, ...AREAS_INFO].filter(l => !['rodovia', 'tres-ilhas', 'ilha-rasa'].includes(l.id));
-const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia',QUARTEL.id]);
+const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'mozer', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia',QUARTEL.id]);
 const L_POSTO = LANDMARKS.find(l => l.id === 'posto-saude');
 const L_RADIUM = LANDMARKS.find(l => l.id === 'radium');
 const GOTHAM_POS = L_RADIUM ? { x: (L_RADIUM.x + L_RADIUM.w - 0.5) * TS, y: (L_RADIUM.y + L_RADIUM.h) * TS + 4 } : null;
@@ -635,6 +635,7 @@ return;}
       ['vila-natal','🎄','Vila Natalina',natalStatus()==='obras'?'Em obras · inauguração dia 10/12':natalAberto()?'Aberta · caça aos presentes':'Temporada encerrada',this.w.social?.vila.entrada,12,'vilaNatal'],
       ['showroom','🚘','Concessionária','Conheça e personalize os carros',this.showroom?.entrada,13,'showroom'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
+      ['mozer','🍕','Mozer Pizza','Turno na Mozer',{x:48.5*TS,y:114*TS+4},14,'mozer'],
       ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
       ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
       ['quadro','📋','Pedidos','Entregar pedidos',lg.quadro,12,'quadro'],
@@ -706,6 +707,7 @@ return;}
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
     if (a.tipo === 'agencia') { this.evento('agencia'); return this.ui.agencia(); }
+    if (a.tipo === 'mozer') return this.ui.mozer?.();
     if (a.tipo === 'checkup') return this.ui.posto();
     if (a.tipo === 'pisteiro') {
       if (a.n.id === 'tito' && this.quests.d.ativas['varal-perocao']?.passo === 0) return this.ui.varalChoice();

@@ -218,9 +218,11 @@ export function desenharBoneco(P, x, y, o, t = 0, { walk = false, corte = null, 
   // braços (balançam) e mãos
   const ba = step > 0 ? 1 : 0, bb2 = step < 0 ? 1 : 0, manga = f === 'nenhuma' && o.estampa === 'regata' ? skin : shirt;
   if(!hideArms){p(0,6+ba,1,3,manga);p(8,6+bb2,1,3,tom(manga,-.2));p(0,9+ba,1,1,skin);p(8,9+bb2,1,1,sk2);}
+  if (f === 'mozer' && !hideArms) { p(0,9+ba,1,1,'#16171B'); p(8,9+bb2,1,1,'#16171B'); }
   const mao = o.segura && o.segura !== 'nenhum' ? o.segura : o.mao;
   if(mao&&!hideArms)desenharMao(p,mao,ba,bb2);
   // detalhes de uniforme/fantasia no peito
+  if (f === 'mozer') { p(3,7,1,1,'#E5B65C'); p(4,7,1,1,'#E5B65C'); p(3,9,4,3,'#343036'); p(3,9,4,1,'#D1A756'); p(3,10,1,2,'#D1A756'); }
   if (f === 'batman') { p(3, 7, 3, 1, '#FFD166'); p(2, 7, 1, 1, '#FFD166'); p(6, 7, 1, 1, '#FFD166'); p(4, 8, 1, 1, '#FFD166'); p(2, 10, 5, 1, '#FFD166'); }
   if (f === 'policial') { p(2, 7, 1, 1, '#FFD166'); p(4, 6, 1, 5, '#1A2A4A'); p(2, 10, 5, 1, '#1B1B1B'); }
   if (f === 'medico') { p(4, 6, 1, 5, '#CFCFCF'); p(3, 7, 1, 2, '#2E86C1'); p(5, 7, 1, 2, '#2E86C1'); p(1, 11, 7, 1, '#F4F4F4'); }

@@ -89,6 +89,8 @@ export const LANDMARKS = [
     info: 'Construída em 1677, no tempo em que a vila ainda se chamava Guaraparim. Prédio histórico: em Guarapari Pixel, ninguém pode demolir.' },
   { id: 'camara', nome: 'Câmara Municipal', x: 44, y: 100, w: 4, h: 3,
     info: 'Aqui despacha o prefeito de Guarapari Pixel, eleito pelos moradores.' },
+  { id: 'mozer', nome: 'Mozer Pizza', x: 46, y: 110, w: 5, h: 4, bh: 3,
+    info: 'Pizzaria da Praia do Morro. Entre no Turno na Mozer e prepare pizzas para os moradores.' },
   { id: 'vlt-obras', nome: 'Obras do VLT', x: 49, y: 95, w: 3, h: 3,
     info: 'Primeiro canteiro do VLT prometido por Paulo. A ligação entre as praias ainda está em obras.' },
   { id: 'fundadores', nome: 'Placa dos Fundadores', x: 34, y: 15, w: 11, h: 10,

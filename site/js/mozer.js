@@ -1,0 +1,159 @@
+import { overlay, hd, hdReset } from './minigames.js';
+import { desenharBonecoHD } from './boneco.js';
+import { request, scheduleSave } from './online.js';
+
+const sabores = [
+  { nome: 'Mussarela', itens: ['queijo'] },
+  { nome: 'Calabresa', itens: ['queijo', 'calabresa'] },
+  { nome: 'Tomatíssima', itens: ['tomate', 'calabresa'] },
+  { nome: 'Frango com catupiry', itens: ['frango', 'catupiry'] },
+  { nome: 'Portuguesa', itens: ['queijo', 'presunto', 'ovo'] },
+];
+const cores = { queijo: '#F6E7AA', calabresa: '#B83838', tomate: '#E94F40', frango: '#C99A62', catupiry: '#FFFAE8', presunto: '#E9A394', ovo: '#FFE186' };
+const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
+  const certo = pedido.itens.every(i => escolhidos.includes(i)) && escolhidos.every(i => pedido.itens.includes(i));
+  const pontos = Math.round((certo ? 35 : 5) + Math.min(12, massa) + Math.min(13, molho) + Math.max(0, 20 - Math.abs(forno - .6) * 35) + Math.min(10, cortes / corteAlvo * 10) + (delivery ? 5 : 0) + Math.max(0, 5 - Math.max(0, tempo - 75) / 12) - Math.min(15, batidas * 3));
+  return { pontos: clamp(pontos, 0, 100), estrelas: clamp(Math.ceil(pontos / 20), 1, 5), certo };
+}
+
+// O desenho do turno usa o mesmo boneco do jogo, com uniforme temporário.
+export function uniformeMozer(look = {}) {
+  return { ...look, fantasia: 'mozer', supportSkin: null, skinPresente: 'normal', shirt: '#18191C', estampa: 'lisa', pants: '#202025', hatT: 'bandana', hatColor: '#D63838', acc: 'nenhum' };
+}
+
+const progresso=()=>{try{const p=JSON.parse(localStorage.getItem('gp_mozer')||'{}');return {xp:Math.max(0,Number(p.xp)||0),turnos:Math.max(0,Number(p.turnos)||0)};}catch{return {xp:0,turnos:0};}};
+export const nivelMozer=xp=>clamp(1+Math.floor(Math.sqrt(Math.max(0,xp)/80)),1,10);
+function salvarTurno(result){const p=progresso();p.xp+=Math.max(8,Math.round(result.pontos*.7));p.turnos++;localStorage.setItem('gp_mozer',JSON.stringify(p));scheduleSave();return {...p,nivel:nivelMozer(p.xp)};}
+function cozinha(c){
+  const wall=c.createLinearGradient(0,27,0,190);wall.addColorStop(0,'#3C2B29');wall.addColorStop(.65,'#59372B');wall.addColorStop(1,'#221B20');c.fillStyle=wall;c.fillRect(0,27,300,163);
+  c.fillStyle='#170F13';c.fillRect(0,27,300,34);c.fillStyle='#A7683C';c.fillRect(0,58,300,3);
+  for(let x=12;x<290;x+=48){c.fillStyle='#7F4A35';c.fillRect(x,34,34,15);c.fillStyle='#C78A54';c.fillRect(x+4,32,25,3);}
+  const wood=c.createLinearGradient(0,139,0,190);wood.addColorStop(0,'#B27B4F');wood.addColorStop(.25,'#7C4933');wood.addColorStop(1,'#3F2928');c.fillStyle=wood;c.fillRect(0,139,300,51);
+  for(let x=0;x<300;x+=43){c.fillStyle='rgba(255,216,146,.08)';c.fillRect(x,151,2,37);}
+  c.fillStyle='rgba(255,238,201,.09)';for(let i=0;i<16;i++){const x=(i*89)%300,y=146+(i*37)%43;c.beginPath();c.arc(x,y,.6+(i%3)*.4,0,7);c.fill();}
+}
+function pizza(c,state){
+  c.save();c.shadowColor='#120B10';c.shadowBlur=15;c.shadowOffsetY=8;c.fillStyle='#36201E';c.beginPath();c.ellipse(150,108,69,61,0,0,7);c.fill();c.restore();
+  const crust=c.createRadialGradient(140,85,8,150,103,64);crust.addColorStop(0,'#FFE0A0');crust.addColorStop(.78,'#E3A95A');crust.addColorStop(1,'#92502B');c.fillStyle=crust;c.beginPath();c.arc(150,103,64,0,7);c.fill();
+  c.fillStyle=state.etapa>=2?'#B33D2B':'#F8DCAB';c.beginPath();c.arc(150,103,55,0,7);c.fill();
+  if(state.etapa===2)for(const n of state.molho){const a=(n+.5)*Math.PI/6;c.fillStyle='#D44A32';c.beginPath();c.ellipse(150+28*Math.cos(a),103+28*Math.sin(a),20,12,a,0,7);c.fill();}
+  if(state.etapa>=3)for(const q of state.postos){c.fillStyle=cores[q.item];c.shadowColor=cores[q.item];c.shadowBlur=3;c.beginPath();c.arc(q.x,q.y,5,0,7);c.fill();}c.shadowBlur=0;
+}
+export function rotaMozer(world,home){
+  if(!world?.vias||!home)return [];
+  const W=96,H=240,road=i=>world.vias[i]>0;
+  const nearest=(x,y)=>{let best=-1,dist=Infinity;for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){const xx=x+dx,yy=y+dy,i=yy*W+xx;if(xx<0||xx>=W||yy<0||yy>=H||!road(i))continue;const d=Math.abs(dx)+Math.abs(dy);if(d<dist){dist=d;best=i;}}return best;};
+  const start=nearest(48,114),goal=nearest(home.x,home.y);if(start<0||goal<0)return [];
+  const prev=new Int32Array(W*H).fill(-1),queue=new Int32Array(W*H);let head=0,tail=0;queue[tail++]=start;prev[start]=start;
+  while(head<tail&&prev[goal]<0){const i=queue[head++],x=i%W,y=Math.floor(i/W);for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const xx=x+dx,yy=y+dy,j=yy*W+xx;if(xx<0||xx>=W||yy<0||yy>=H||prev[j]>=0||!road(j))continue;prev[j]=i;queue[tail++]=j;}}
+  if(prev[goal]<0)return [];
+  const path=[];for(let i=goal;i!==start;i=prev[i])path.push({x:i%W,y:Math.floor(i/W)});path.push({x:start%W,y:Math.floor(start/W)});return path.reverse();
+}
+
+export function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {} } = {}) {
+  return new Promise(resolve => {
+    const ui = overlay('🍕 Turno na Mozer', 'COMEÇAR', { ready: true, pause: true });
+    ui.el.classList.add('mozerGame');
+    const c = hd(ui), cv = ui.cv, msg = ui.el.querySelector('.mgmsg'), btn = ui.el.querySelector('.mgbtn');
+    const nomes = moradores.filter(m => m?.u && m?.s !== 'ilha_rasa');
+    const cliente = nomes.length ? nomes[Math.floor(Math.random() * nomes.length)] : null;
+    const nivel=nivelMozer(progresso().xp);
+    const disponiveis=sabores.slice(0,clamp(2+Math.floor(nivel/2),2,sabores.length));
+    const pedido = { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
+    const charada = pedido.nome === 'Tomatíssima' && Math.random() < .6;
+    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
+    const etapas = ['PEDIDO', 'MASSA', 'MOLHO', 'COBERTURA', 'FORNO A LENHA', 'CORTE', 'ENTREGA'];
+    const order = (charada ? 'Quero uma bem vermelha!' : `Quero ${pedido.nome}!`) + (pedido.gigante ? ' GIGANTE, 24 fatias.' : '');
+    const safeUser = cliente ? '@' + cliente.u.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
+    const say = s => { msg.textContent = s; };
+    const advance = () => { state.etapa++; som('concha'); render(); };
+    const finish = () => {
+      if (state.fim) return;
+      state.fim = true;
+      const result = pontuarMozer({ pedido, escolhidos: state.escolhidos, massa: state.massa.size, molho: state.molho.size / 12 * 13, forno: state.forno, cortes: state.cortes.size, corteAlvo: pedido.gigante ? 24 : 8, tempo: (performance.now() - state.inicio) / 1000, delivery: state.delivery, batidas:state.corrida?.hits||0 });
+      const prog=salvarTurno(result);recompensa(result);
+      say(`${'⭐'.repeat(result.estrelas)}${'☆'.repeat(5-result.estrelas)} · ${result.pontos} pontos · pizzaiolo nível ${prog.nivel}`);
+      render();
+      ui.result(() => ui.el.querySelector('.mgx').click());
+      request('/api/mozer/turno',{method:'POST',body:JSON.stringify({pontos:result.pontos})}).then(()=>request('/api/mozer/ranking')).then(r=>{if(!ui.el.isConnected)return;const me=r.top.find(x=>x.eu);say(`${result.pontos} pontos · nível ${prog.nivel} · ${me?'#'+me.pos+' no ranking da semana':'ranking da semana aberto'}`);}).catch(()=>{});
+      const share = document.createElement('button');
+      share.className = 'mgGate'; share.textContent = 'Compartilhar resultado';
+      share.onclick = async () => {
+        const text = `Fiz ${result.pontos} pontos no Turno na Mozer 🍕 Guarapari Pixel`;
+        if (navigator.share) { try { await navigator.share({ text, url: location.origin }); } catch {} }
+        else { try { await navigator.clipboard.writeText(`${text} ${location.origin}`); say('Resultado copiado para compartilhar.'); } catch {} }
+      };
+      btn.before(share);
+      const rank=document.createElement('button');rank.className='mgGate';rank.textContent='🏆 Pizzaiolos da semana';
+      rank.onclick=()=>request('/api/mozer/ranking').then(r=>say(r.top.length?r.top.slice(0,3).map(x=>`#${x.pos} ${x.nome} ${x.pontos} pts`).join(' · '):'Primeiro turno da semana!')).catch(()=>say('Ranking indisponível agora. Seu turno ficou salvo.'));
+      btn.before(rank);
+    };
+    ui.el.querySelector('.mgx').onclick = () => { ui.close(); resolve(state.fim); };
+    btn.onclick = () => { if (state.fim) { ui.el.querySelector('.mgx').click(); return; } if (state.etapa === 0) { state.inicio = performance.now(); advance(); } else if (state.etapa === 3 && state.escolhidos.length) advance(); else if (state.etapa === 4) { state.forno = (performance.now() - state.fornoInicio) / 6000; advance(); } else if (state.etapa === 6 && !state.corrida) finish(); };
+    const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX-r.left)*300/r.width, y: (e.clientY-r.top)*190/r.height }; };
+    const touch = e => {
+      if (ui.phase !== 'play' || state.fim || state.etapa === 0) return;
+      e.preventDefault(); const p = pos(e), a = Math.atan2(p.y - 103, p.x - 150), sector = (Math.floor((a + Math.PI) / (Math.PI * 2) * 12) + 12) % 12;
+      if (state.etapa === 1 || state.etapa === 2) {
+        if (Math.hypot(p.x - 150, p.y - 103) < 70) (state.etapa === 1 ? state.massa : state.molho).add(sector);
+        if ((state.etapa === 1 ? state.massa : state.molho).size >= 9) advance();
+      } else if (state.etapa === 3) {
+        if (p.y > 150) { const item = Object.keys(cores)[Math.floor(p.x / (300 / Object.keys(cores).length))]; if (item && !state.escolhidos.includes(item)) state.escolhidos.push(item); }
+        else if (Math.hypot(p.x - 150, p.y - 103) < 62 && state.escolhidos.length) state.postos.push({ x:p.x,y:p.y, item:state.escolhidos.at(-1) });
+      } else if (state.etapa === 5) { if (Math.hypot(p.x - 150,p.y - 103) < 62) state.cortes.add(Math.floor((a + Math.PI) / (Math.PI * 2) * (pedido.gigante ? 24 : 8))); if (state.cortes.size >= (pedido.gigante ? 24 : 8)) advance(); }
+      else if (state.etapa === 6) {
+        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);state.corrida={lane:1,progress:0,last:performance.now(),hits:0,distance:clamp(path.length||Math.hypot((home?.x||55)-48,(home?.y||125)-114),15,110),home,path};som('motor');} } }
+        else state.corrida.lane=p.x<150?0:1;
+      }
+      render();
+    };
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); touch(e); });
+    cv.addEventListener('pointermove', e => { if (e.buttons) touch(e); });
+    function render() {
+      if (!ui.el.isConnected) return;
+      hdReset(c); c.fillStyle = '#0B1730'; c.fillRect(0,0,300,190);
+      c.fillStyle = '#241D20'; c.fillRect(0,0,300,27); c.fillStyle = '#FFD166'; c.font = 'bold 12px Montserrat,sans-serif'; c.textAlign='center'; c.fillText('MOZER · ' + (state.fim ? 'FIM DO TURNO' : etapas[state.etapa]),150,18);
+      cozinha(c);
+      if (state.etapa === 0 || state.fim) {
+        c.fillStyle='rgba(10,20,31,.9)';c.fillRect(15,38,270,134);
+        if(marca.complete&&marca.naturalWidth){c.save();c.shadowColor='#FFB14B';c.shadowBlur=10;c.drawImage(marca,18,52,88,81);c.restore();}else{c.save();c.translate(65,151);c.scale(4.5,4.5);desenharBonecoHD(c,0,0,uniformeMozer(look),0);c.restore();}
+        c.fillStyle='#fff'; c.font='bold 12px Montserrat,sans-serif'; c.fillText(state.fim?'SELFIE DO PIZZAIOLO':safeUser,205,77);
+        c.fillStyle='#FFD166'; c.font='11px Montserrat,sans-serif'; c.fillText(state.fim?'Polo preta · bandana vermelha':order,205,103);
+        c.fillStyle='#fff'; c.fillText(state.fim?'Compartilhe seu turno!':`NÍVEL ${nivel} · toque em COMEÇAR`,205,129);
+      } else if (state.etapa === 4) {
+        if (!state.fornoInicio) state.fornoInicio = performance.now();
+        c.fillStyle='#3A2421';c.fillRect(35,39,230,120);const glow=c.createRadialGradient(150,123,5,150,123,72);glow.addColorStop(0,'#FFE9A0');glow.addColorStop(.55,'#ED6B2A');glow.addColorStop(1,'#54261E');c.fillStyle=glow;c.beginPath();c.arc(150,124,59,Math.PI,0);c.fill();
+        c.fillStyle='#231B1C';c.beginPath();c.arc(150,125,43,Math.PI,0);c.fill();c.fillStyle='#EAA75A';c.beginPath();c.ellipse(150,134,31,10,0,0,7);c.fill();
+        for(let i=0;i<8;i++){const t=performance.now()*.001,xx=109+i*13,yy=118-((t*17+i*21)%58);c.fillStyle=i%2?'#FFCA6D':'#E65C27';c.beginPath();c.arc(xx,yy,1.5+i%3,0,7);c.fill();}
+        c.fillStyle='#FFD166'; c.fillRect(40,164,220,10); c.fillStyle='#49AA70'; c.fillRect(152,164,40,10);
+        const t = clamp((performance.now()-state.fornoInicio)/6000,0,1); c.fillStyle='#fff'; c.fillRect(40+t*220,160,3,18);
+        say('Tire a pizza quando o marcador entrar na faixa verde.'); btn.textContent='TIRAR DO FORNO'; btn.hidden=false;
+      } else if (state.etapa === 6) {
+        if(!state.corrida){
+          c.fillStyle='#15202D';c.fillRect(15,45,270,115);c.fillStyle='#fff';c.font='bold 13px Montserrat,sans-serif';c.fillText('Como vai entregar?',150,75);
+          c.fillStyle='#FFD166';c.fillRect(22,93,118,43);c.fillRect(160,93,118,43);c.fillStyle='#0B1730';c.fillText('BALCÃO',81,119);c.fillText('MOTO → CASA',219,119);
+          say('Balcão ou moto até a casa do morador?');btn.hidden=true;
+        }else{
+          const r=state.corrida;c.fillStyle='#385E45';c.fillRect(0,27,300,163);c.fillStyle='#454C56';c.fillRect(68,27,164,163);
+          c.strokeStyle='#F9E3A1';c.lineWidth=2;c.setLineDash([10,9]);c.beginPath();c.moveTo(150,28);c.lineTo(150,190);c.stroke();c.setLineDash([]);
+          for(let i=0;i<3;i++){const yy=((i*62+r.progress*7)%220)-30;const lane=(i+Math.floor(r.progress/14))%2;c.fillStyle='#263847';c.fillRect(lane?174:91,yy,30,20);c.fillStyle='#E63946';c.fillRect(lane?177:94,yy+3,24,14);}
+          c.fillStyle='#101924';c.fillRect(r.lane?181:96,139,24,27);c.fillStyle='#D93238';c.fillRect(r.lane?184:99,143,18,17);c.fillStyle='#F9C75F';c.fillRect(r.lane?188:103,136,10,9);
+          c.fillStyle='#142331';c.fillRect(10,38,280,27);c.fillStyle='#FFD166';c.font='bold 10px Montserrat,sans-serif';c.fillText(`MOZER → ${safeUser} · ${Math.round(r.progress/r.distance*100)}%`,150,55);
+          if(world&&r.path.length){const spot=r.path[Math.min(r.path.length-1,Math.floor(r.progress/r.distance*r.path.length))];c.fillStyle='#132535';c.fillRect(240,68,53,53);for(let yy=-3;yy<=3;yy++)for(let xx=-3;xx<=3;xx++){const v=world.get(spot.x+xx,spot.y+yy);c.fillStyle=v===11||v===12?'#83929A':v===13?'#D9C5A6':v<=2?'#439FBA':'#4E7852';c.fillRect(245+(xx+3)*6,73+(yy+3)*6,6,6);}c.fillStyle='#FFD166';c.beginPath();c.arc(266,94,3,0,7);c.fill();}
+          c.fillStyle='#0B1730';c.fillRect(15,163,60,23);c.fillRect(225,163,60,23);c.fillStyle='#fff';c.fillText('← ESQ',45,178);c.fillText('DIR →',255,178);
+          say('Toque à esquerda ou direita para desviar do trânsito.');btn.hidden=true;
+        }
+      } else {
+        pizza(c,state);
+        if(state.etapa===3){Object.entries(cores).forEach(([item,col],i)=>{c.fillStyle=col;c.fillRect(i*42.85+2,153,39,30);c.fillStyle='#0B1730';c.font='bold 7px sans-serif';c.fillText(item.slice(0,7),i*42.85+21,172);});say('Toque nos ingredientes; toque na pizza para distribuir.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.escolhidos.length;}
+        else if(state.etapa===5){c.strokeStyle='#5C3527';for(const n of state.cortes){const a=n*Math.PI*2/(pedido.gigante?24:8)-Math.PI;c.beginPath();c.moveTo(150,103);c.lineTo(150+54*Math.cos(a),103+54*Math.sin(a));c.stroke();}say(`Corte em ${pedido.gigante?24:8} fatias: toque nas direções ao redor da pizza.`);btn.hidden=true;}
+        else {say(state.etapa===1?'Passe o dedo em círculo para abrir a massa.':'Espalhe o molho por todo o disco.');btn.hidden=true;}
+      }
+    }
+    ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = performance.now(); advance(); } });
+    const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;const hazard=Math.floor(r.progress/14);if(hazard!==r.hazard&&r.progress%14>8&&r.progress%14<11){r.hazard=hazard;if(r.lane===(hazard%2)){r.hits++;r.progress=Math.max(0,r.progress-3);som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
+    render(); ui.frame(loop);
+  });
+}
