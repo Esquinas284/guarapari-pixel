@@ -123,7 +123,7 @@ function roadView(c,s,world,now){
  const angle=Math.atan2(next.y-p.y,next.x-p.x)+Math.PI/2;
  c.save();c.translate(CX,CY);c.rotate(angle);oval(c,2,3,12,20,'#333b35');rect(c,-4,-20,8,11,'#23292b');rect(c,-4,11,8,12,'#23292b');rect(c,-7,-12,14,26,'#b7392d');rect(c,-10,-10,20,3,'#252a2e');oval(c,0,-3,6,7,'#e7ad75');oval(c,0,-6,7,6,'#23292b');rect(c,-9,6,18,14,'#e9d2a0');rect(c,-7,8,14,10,'#a63127');words(c,'M',0,16,8);c.restore();
  rect(c,10,10,340,39,'#263b32');words(c,'Entrega • '+Math.round(100*d.distance/Math.max(1,path.length-1))+'%',180,27,14);words(c,'Destino: '+s.user.slice(0,24),180,42,11);
- if(d.wait){rect(c,77,236,206,40,'#263b32');words(c,'Vire '+d.wait.label,180,260,16,'#ffdb7d');}
+ if(d.controls){for(const button of [d.controls.a,d.controls.b]){const active=d.wait?.key===button.dataset.direction;button.classList.toggle('active',active);button.dataset.turn=active?'required':'optional';button.disabled=!d.wait;}}if(d.wait){rect(c,77,236,206,40,'#263b32');words(c,'Vire '+d.wait.label,180,260,16,'#ffdb7d');}
  else words(c,'Siga a rota dourada',180,298,14);
 }
 export function avaliarTurnoMozer(s,pedido,cutGoal=4,elapsed=0){
@@ -171,8 +171,8 @@ export function turnoMozer({moradores=[],world=null,look={},som=()=>{},recompens
  function deliveryTools(){
   tools.replaceChildren();buttons.length=0;
   const d=s.delivery;
-  const turn=(key)=>{if(!d.wait)return;if(key===d.wait.key){d.lastTurn=d.wait.index;d.wait=null;som('concha');}else{d.hits++;som('erro');}render(gameNow());};
-  const a=tool('← Esquerda',()=>turn('left'),{wide:true}),b=tool('Direita →',()=>turn('right'),{wide:true});
+  const turn=(key)=>{if(!d.wait)return;if(key===d.wait.key){d.lastTurn=d.wait.index;d.wait=null;say('Segure para acelerar; siga a rota dourada.');som('concha');}else{d.hits++;som('erro');}render(gameNow());};
+  const a=tool('← Esquerda',()=>turn('left'),{wide:true}),b=tool('Direita →',()=>turn('right'),{wide:true});a.dataset.direction='left';b.dataset.direction='right';
   const throttle=tool('Segure para acelerar',()=>{},{wide:true});throttle.style.gridColumn='span 4';
   throttle.onpointerdown=e=>{if(ui.phase!=='play')return;e.preventDefault();try{throttle.setPointerCapture(e.pointerId);}catch{}d.moving=true;};
   const release=()=>{d.moving=false;};
@@ -237,10 +237,10 @@ export function turnoMozer({moradores=[],world=null,look={},som=()=>{},recompens
   if(ui.phase==='play'&&s.stage===4){s.bake+=dt;render(now);if(s.bake>=13)go(5);}
   if(ui.phase==='play'&&s.stage===7&&s.delivery){const d=s.delivery;if(d.moving&&!d.wait){
     const idx=Math.floor(d.distance),p=d.path[idx],n=d.path[idx+1],prev=d.path[idx-1];
-    if(prev&&n&&d.lastTurn!==idx){const cross=(p.x-prev.x)*(n.y-p.y)-(p.y-prev.y)*(n.x-p.x);if(cross){d.wait={index:idx,key:cross>0?'right':'left',label:cross>0?'à direita':'à esquerda'};}}
+    if(prev&&n&&d.lastTurn!==idx){const cross=(p.x-prev.x)*(n.y-p.y)-(p.y-prev.y)*(n.x-p.x);if(cross){d.wait={index:idx,key:cross>0?'right':'left',label:cross>0?'à direita':'à esquerda'};say('Cruzamento: vire '+d.wait.label+'.');}}
     if(!d.wait)d.distance=Math.min(d.path.length-1,Math.min(idx+1,d.distance+dt*5));
     if(d.distance>=d.path.length-1){s.delivered=true;som('missao');finish();return;}
-   }render(now);}
+   }if(d.moving||d.wait)render(now);}
   ui.frame(loop);
  }
  layout();render(gameNow());ui.frame(loop);
