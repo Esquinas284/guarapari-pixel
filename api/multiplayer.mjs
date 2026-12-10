@@ -59,7 +59,7 @@ function publicMozer(id){const p=mozerProfile(id),day=mozerDay(),d=one('SELECT t
 const peers = new Map(), buckets = new Map(), assists = new Map(), mozerTrips=new Map();
 function observeMozerTrip(id,pos,mode,t){const trip=mozerTrips.get(id);if(!trip||trip.done||t-trip.created>7200000||pos.room!=='city'||mode!=='moto')return;
  const current=trip.path[trip.index],near=p=>Math.hypot(pos.x-p.x,pos.y-p.y)<=13;
- if(!trip.started){if(!near(trip.path[0]))return;trip.started=t;trip.last={x:pos.x,y:pos.y,at:t};return;}
+ if(!trip.started){if(!near(trip.path[0]))return;trip.started=t;trip.last={x:pos.x,y:pos.y,at:t};if(trip.path.length===1)trip.done=true;return;}
  const last=trip.last,d=Math.hypot(pos.x-last.x,pos.y-last.y),dt=(t-last.at)/1000;if(dt<=0||d>Math.max(18,dt*125+8))return;
  let idx=trip.index;for(let i=trip.index;i<Math.min(trip.path.length,trip.index+5);i++){if(near(trip.path[i]))idx=i;}
  if(idx===trip.index&&!near(current))return;trip.index=idx;trip.last={x:pos.x,y:pos.y,at:t};trip.travel+=d;
@@ -168,7 +168,7 @@ const server=http.createServer(async(req,res)=>{
       return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0 AND ${filtroRanking}`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
     }
     if(p==='/api/mozer/ranking'&&req.method==='GET'){
-      const week=mozerWeek(),kind=new URL(req.url,'http://localhost').searchParams.get('kind')||'quality';const order={quality:'CAST(s.points AS REAL)/MAX(s.turns,1) DESC,s.turns DESC',best:'COALESCE(q.best,0) DESC,s.points DESC',delivery:'CAST(q.delivery_total AS REAL)/MAX(q.deliveries,1) DESC,q.deliveries DESC',total:'s.points DESC,s.turns DESC'}[kind]||'s.points DESC';const filter=kind==='quality'?' AND s.turns>=3':kind==='delivery'?' AND q.deliveries>=3':'';
+      const week=mozerWeek(),kindRaw=new URL(req.url,'http://localhost').searchParams.get('kind'),kind=['quality','best','delivery','total'].includes(kindRaw)?kindRaw:'quality';const order={quality:'CAST(s.points AS REAL)/MAX(s.turns,1) DESC,s.turns DESC',best:'COALESCE(q.best,0) DESC,s.points DESC',delivery:'CAST(q.delivery_total AS REAL)/MAX(q.deliveries,1) DESC,q.deliveries DESC',total:'s.points DESC,s.turns DESC'}[kind]||'s.points DESC';const filter=kind==='quality'?' AND s.turns>=3':kind==='delivery'?' AND q.deliveries>=3':'';
       const rows=db.prepare('SELECT s.*,COALESCE(q.best,0) best,COALESCE(q.perfect,0) perfect,COALESCE(q.delivery_total,0) delivery_total,COALESCE(q.deliveries,0) deliveries FROM mozer_scores s LEFT JOIN mozer_weekly_quality q ON s.week=q.week AND s.account=q.account WHERE s.week=?'+filter+' ORDER BY '+order+',s.updated ASC LIMIT 20').all(week);
       return reply(req,res,200,{week,kind,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,media:Math.round(r.points/Math.max(1,r.turns)),recorde:r.best,perfeitas:r.perfect,delivery:Math.round(r.delivery_total/Math.max(1,r.deliveries)),entregas:r.deliveries,eu:r.account===a?.id}))});
     }
@@ -193,7 +193,7 @@ const server=http.createServer(async(req,res)=>{
       if(!turn||pos?.room!=='place:mozer'||now()-pos.at>8000)return reply(req,res,409,{erro:'Entre na Mozer conectado para registrar a entrega'});
       if(!Array.isArray(b.path)||!b.path.length||b.path.length>1600||b.path.some((p,i)=>!Number.isInteger(p?.x)||!Number.isInteger(p?.y)||p.x<0||p.x>=96||p.y<0||p.y>=240||(i>0&&Math.abs(p.x-b.path[i-1].x)+Math.abs(p.y-b.path[i-1].y)!==1))||Math.abs(b.path[0].x-48)>7||Math.abs(b.path[0].y-114)>7)return reply(req,res,400,{erro:'Rota de entrega inválida'});
       const path=b.path.map(p=>({x:p.x*8+4,y:p.y*8+4}));if(new Set(b.path.map(p=>p.x+','+p.y)).size!==path.length)return reply(req,res,400,{erro:'Rota contém retorno inválido'});
-      mozerTrips.set(a.id,{id:b.id,path,created:now(),index:0,started:0,last:null,travel:0,done:path.length===1});
+      mozerTrips.set(a.id,{id:b.id,path,created:now(),index:0,started:0,last:null,travel:0,done:false});
       return reply(req,res,200,{ok:true});
     }
     if(p==='/api/mozer/turno'&&req.method==='POST'){
