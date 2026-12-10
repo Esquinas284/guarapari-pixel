@@ -33,10 +33,11 @@ test('identity, atomic save, ranking, recovery, transfer, restart and isolated m
     const resumed=(await req('/api/mozer/start',a.token,{})).body;assert.equal(resumed.id,ta.id);assert.equal(resumed.resumed,true);
     const proof=(t,delivery)=>({rules:3,id:t.id,massa:12,molho:12,forno:.6,cortes:t.pedido.gigante?24:8,tempo:8,delivery,batidas:0,embalado:true,stages:[.5,1,2,5.6,6.2,7,8],postos:t.pedido.itens.flatMap(item=>Array.from({length:8},(_,i)=>{const ang=(i+.5)*Math.PI/4;return {item,x:150+34*Math.cos(ang),y:103+34*Math.sin(ang)};}))});
     assert.equal((await req('/api/mozer/turno',b.token,proof(ta,true))).status,404);
+    assert.equal((await req('/api/mozer/delivery/start',a.token,{id:ta.id,path:[{x:48,y:114}]})).status,409);
     await new Promise(r=>setTimeout(r,8100));
     assert.equal((await req('/api/mozer/turno',a.token,{...proof(ta,true),massa:9})).status,400);
     assert.equal((await req('/api/mozer/turno',a.token,{...proof(ta,true),postos:[{item:'queijo',x:999,y:999}]})).status,400);
-    const pa=await req('/api/mozer/turno',a.token,proof(ta,true));assert.equal(pa.status,200);assert.equal(pa.body.pontos,100);assert.equal(pa.body.profile.turnos,1);assert.equal(pa.body.profile.nivel,2);
+    const pa=await req('/api/mozer/turno',a.token,proof(ta,true));assert.equal(pa.status,200);assert.equal(pa.body.pontos,100);assert.equal(pa.body.profile.turnos,1);assert.equal(pa.body.profile.nivel,2);assert.equal(pa.body.deliveryVerified,false);assert.equal(pa.body.entrega,null);
     const again=await req('/api/mozer/turno',a.token,proof(ta,true));assert.deepEqual(again.body,pa.body);
     const pb=await req('/api/mozer/turno',b.token,proof(tb,false));assert.equal(pb.body.pontos,100);assert.equal(pb.body.entrega,null);
     const mozer=await req('/api/mozer/ranking?kind=total',b.token);assert.deepEqual(mozer.body.top.map(x=>x.pontos),[100,100]);assert.equal(mozer.body.top.find(x=>x.eu).turnos,1);
