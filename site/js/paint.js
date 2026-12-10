@@ -618,11 +618,14 @@ export function assignHomes(world, moradores, fundadosIniciais) {
     const occupiedLegacy = new Set(lots.length ? list.map((_, i) => lots[i % lots.length]).filter(l => !l.bloqueadoMozer) : []);
     const spare = lots.filter(l => !l.bloqueadoMozer && !occupiedLegacy.has(l));
     let moved = 0;
+    const validLots=lots.filter(l=>!l.bloqueadoMozer), floors=new Map();
     list.forEach((m, i) => {
       if (!lots.length) { m.home = null; return; }
       const legacy = lots[i % lots.length];
-      const lot = legacy.bloqueadoMozer ? (spare[moved++ % spare.length] || lots.find(l => !l.bloqueadoMozer)) : legacy;
-      m.home = lot; m.andar = Math.floor(i / lots.length) + 1; m.fila = false;
+      const lot = legacy.bloqueadoMozer ? (spare.length?spare[moved++ % spare.length]:validLots.length?validLots[moved++ % validLots.length]:null) : legacy;
+      if(!lot){m.home=null;m.fila=true;return;}
+      const andar=(floors.get(lot.id)||0)+1;floors.set(lot.id,andar);
+      m.home = lot; m.andar = andar; m.fila = false;
       (lot.moradores ||= []).push(m);
     });
   }
