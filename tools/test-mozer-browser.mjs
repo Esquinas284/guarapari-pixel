@@ -26,7 +26,7 @@ try{
  await page.evaluate(async()=>{const {turnoMozer}=await import('./js/mozer.js');const {buildWorld}=await import('./js/world.js');turnoMozer({moradores:[{u:'morador_teste',home:{x:50,y:125}}],world:buildWorld(),look:{skin:'#DAA979',hair:'#2B2625'},som:()=>{}});});
  console.log('turno aberto');
  const snap=async name=>{await page.screenshot({path:path.join(output,name+'.png')});};
- const tap=async(x,y)=>{await page.locator('#mg canvas').scrollIntoViewIfNeeded();const r=await page.locator('#mg canvas').boundingBox();await page.touchscreen.tap(r.x+x*r.width/300,r.y+y*r.height/190);};
+ const tap=async(x,y)=>{await page.locator('#mg .mgbox > canvas').scrollIntoViewIfNeeded();const r=await page.locator('#mg .mgbox > canvas').boundingBox();await page.touchscreen.tap(r.x+x*r.width/300,r.y+y*r.height/190);};
  await page.locator('#mg .mozerTicket').waitFor({state:'visible'});
  await snap('01-pedido');await page.locator('#mg .mgbox > .mgGate').first().click();
  for(let stage=0;stage<2;stage++){for(let i=0;i<12;i++){const a=(i+.5)*Math.PI*2/12;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}await snap(stage?'03-molho':'02-massa');}
@@ -34,11 +34,12 @@ try{
  for(const item of ingredients){await page.locator('[data-ingrediente="'+item+'"]').click();for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;await tap(150+34*Math.cos(a),103+34*Math.sin(a));}}
  await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3500);await snap('05-forno');await page.locator('#mg .mgbtn').click();
  const n=ticket.includes('24 fatias')?24:8;
- const canvas=page.locator('#mg canvas');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
+ const canvas=page.locator('#mg .mgbox > canvas');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
  for(let i=0;i<n/2;i++){const a=i*Math.PI*2/n,x=60*Math.cos(a),y=60*Math.sin(a);await page.mouse.move(box.x+(150+x)*box.width/300,box.y+(103+y)*box.height/190);await page.mouse.down();await page.mouse.move(box.x+(150-x)*box.width/300,box.y+(103-y)*box.height/190,{steps:8});await page.mouse.up();}
- await snap('06-embalagem');await page.getByText('FECHAR CAIXA',{exact:true}).click();await snap('07-entrega');await tap(80,110);
+ await snap('06-embalagem');await page.getByText('FECHAR CAIXA',{exact:true}).click();await snap('07-entrega');await page.waitForTimeout(1500);await page.getByRole('button',{name:'Servir no balcão'}).click();
  await page.getByText('Compartilhar resultado',{exact:true}).waitFor({state:'visible'});
- await page.getByText(/ranking confirmado/).waitFor({state:'visible',timeout:20000});
- await snap('07-resultado');
+ await snap('08-resultado-preconfirmacao');
+ try{await page.getByText(/ranking confirmado/).waitFor({state:'visible',timeout:20000});}catch(e){console.log('Resultado:',await page.locator('#mg .mgmsg').innerText());throw e;}
+ await snap('09-resultado');
  assert.equal(errors.length,0,errors.join('\n'));console.log(JSON.stringify({ok:true,route:checks.route,capturas:output}));
 }finally{if(browser)await browser.close();web.kill();api.kill();await rm(db,{recursive:true,force:true});}
