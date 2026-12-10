@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, recovery TEXT UNIQUE NO
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER DEFAULT 0, peixes INTEGER DEFAULT 0, fresco INTEGER DEFAULT 0, album INTEGER DEFAULT 0, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mozer_scores(week TEXT NOT NULL, account TEXT NOT NULL, name TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(week,account));
+CREATE TABLE IF NOT EXISTS mozer_turns(id TEXT PRIMARY KEY, account TEXT NOT NULL, recipe TEXT NOT NULL, created INTEGER NOT NULL, result TEXT);
+CREATE INDEX IF NOT EXISTS mozer_turns_account ON mozer_turns(account,created);
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
@@ -151,13 +153,41 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/mozer/start'&&req.method==='POST'){
+      if(!limit('mozer-start:'+a.id,6,60000))return reply(req,res,429,{erro:'Aguarde antes de iniciar outro turno'});
+      const recipes=[{nome:'Mussarela',itens:['queijo']},{nome:'Calabresa',itens:['queijo','calabresa']},{nome:'Tomatíssima',itens:['tomate','calabresa']},{nome:'Frango com catupiry',itens:['frango','catupiry']},{nome:'Portuguesa',itens:['queijo','presunto','ovo']}];
+      const total=one('SELECT COALESCE(SUM(points),0) n FROM mozer_scores WHERE account=?',a.id).n;
+      const nivel=Math.min(10,1+Math.floor(Math.sqrt(Math.max(0,total*.7)/80)));
+      const allowed=Math.min(recipes.length,2+Math.floor(nivel/2));
+      const pedido={...recipes[Math.floor(Math.random()*allowed)],gigante:nivel>=6&&Math.random()<.15};
+      const id=randomUUID();run('DELETE FROM mozer_turns WHERE account=? AND result IS NULL',a.id);
+      run('DELETE FROM mozer_turns WHERE created<? AND result IS NULL',now()-3600000);
+      run('INSERT INTO mozer_turns(id,account,recipe,created) VALUES(?,?,?,?)',id,a.id,JSON.stringify(pedido),now());
+      return reply(req,res,200,{id,pedido,nivel});
+    }
     if(p==='/api/mozer/turno'&&req.method==='POST'){
-      if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});
-      const b=await body(req);if(!Number.isInteger(b.pontos)||b.pontos<0||b.pontos>100)return reply(req,res,400,{erro:'Pontuação inválida'});
-      if(!limit('mozer:'+a.id,1,30000))return reply(req,res,429,{erro:'Aguarde o próximo turno'});
-      const week=mozerWeek(),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
-      run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,b.pontos,now());
-      return reply(req,res,200,{ok:true,week});
+      const b=await body(req);
+      if(typeof b.id!=='string'||b.id.length>64)return reply(req,res,400,{erro:'Inicie um turno válido'});
+      const turn=one('SELECT * FROM mozer_turns WHERE id=? AND account=?',b.id,a.id);
+      if(!turn)return reply(req,res,404,{erro:'Turno não encontrado'});
+      if(turn.result)return reply(req,res,200,JSON.parse(turn.result));
+      const elapsed=(now()-turn.created)/1000;
+      const pedido=JSON.parse(turn.recipe),target=pedido.gigante?24:8;
+      const allowed=['queijo','calabresa','tomate','frango','catupiry','presunto','ovo'];
+      const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+      if(elapsed<4||elapsed>1800||!integer(b.massa,12,12)||!integer(b.molho,12,12)||!integer(b.cortes,target,target)||!Number.isFinite(b.forno)||b.forno<0||b.forno>300||!Number.isFinite(b.tempo)||b.tempo<0||b.tempo>elapsed+2||typeof b.delivery!=='boolean'||!integer(b.batidas,0,100)||(!b.delivery&&b.batidas!==0)||!b.ingredientes||typeof b.ingredientes!=='object'||Array.isArray(b.ingredientes)||Object.keys(b.ingredientes).some(k=>!allowed.includes(k)||!integer(b.ingredientes[k],1,180))||Object.values(b.ingredientes).reduce((a,v)=>a+v,0)>180)
+        return reply(req,res,400,{erro:'Dados do turno inválidos ou expirados'});
+      const certo=pedido.itens.every(k=>(b.ingredientes[k]||0)>=3)&&Object.keys(b.ingredientes).every(k=>pedido.itens.includes(k));
+      const pontos=Math.max(0,Math.min(100,Math.round((certo?35:5)+12+13+Math.max(0,20-Math.abs(b.forno-.6)*35)+10+(b.delivery?5:0)+Math.max(0,5-Math.max(0,b.tempo-75)/12)-Math.min(15,b.batidas*3))));
+      const week=mozerWeek(),foraRanking=excluido(a.id),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
+      const result={ok:true,id:b.id,week,pontos,certo,estrelas:Math.max(1,Math.ceil(pontos/20)),foraRanking};
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        run('UPDATE mozer_turns SET result=? WHERE id=?',JSON.stringify(result),b.id);
+        if(!foraRanking)run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,pontos,now());
+        db.exec('COMMIT');
+      }catch(e){db.exec('ROLLBACK');throw e;}
+      return reply(req,res,200,result);
     }
     if(p==='/api/chat'&&req.method==='GET'){return reply(req,res,200,{messages:historico.slice(-30)});}
     if(p==='/api/chat'&&req.method==='POST'){const b=await body(req);const result=falar(a.id,peers.get(a.id),b);return reply(req,res,result.type==='chat'?200:400,result);}
