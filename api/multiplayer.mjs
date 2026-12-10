@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS mozer_scores(week TEXT NOT NULL, account TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS mozer_turns(id TEXT PRIMARY KEY, account TEXT NOT NULL, recipe TEXT NOT NULL, created INTEGER NOT NULL, result TEXT);
 CREATE INDEX IF NOT EXISTS mozer_turns_account ON mozer_turns(account,created);
 CREATE TABLE IF NOT EXISTS mozer_profiles(account TEXT PRIMARY KEY,xp INTEGER NOT NULL DEFAULT 0,turns INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mozer_weekly_quality(account TEXT NOT NULL,week TEXT NOT NULL,best INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,delivery_total INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,week));
 CREATE TABLE IF NOT EXISTS mozer_daily(account TEXT NOT NULL,day TEXT NOT NULL,turns INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,day));
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
@@ -159,8 +160,9 @@ const server=http.createServer(async(req,res)=>{
       return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0 AND ${filtroRanking}`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
     }
     if(p==='/api/mozer/ranking'&&req.method==='GET'){
-      const week=mozerWeek(),rows=db.prepare('SELECT account,name,points,turns FROM mozer_scores WHERE week=? ORDER BY points DESC,updated ASC LIMIT 20').all(week);
-      return reply(req,res,200,{week,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,eu:r.account===a?.id}))});
+      const week=mozerWeek(),kind=new URL(req.url,'http://localhost').searchParams.get('kind')||'quality';const order={quality:'CAST(s.points AS REAL)/MAX(s.turns,1) DESC,s.turns DESC',best:'COALESCE(q.best,0) DESC,s.points DESC',delivery:'CAST(q.delivery_total AS REAL)/MAX(q.deliveries,1) DESC,q.deliveries DESC',total:'s.points DESC,s.turns DESC'}[kind]||'s.points DESC';const filter=kind==='quality'?' AND s.turns>=3':kind==='delivery'?' AND q.deliveries>=3':'';
+      const rows=db.prepare('SELECT s.*,COALESCE(q.best,0) best,COALESCE(q.perfect,0) perfect,COALESCE(q.delivery_total,0) delivery_total,COALESCE(q.deliveries,0) deliveries FROM mozer_scores s LEFT JOIN mozer_weekly_quality q ON s.week=q.week AND s.account=q.account WHERE s.week=?'+filter+' ORDER BY '+order+',s.updated ASC LIMIT 20').all(week);
+      return reply(req,res,200,{week,kind,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,media:Math.round(r.points/Math.max(1,r.turns)),recorde:r.best,perfeitas:r.perfect,delivery:Math.round(r.delivery_total/Math.max(1,r.deliveries)),entregas:r.deliveries,eu:r.account===a?.id}))});
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
@@ -198,7 +200,7 @@ const server=http.createServer(async(req,res)=>{
         run('INSERT INTO mozer_daily(account,day,turns,perfect,deliveries) VALUES(?,?,1,?,?) ON CONFLICT(account,day) DO UPDATE SET turns=turns+1,perfect=perfect+excluded.perfect,deliveries=deliveries+excluded.deliveries',a.id,day,perfect,delivered);
         result={ok:true,id:b.id,week,...score,foraRanking,profile:publicMozer(a.id),xpGanho:xp};
         run('UPDATE mozer_turns SET result=? WHERE id=?',JSON.stringify(result),b.id);
-        if(!foraRanking)run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,score.pontos,now());
+        if(!foraRanking){run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,score.pontos,now());run('INSERT INTO mozer_weekly_quality(account,week,best,perfect,delivery_total,deliveries) VALUES(?,?,?,?,?,?) ON CONFLICT(account,week) DO UPDATE SET best=MAX(best,excluded.best),perfect=perfect+excluded.perfect,delivery_total=delivery_total+excluded.delivery_total,deliveries=deliveries+excluded.deliveries',a.id,week,score.pontos,perfect,score.entrega??0,delivered);}
         db.exec('COMMIT');
       }catch(e){db.exec('ROLLBACK');throw e;}
       return reply(req,res,200,result);
