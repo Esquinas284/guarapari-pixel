@@ -33,8 +33,9 @@ try{
  for(const item of ingredients){await page.locator('[data-ingrediente="'+item+'"]').click();for(const p of [[130,90],[160,110],[150,135]])await tap(...p);}
  await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3500);await snap('05-forno');await page.locator('#mg .mgbtn').click();
  const n=ticket.includes('24 fatias')?24:8;
- for(let i=0;i<n;i++){const a=(i+.5)*Math.PI*2/n;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}
- await snap('06-entrega');await tap(80,110);
+ const canvas=page.locator('#mg canvas');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
+ for(let i=0;i<n/2;i++){const a=i*Math.PI*2/n,x=60*Math.cos(a),y=60*Math.sin(a);await page.mouse.move(box.x+(150+x)*box.width/300,box.y+(103+y)*box.height/190);await page.mouse.down();await page.mouse.move(box.x+(150-x)*box.width/300,box.y+(103-y)*box.height/190,{steps:8});await page.mouse.up();}
+ await snap('06-embalagem');await page.getByText('FECHAR CAIXA',{exact:true}).click();await snap('07-entrega');await tap(80,110);
  await page.getByText('Compartilhar resultado',{exact:true}).waitFor({state:'visible'});
  await snap('07-resultado');
  assert.equal(errors.length,0,errors.join('\n'));console.log(JSON.stringify({ok:true,route:checks.route,capturas:output}));
