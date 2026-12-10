@@ -1,6 +1,8 @@
 import { overlay, hd, hdReset } from './minigames.js';
 import { desenharBonecoHD } from './boneco.js';
 import { request, scheduleSave } from './online.js';
+import { gameNow } from './estabilidade55.js';
+import { MAP_W, MAP_H } from './config.js';
 
 const sabores = [
   { nome: 'Mussarela', itens: ['queijo'] },
@@ -36,14 +38,14 @@ function cozinha(c){
 }
 function pizza(c,state){
   c.save();c.shadowColor='#120B10';c.shadowBlur=15;c.shadowOffsetY=8;c.fillStyle='#36201E';c.beginPath();c.ellipse(150,108,69,61,0,0,7);c.fill();c.restore();
-  const crust=c.createRadialGradient(140,85,8,150,103,64);crust.addColorStop(0,'#FFE0A0');crust.addColorStop(.78,'#E3A95A');crust.addColorStop(1,'#92502B');c.fillStyle=crust;c.beginPath();c.arc(150,103,64,0,7);c.fill();
-  c.fillStyle=state.etapa>=2?'#B33D2B':'#F8DCAB';c.beginPath();c.arc(150,103,55,0,7);c.fill();
+  const crust=c.createRadialGradient(140,85,8,150,103,64);crust.addColorStop(0,'#FFE0A0');crust.addColorStop(.78,'#E3A95A');crust.addColorStop(1,'#92502B');c.fillStyle=crust;c.beginPath();c.arc(150,103,state.etapa===1?24+40*state.massa.size/12:64,0,7);c.fill();
+  c.fillStyle=state.etapa>=3?'#B33D2B':'#F8DCAB';c.beginPath();c.arc(150,103,state.etapa===1?18+37*state.massa.size/12:55,0,7);c.fill();
   if(state.etapa===2)for(const n of state.molho){const a=(n+.5)*Math.PI/6;c.fillStyle='#D44A32';c.beginPath();c.ellipse(150+28*Math.cos(a),103+28*Math.sin(a),20,12,a,0,7);c.fill();}
-  if(state.etapa>=3)for(const q of state.postos){c.fillStyle=cores[q.item];c.shadowColor=cores[q.item];c.shadowBlur=3;c.beginPath();c.arc(q.x,q.y,5,0,7);c.fill();}c.shadowBlur=0;
+  if(state.etapa>=3)for(const q of state.postos){const {x,y,item}=q;c.fillStyle=cores[item];c.beginPath();if(item==='calabresa'||item==='tomate'){c.arc(x,y,item==='tomate'?6:5,0,Math.PI*2);c.fill();c.fillStyle=item==='tomate'?'#F5C074':'#E99D86';for(let i=0;i<3;i++)c.fillRect(x-2+i*2,y-1+(i%2)*2,1.5,1.5);}else if(item==='ovo'){c.ellipse(x,y,7,4,.4,0,7);c.fillStyle='#FFF5DB';c.fill();c.beginPath();c.arc(x,y,2.5,0,7);c.fillStyle='#E5A634';c.fill();}else if(item==='catupiry'){c.strokeStyle=cores[item];c.lineWidth=3;c.moveTo(x-5,y+3);c.quadraticCurveTo(x,y-5,x+5,y+2);c.stroke();}else{c.moveTo(x-5,y-1);c.lineTo(x+1,y-4);c.lineTo(x+5,y);c.lineTo(x+2,y+4);c.lineTo(x-4,y+3);c.closePath();c.fill();c.fillStyle='rgba(105,54,29,.3)';c.fillRect(x-1,y,3,1);}}
 }
 export function rotaMozer(world,home){
   if(!world?.vias||!home)return [];
-  const W=96,H=240,road=i=>world.vias[i]>0;
+  const W=MAP_W,H=MAP_H,road=i=>world.vias[i]>0 && world.vias[i]!==4;
   const nearest=(x,y)=>{let best=-1,dist=Infinity;for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){const xx=x+dx,yy=y+dy,i=yy*W+xx;if(xx<0||xx>=W||yy<0||yy>=H||!road(i))continue;const d=Math.abs(dx)+Math.abs(dy);if(d<dist){dist=d;best=i;}}return best;};
   const start=nearest(48,114),goal=nearest(home.x,home.y);if(start<0||goal<0)return [];
   const prev=new Int32Array(W*H).fill(-1),queue=new Int32Array(W*H);let head=0,tail=0;queue[tail++]=start;prev[start]=start;
@@ -63,27 +65,35 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
     const disponiveis=sabores.slice(0,clamp(2+Math.floor(nivel/2),2,sabores.length));
     const pedido = { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
     const charada = pedido.nome === 'Tomatíssima' && Math.random() < .6;
-    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
+    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], ativo: null, postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
     const etapas = ['PEDIDO', 'MASSA', 'MOLHO', 'COBERTURA', 'FORNO A LENHA', 'CORTE', 'ENTREGA'];
     const order = (charada ? 'Quero uma bem vermelha!' : `Quero ${pedido.nome}!`) + (pedido.gigante ? ' GIGANTE, 24 fatias.' : '');
     const safeUser = cliente ? '@' + cliente.u.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
-    const say = s => { msg.textContent = s; };
+    const say = s => { if(msg.textContent!==s) msg.textContent=s; };
+    const ticket=document.createElement('div');ticket.className='mozerTicket';ticket.textContent=`🧾 ${safeUser} · ${order} · ${pedido.itens.join(', ')}`;cv.before(ticket);
+    const tools=document.createElement('div');tools.className='mozerTools';cv.after(tools);
+    const undo=document.createElement('button');undo.type='button';undo.className='mgGate';undo.textContent='Desfazer ingrediente';undo.onclick=()=>{state.postos.pop();render();};
+    const labels={queijo:'Queijo',calabresa:'Calabresa',tomate:'Tomate',frango:'Frango',catupiry:'Catupiry',presunto:'Presunto',ovo:'Ovo'};
+    for(const item of Object.keys(cores)){const b=document.createElement('button');b.type='button';b.dataset.ingrediente=item;b.textContent=labels[item];b.onclick=()=>{if(ui.phase==='play'){state.ativo=item;render();}};tools.append(b);}tools.append(undo);
+    const progress=document.createElement('div');progress.className='mozerProgress';progress.setAttribute('role','status');ticket.before(progress);
     const advance = () => { state.etapa++; som('concha'); render(); };
     const finish = () => {
       if (state.fim) return;
       state.fim = true;
-      const result = pontuarMozer({ pedido, escolhidos: state.escolhidos, massa: state.massa.size, molho: state.molho.size / 12 * 13, forno: state.forno, cortes: state.cortes.size, corteAlvo: pedido.gigante ? 24 : 8, tempo: (performance.now() - state.inicio) / 1000, delivery: state.delivery, batidas:state.corrida?.hits||0 });
+      const result = pontuarMozer({ pedido, escolhidos: Object.keys(cores).filter(item=>state.postos.filter(p=>p.item===item).length>=3), massa: state.massa.size, molho: state.molho.size / 12 * 13, forno: state.forno, cortes: state.cortes.size, corteAlvo: pedido.gigante ? 24 : 8, tempo: (gameNow() - state.inicio) / 1000, delivery: state.delivery, batidas:state.corrida?.hits||0 });
       const prog=salvarTurno(result);recompensa(result);
-      say(`${'⭐'.repeat(result.estrelas)}${'☆'.repeat(5-result.estrelas)} · ${result.pontos} pontos · pizzaiolo nível ${prog.nivel}`);
+      const resumo=`${'⭐'.repeat(result.estrelas)}${'☆'.repeat(5-result.estrelas)} · ${result.pontos}/100 · nível ${prog.nivel} · ${result.certo?'Receita correta':'Confira a receita'}`;
+      say(resumo);
       render();
-      ui.result(() => ui.el.querySelector('.mgx').click());
-      request('/api/mozer/turno',{method:'POST',body:JSON.stringify({pontos:result.pontos})}).then(()=>request('/api/mozer/ranking')).then(r=>{if(!ui.el.isConnected)return;const me=r.top.find(x=>x.eu);say(`${result.pontos} pontos · nível ${prog.nivel} · ${me?'#'+me.pos+' no ranking da semana':'ranking da semana aberto'}`);}).catch(()=>{});
+      btn.hidden=false;
+      ui.result(() => ui.el.querySelector('.mgx').click(),()=>turnoMozer({moradores,world,look,som,recompensa}));
+      request('/api/mozer/turno',{method:'POST',body:JSON.stringify({pontos:result.pontos})}).then(()=>request('/api/mozer/ranking')).then(r=>{if(!ui.el.isConnected)return;const me=r.top.find(x=>x.eu);say(`${result.pontos} pontos · nível ${prog.nivel} · ${me?'#'+me.pos+' no ranking da semana':'ranking da semana aberto'}`);}).catch(()=>{if(ui.el.isConnected)say(resumo+' · ranking não confirmado; progresso local salvo.');});
       const share = document.createElement('button');
       share.className = 'mgGate'; share.textContent = 'Compartilhar resultado';
       share.onclick = async () => {
         const text = `Fiz ${result.pontos} pontos no Turno na Mozer 🍕 Guarapari Pixel`;
-        if (navigator.share) { try { await navigator.share({ text, url: location.origin }); } catch {} }
-        else { try { await navigator.clipboard.writeText(`${text} ${location.origin}`); say('Resultado copiado para compartilhar.'); } catch {} }
+        if (navigator.share) { try { await navigator.share({ text, url: new URL('./',location.href).href }); } catch {} }
+        else { try { await navigator.clipboard.writeText(`${text} ${new URL('./',location.href).href}`); say('Resultado copiado para compartilhar.'); } catch {} }
       };
       btn.before(share);
       const rank=document.createElement('button');rank.className='mgGate';rank.textContent='🏆 Pizzaiolos da semana';
@@ -91,44 +101,50 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
       btn.before(rank);
     };
     ui.el.querySelector('.mgx').onclick = () => { ui.close(); resolve(state.fim); };
-    btn.onclick = () => { if (state.fim) { ui.el.querySelector('.mgx').click(); return; } if (state.etapa === 0) { state.inicio = performance.now(); advance(); } else if (state.etapa === 3 && state.escolhidos.length) advance(); else if (state.etapa === 4) { state.forno = (performance.now() - state.fornoInicio) / 6000; advance(); } else if (state.etapa === 6 && !state.corrida) finish(); };
+    btn.onclick = () => { if (state.fim) { ui.el.querySelector('.mgx').click(); return; } if (state.etapa === 0) { state.inicio = gameNow(); advance(); } else if (state.etapa === 3 && state.postos.length) advance(); else if (state.etapa === 4) { state.forno = (gameNow() - state.fornoInicio) / 6000; advance(); } else if (state.etapa === 6 && !state.corrida) finish(); };
     const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX-r.left)*300/r.width, y: (e.clientY-r.top)*190/r.height }; };
     const touch = e => {
       if (ui.phase !== 'play' || state.fim || state.etapa === 0) return;
       e.preventDefault(); const p = pos(e), a = Math.atan2(p.y - 103, p.x - 150), sector = (Math.floor((a + Math.PI) / (Math.PI * 2) * 12) + 12) % 12;
       if (state.etapa === 1 || state.etapa === 2) {
         if (Math.hypot(p.x - 150, p.y - 103) < 70) (state.etapa === 1 ? state.massa : state.molho).add(sector);
-        if ((state.etapa === 1 ? state.massa : state.molho).size >= 9) advance();
+        if ((state.etapa === 1 ? state.massa : state.molho).size >= 12) advance();
       } else if (state.etapa === 3) {
-        if (p.y > 150) { const item = Object.keys(cores)[Math.floor(p.x / (300 / Object.keys(cores).length))]; if (item && !state.escolhidos.includes(item)) state.escolhidos.push(item); }
-        else if (Math.hypot(p.x - 150, p.y - 103) < 62 && state.escolhidos.length) state.postos.push({ x:p.x,y:p.y, item:state.escolhidos.at(-1) });
+        if (Math.hypot(p.x - 150, p.y - 103) < 52 && state.ativo && state.postos.length<180 && !state.postos.some(q=>q.item===state.ativo&&Math.hypot(q.x-p.x,q.y-p.y)<8)) state.postos.push({ x:p.x,y:p.y, item:state.ativo });
       } else if (state.etapa === 5) { if (Math.hypot(p.x - 150,p.y - 103) < 62) state.cortes.add(Math.floor((a + Math.PI) / (Math.PI * 2) * (pedido.gigante ? 24 : 8))); if (state.cortes.size >= (pedido.gigante ? 24 : 8)) advance(); }
       else if (state.etapa === 6) {
-        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);state.corrida={lane:1,progress:0,last:performance.now(),hits:0,distance:clamp(path.length||Math.hypot((home?.x||55)-48,(home?.y||125)-114),15,110),home,path};som('motor');} } }
+        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);state.corrida={lane:1,progress:0,last:gameNow(),hits:0,distance:clamp(path.length||Math.hypot((home?.x||55)-48,(home?.y||125)-114),15,110),home,path};som('motor');} } }
         else state.corrida.lane=p.x<150?0:1;
       }
       render();
     };
-    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); touch(e); });
-    cv.addEventListener('pointermove', e => { if (e.buttons) touch(e); });
+    let activePointer=null;
+    cv.style.touchAction='none';
+    cv.addEventListener('pointerdown', e => { if(activePointer!==null||e.button!==0)return;activePointer=e.pointerId;try{cv.setPointerCapture(e.pointerId);}catch{}touch(e); });
+    cv.addEventListener('pointermove', e => { if (e.pointerId===activePointer) touch(e); });
+    const release=()=>{activePointer=null;};for(const ev of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(ev,release);ui.el.addEventListener('gp:release',release);
     function render() {
       if (!ui.el.isConnected) return;
+      tools.hidden=state.fim||state.etapa!==3;
+      for(const b of tools.querySelectorAll('[data-ingrediente]'))b.setAttribute('aria-pressed',String(b.dataset.ingrediente===state.ativo));
+      undo.disabled=!state.postos.length;
+      const ptext=state.fim?'Turno concluído':`Etapa ${state.etapa+1}/7 · ${etapas[state.etapa]}`;if(progress.textContent!==ptext)progress.textContent=ptext;
       hdReset(c); c.fillStyle = '#0B1730'; c.fillRect(0,0,300,190);
       c.fillStyle = '#241D20'; c.fillRect(0,0,300,27); c.fillStyle = '#FFD166'; c.font = 'bold 12px Montserrat,sans-serif'; c.textAlign='center'; c.fillText('MOZER · ' + (state.fim ? 'FIM DO TURNO' : etapas[state.etapa]),150,18);
       cozinha(c);
       if (state.etapa === 0 || state.fim) {
         c.fillStyle='rgba(10,20,31,.9)';c.fillRect(15,38,270,134);
-        if(marca.complete&&marca.naturalWidth){c.save();c.shadowColor='#FFB14B';c.shadowBlur=10;c.drawImage(marca,18,52,88,81);c.restore();}else{c.save();c.translate(65,151);c.scale(4.5,4.5);desenharBonecoHD(c,0,0,uniformeMozer(look),0);c.restore();}
-        c.fillStyle='#fff'; c.font='bold 12px Montserrat,sans-serif'; c.fillText(state.fim?'SELFIE DO PIZZAIOLO':safeUser,205,77);
-        c.fillStyle='#FFD166'; c.font='11px Montserrat,sans-serif'; c.fillText(state.fim?'Polo preta · bandana vermelha':order,205,103);
+        if(marca.complete&&marca.naturalWidth)c.drawImage(marca,19,42,58,53);c.save();c.translate(65,151);c.scale(3.8,3.8);desenharBonecoHD(c,0,0,uniformeMozer(look),0);c.restore();
+        c.fillStyle='#fff'; c.font='bold 12px Montserrat,sans-serif'; c.fillText(state.fim?'SEU RESULTADO':safeUser,205,77,150);
+        c.fillStyle='#FFD166'; c.font='11px Montserrat,sans-serif'; c.fillText(state.fim?'Uniforme Mozer':'Confira a comanda',205,103,150);
         c.fillStyle='#fff'; c.fillText(state.fim?'Compartilhe seu turno!':`NÍVEL ${nivel} · toque em COMEÇAR`,205,129);
       } else if (state.etapa === 4) {
-        if (!state.fornoInicio) state.fornoInicio = performance.now();
+        if (!state.fornoInicio) state.fornoInicio = gameNow();
         c.fillStyle='#3A2421';c.fillRect(35,39,230,120);const glow=c.createRadialGradient(150,123,5,150,123,72);glow.addColorStop(0,'#FFE9A0');glow.addColorStop(.55,'#ED6B2A');glow.addColorStop(1,'#54261E');c.fillStyle=glow;c.beginPath();c.arc(150,124,59,Math.PI,0);c.fill();
-        c.fillStyle='#231B1C';c.beginPath();c.arc(150,125,43,Math.PI,0);c.fill();c.fillStyle='#EAA75A';c.beginPath();c.ellipse(150,134,31,10,0,0,7);c.fill();
-        for(let i=0;i<8;i++){const t=performance.now()*.001,xx=109+i*13,yy=118-((t*17+i*21)%58);c.fillStyle=i%2?'#FFCA6D':'#E65C27';c.beginPath();c.arc(xx,yy,1.5+i%3,0,7);c.fill();}
-        c.fillStyle='#FFD166'; c.fillRect(40,164,220,10); c.fillStyle='#49AA70'; c.fillRect(152,164,40,10);
-        const t = clamp((performance.now()-state.fornoInicio)/6000,0,1); c.fillStyle='#fff'; c.fillRect(40+t*220,160,3,18);
+        c.fillStyle='#231B1C';c.beginPath();c.arc(150,125,43,Math.PI,0);c.fill();c.save();c.translate(150,134);c.scale(.48,.24);c.translate(-150,-103);pizza(c,state);c.restore();
+        for(let i=0;i<8;i++){const t=gameNow()*.001,xx=109+i*13,yy=118-((t*17+i*21)%58);c.fillStyle=i%2?'#FFCA6D':'#E65C27';c.beginPath();c.arc(xx,yy,1.5+i%3,0,7);c.fill();}
+        c.fillStyle='#FFD166'; c.fillRect(40,164,220,10); c.fillStyle='#49AA70'; c.fillRect(40+220*.51,164,220*.18,10);
+        const t = clamp((gameNow()-state.fornoInicio)/6000,0,1); c.fillStyle='#fff'; c.fillRect(40+t*220,160,3,18);
         say('Tire a pizza quando o marcador entrar na faixa verde.'); btn.textContent='TIRAR DO FORNO'; btn.hidden=false;
       } else if (state.etapa === 6) {
         if(!state.corrida){
@@ -139,7 +155,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
           const r=state.corrida;c.fillStyle='#385E45';c.fillRect(0,27,300,163);c.fillStyle='#454C56';c.fillRect(68,27,164,163);
           c.strokeStyle='#F9E3A1';c.lineWidth=2;c.setLineDash([10,9]);c.beginPath();c.moveTo(150,28);c.lineTo(150,190);c.stroke();c.setLineDash([]);
           for(let i=0;i<3;i++){const yy=((i*62+r.progress*7)%220)-30;const lane=(i+Math.floor(r.progress/14))%2;c.fillStyle='#263847';c.fillRect(lane?174:91,yy,30,20);c.fillStyle='#E63946';c.fillRect(lane?177:94,yy+3,24,14);}
-          c.fillStyle='#101924';c.fillRect(r.lane?181:96,139,24,27);c.fillStyle='#D93238';c.fillRect(r.lane?184:99,143,18,17);c.fillStyle='#F9C75F';c.fillRect(r.lane?188:103,136,10,9);
+          const mx=r.lane?193:108;c.fillStyle='#12161A';c.fillRect(mx-4,131,8,10);c.fillRect(mx-4,158,8,12);c.fillStyle='#D93238';c.fillRect(mx-7,139,14,20);c.fillStyle='#B8C4C9';c.fillRect(mx-10,139,20,3);c.fillStyle='#F9C75F';c.fillRect(mx-5,134,10,9);c.fillStyle='#18191C';c.fillRect(mx-11,151,22,13);c.strokeStyle='#E4B359';c.strokeRect(mx-10,152,20,11);c.font='bold 5px sans-serif';c.fillStyle='#F4D277';c.fillText('MOZER',mx,159);
           c.fillStyle='#142331';c.fillRect(10,38,280,27);c.fillStyle='#FFD166';c.font='bold 10px Montserrat,sans-serif';c.fillText(`MOZER → ${safeUser} · ${Math.round(r.progress/r.distance*100)}%`,150,55);
           if(world&&r.path.length){const spot=r.path[Math.min(r.path.length-1,Math.floor(r.progress/r.distance*r.path.length))];c.fillStyle='#132535';c.fillRect(240,68,53,53);for(let yy=-3;yy<=3;yy++)for(let xx=-3;xx<=3;xx++){const v=world.get(spot.x+xx,spot.y+yy);c.fillStyle=v===11||v===12?'#83929A':v===13?'#D9C5A6':v<=2?'#439FBA':'#4E7852';c.fillRect(245+(xx+3)*6,73+(yy+3)*6,6,6);}c.fillStyle='#FFD166';c.beginPath();c.arc(266,94,3,0,7);c.fill();}
           c.fillStyle='#0B1730';c.fillRect(15,163,60,23);c.fillRect(225,163,60,23);c.fillStyle='#fff';c.fillText('← ESQ',45,178);c.fillText('DIR →',255,178);
@@ -147,12 +163,12 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
         }
       } else {
         pizza(c,state);
-        if(state.etapa===3){Object.entries(cores).forEach(([item,col],i)=>{c.fillStyle=col;c.fillRect(i*42.85+2,153,39,30);c.fillStyle='#0B1730';c.font='bold 7px sans-serif';c.fillText(item.slice(0,7),i*42.85+21,172);});say('Toque nos ingredientes; toque na pizza para distribuir.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.escolhidos.length;}
+        if(state.etapa===3){say(state.ativo?`Aplicando ${labels[state.ativo]} · espalhe pela pizza.`:'Escolha um ingrediente e espalhe sobre a massa.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.postos.length;}
         else if(state.etapa===5){c.strokeStyle='#5C3527';for(const n of state.cortes){const a=n*Math.PI*2/(pedido.gigante?24:8)-Math.PI;c.beginPath();c.moveTo(150,103);c.lineTo(150+54*Math.cos(a),103+54*Math.sin(a));c.stroke();}say(`Corte em ${pedido.gigante?24:8} fatias: toque nas direções ao redor da pizza.`);btn.hidden=true;}
-        else {say(state.etapa===1?'Passe o dedo em círculo para abrir a massa.':'Espalhe o molho por todo o disco.');btn.hidden=true;}
+        else {const n=(state.etapa===1?state.massa:state.molho).size;say(`${state.etapa===1?'Abra a massa em círculo':'Espalhe o molho por toda a massa'} · ${n}/12`);btn.hidden=true;}
       }
     }
-    ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = performance.now(); advance(); } });
+    ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
     const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;const hazard=Math.floor(r.progress/14);if(hazard!==r.hazard&&r.progress%14>8&&r.progress%14<11){r.hazard=hazard;if(r.lane===(hazard%2)){r.hits++;r.progress=Math.max(0,r.progress-3);som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
     render(); ui.frame(loop);
   });
