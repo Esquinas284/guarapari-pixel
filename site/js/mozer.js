@@ -44,9 +44,9 @@ function pizza(c,state){
   if(state.etapa===2)for(const n of state.molho){const a=(n+.5)*Math.PI/6;c.fillStyle='#D44A32';c.beginPath();c.ellipse(150+28*Math.cos(a),103+28*Math.sin(a),20,12,a,0,7);c.fill();}
   if(state.etapa>=3)for(const q of state.postos){const {x,y,item}=q;c.fillStyle=cores[item];c.beginPath();if(item==='calabresa'||item==='tomate'){c.arc(x,y,item==='tomate'?6:5,0,Math.PI*2);c.fill();c.fillStyle=item==='tomate'?'#F5C074':'#E99D86';for(let i=0;i<3;i++)c.fillRect(x-2+i*2,y-1+(i%2)*2,1.5,1.5);}else if(item==='ovo'){c.ellipse(x,y,7,4,.4,0,7);c.fillStyle='#FFF5DB';c.fill();c.beginPath();c.arc(x,y,2.5,0,7);c.fillStyle='#E5A634';c.fill();}else if(item==='catupiry'){c.strokeStyle=cores[item];c.lineWidth=3;c.moveTo(x-5,y+3);c.quadraticCurveTo(x,y-5,x+5,y+2);c.stroke();}else{c.moveTo(x-5,y-1);c.lineTo(x+1,y-4);c.lineTo(x+5,y);c.lineTo(x+2,y+4);c.lineTo(x-4,y+3);c.closePath();c.fill();c.fillStyle='rgba(105,54,29,.3)';c.fillRect(x-1,y,3,1);}}
 }
-export function rotaMozer(world,home){
+export function rotaMozer(world,home,free=null){
   if(!world?.vias||!home)return [];
-  const W=MAP_W,H=MAP_H,road=i=>world.vias[i]>0 && world.vias[i]!==4;
+  const W=MAP_W,H=MAP_H,road=i=>world.vias[i]>0 && world.vias[i]!==4 && (!free||free((i%W)*8+4,Math.floor(i/W)*8+4));
   const nearest=(x,y)=>{let best=-1,dist=Infinity;for(let dy=-7;dy<=7;dy++)for(let dx=-7;dx<=7;dx++){const xx=x+dx,yy=y+dy,i=yy*W+xx;if(xx<0||xx>=W||yy<0||yy>=H||!road(i))continue;const d=Math.abs(dx)+Math.abs(dy);if(d<dist){dist=d;best=i;}}return best;};
   const start=nearest(48,114),goal=nearest(home.x,home.y);if(start<0||goal<0)return [];
   const prev=new Int32Array(W*H).fill(-1),queue=new Int32Array(W*H);let head=0,tail=0;queue[tail++]=start;prev[start]=start;
@@ -55,11 +55,11 @@ export function rotaMozer(world,home){
   const path=[];for(let i=goal;i!==start;i=prev[i])path.push({x:i%W,y:Math.floor(i/W)});path.push({x:start%W,y:Math.floor(start/W)});return path.reverse();
 }
 
-export async function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {}, entregaCidade = null, replayTurn = null } = {}) {
+export async function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {}, entregaCidade = null, replayTurn = null, livreMoto = null, notify = () => {}, treino = false } = {}) {
   if(openingMozer||document.querySelector('#mg'))return false;
   openingMozer=true;let turn=null;
-  try{const pending=readPending();if(pending?.account&&pending.account===accountLocal()){try{const old=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(pending.dados)});const p=salvarTurno(old);if(p.novo)recompensa(old);savePending(null);}catch(e){if(e.status===404||e.status===400)savePending(null);else return false;}}
-  turn=await request('/api/mozer/start',{method:'POST',body:'{}'});if(turn.rules!==3)turn=null;
+  try{const pending=readPending();if(!treino&&pending?.account&&pending.account===accountLocal()){try{const old=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(pending.dados)});const p=salvarTurno(old);if(p.novo)recompensa(old);savePending(null);}catch(e){if(e.status===404||e.status===400)savePending(null);else {notify('Pedido anterior aguardando conexão. Tente novamente.');return false;}}}
+  if(!treino)turn=await request('/api/mozer/start',{method:'POST',body:'{}'});if(turn?.rules!==3)turn=null;
   }catch{}finally{openingMozer=false;}
   if(document.querySelector('#mg'))return false;
   return new Promise(resolve => {
@@ -96,7 +96,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       const detail=document.createElement('div');detail.className='mozerTicket';const detailText=()=>`Receita ${result.detail.receita}/25 · distribuição ${result.detail.cobertura}/20 · massa ${result.detail.massa}/10 · molho ${result.detail.molho}/10 · forno ${result.detail.forno}/15 · corte ${result.detail.corte}/10 · embalagem ${result.detail.embalagem}/5 · cliente ${result.detail.satisfacao}/5${result.entrega!==null?' · delivery '+result.entrega+'/100':''}`;detail.textContent=detailText();btn.before(detail);
       const retry=document.createElement('button');retry.className='mgGate';retry.textContent='Tentar salvar novamente';retry.hidden=true;btn.before(retry);
       const replay=document.createElement('button');replay.className='mgGate';replay.textContent='Jogar de novo';btn.before(replay);
-      replay.onclick=()=>{ui.el.querySelector('.mgx').click();if(replayTurn)replayTurn();else turnoMozer({moradores,world,look,som,recompensa,entregaCidade,replayTurn});};
+      replay.onclick=()=>{ui.el.querySelector('.mgx').click();if(replayTurn)replayTurn();else turnoMozer({moradores,world,look,som,recompensa,entregaCidade,replayTurn,livreMoto,notify,treino});};
       let sending=false,confirmed=false;
       const submit=async()=>{
         if(sending||confirmed||!turn)return;sending=true;retry.hidden=true;replay.disabled=true;btn.disabled=true;say(resumo()+' · confirmando turno…');
@@ -131,7 +131,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
         if (Math.hypot(p.x - 150, p.y - 103) < 52 && state.ativo && state.postos.length<180 && !state.postos.some(q=>q.item===state.ativo&&Math.hypot(q.x-p.x,q.y-p.y)<8)) state.postos.push({ x:p.x,y:p.y, item:state.ativo });
       } else if (state.etapa === 5) { if(cutStart)cutPreview=p; }
       else if (state.etapa === 7) {
-        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);if(!path.length){say('Destino sem rota. Escolha balcão.');return;}if(entregaCidade){startCityDelivery(path);return;}state.corrida={lane:1,progress:0,last:gameNow(),hits:0,collided:new Set(),distance:clamp(path.length,15,110),home,path};som('motor');} } }
+        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home,livreMoto);if(!path.length){say('Destino sem rota. Escolha balcão.');return;}if(entregaCidade){startCityDelivery(path);return;}state.corrida={lane:1,progress:0,last:gameNow(),hits:0,collided:new Set(),distance:clamp(path.length,15,110),home,path};som('motor');} } }
         else state.corrida.lane=p.x<150?0:1;
       }
       render();
