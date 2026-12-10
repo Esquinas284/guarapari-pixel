@@ -186,9 +186,9 @@ const server=http.createServer(async(req,res)=>{
       if(turn.result)return reply(req,res,200,JSON.parse(turn.result));
       const elapsed=(now()-turn.created)/1000,pedido=JSON.parse(turn.recipe),target=pedido.gigante?24:8;
       const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
-      if(b.rules!==3||elapsed<8||elapsed>7200||!integer(b.massa,12,12)||!integer(b.molho,12,12)||!integer(b.cortes,target,target)||!Number.isFinite(b.forno)||b.forno<0||b.forno>1200||!Number.isFinite(b.tempo)||b.tempo<4||b.tempo>elapsed+2||b.embalado!==true||typeof b.delivery!=='boolean'||!integer(b.batidas,0,1000)||(!b.delivery&&b.batidas!==0)||!Array.isArray(b.postos)||b.postos.length>180||!coverage(pedido,b.postos).valid||!Array.isArray(b.stages)||b.stages.length!==7||b.stages.some((v,i)=>!Number.isFinite(v)||v<0||v>b.tempo+.2||(i>0&&v<b.stages[i-1]))||Math.abs((b.stages[4]-b.stages[3])/6-b.forno)>.25)
+      if(b.rules!==3||elapsed<8||elapsed>7200||!integer(b.massa,12,12)||!integer(b.molho,12,12)||!integer(b.cortes,target,target)||!Number.isFinite(b.forno)||b.forno<0||b.forno>1200||!Number.isFinite(b.tempo)||b.tempo<4||b.tempo>elapsed+2||b.embalado!==true||typeof b.delivery!=='boolean'||!integer(b.batidas,0,1000)||(!b.delivery&&b.batidas!==0)||!Array.isArray(b.postos)||b.postos.length>180||!coverage(pedido,b.postos).valid||!Array.isArray(b.stages)||b.stages.length!==7||b.stages.some((v,i)=>!Number.isFinite(v)||v<0||v>b.tempo+.2||(i>0&&v<b.stages[i-1]))||Math.abs((b.stages[3]-b.stages[2])/6-b.forno)>.25)
         return reply(req,res,400,{erro:'Dados do turno inválidos ou expirados'});
-      const score=scoreMozer({...b,pedido,corteAlvo:target,tempo:b.stages[6]}),week=mozerWeek(),day=mozerDay(),foraRanking=excluido(a.id),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
+      const score=scoreMozer({...b,pedido,corteAlvo:target,tempo:b.stages[5]}),week=mozerWeek(),day=mozerDay(),foraRanking=excluido(a.id),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
       mozerProfile(a.id);
       db.exec('BEGIN IMMEDIATE');
       let result;
