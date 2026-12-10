@@ -2,7 +2,7 @@ import http from 'node:http';
 import { RECIPES, INGREDIENTS, levelMozer, xpMozer, coverage, scoreMozer } from './mozer-rules.mjs';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
 import {roomMove,roomVisible,homeSocial} from './salas.mjs';
-const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true});
+const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true,mozerRules:3});
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';

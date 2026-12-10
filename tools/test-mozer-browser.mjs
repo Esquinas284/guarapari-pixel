@@ -14,7 +14,8 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let browser;
 try{
  for(const url of [origin+'/healthz',backend+'/api/saude']){for(let i=0;i<80;i++){try{if((await fetch(url)).ok)break;}catch{}assert.ok(i<79,url);await delay(100);}}
- browser=await chromium.launch({...(process.env.GP_PLAYWRIGHT_MODULE?{}:{executablePath:'/usr/bin/chromium'}),args:['--no-sandbox']});
+ const executablePath=process.env.GP_CHROMIUM_PATH||(!process.env.GP_PLAYWRIGHT_MODULE?'/usr/bin/chromium':undefined);
+ browser=await chromium.launch({executablePath,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  console.log('browser aberto');
  await page.goto(origin+'/?leve&hora=12&api='+backend,{waitUntil:'domcontentloaded'});

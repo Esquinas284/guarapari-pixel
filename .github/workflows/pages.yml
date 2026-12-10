@@ -35,6 +35,18 @@ jobs:
         run: |
           npm ci --prefix api
           npm test --prefix api
+      - name: Confirma que a API pública aceita turnos da Mozer
+        run: |
+          backend=$(node -p "new URL(require('./site/release.json').backend).origin")
+          curl --fail --silent --show-error --retry 2 --max-time 10 "$backend/api/saude" |
+            node --input-type=module -e '
+              import { readFileSync } from "node:fs";
+              const health = JSON.parse(readFileSync(0, "utf8"));
+              if (!health.ok || health.features?.mozerRules !== 3) {
+                console.error("Implante e verifique o backend da Mozer antes de publicar o jogo.");
+                process.exitCode = 1;
+              }
+            '
       - name: Monta a pasta pública (só o site, sem servidor nem vídeos)
         run: |
           mkdir -p public
