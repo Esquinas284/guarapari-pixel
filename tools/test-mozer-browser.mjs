@@ -20,16 +20,22 @@ try{
  await page.goto(origin+'/?leve&hora=12&api='+backend,{waitUntil:'domcontentloaded'});
  console.log('site aberto');
  const checks=await page.evaluate(async()=>{const m=await import('./js/mozer.js'),{buildWorld}=await import('./js/world.js');return {level1:m.nivelMozer(0),level10:m.nivelMozer(100000),route:m.rotaMozer(buildWorld(),{x:50,y:125}).length,score:m.pontuarMozer({pedido:{itens:['queijo']},escolhidos:['queijo'],massa:12,molho:13,forno:.6,cortes:8,tempo:50,delivery:true}).pontos};});
- assert.equal(checks.level1,1);assert.equal(checks.level10,10);assert.ok(checks.route>0,'rota em ruas reais');assert.ok(checks.score>80);
+ assert.equal(checks.level1,1);assert.equal(checks.level10,10);assert.ok(checks.route>0,'rota em ruas reais');assert.equal(checks.score,100);
  console.log('regras verificadas',checks);
  await page.evaluate(async()=>{const {turnoMozer}=await import('./js/mozer.js');const {buildWorld}=await import('./js/world.js');turnoMozer({moradores:[{u:'morador_teste',home:{x:50,y:125}}],world:buildWorld(),look:{skin:'#DAA979',hair:'#2B2625'},som:()=>{}});});
  console.log('turno aberto');
  const snap=async name=>{await page.screenshot({path:path.join(output,name+'.png')});};
- const tap=async(x,y)=>{await page.locator('#mg canvas').evaluate((cv,{x,y})=>{const r=cv.getBoundingClientRect();cv.dispatchEvent(new PointerEvent('pointerdown',{pointerId:1,button:0,bubbles:true,cancelable:true,clientX:r.left+x*r.width/300,clientY:r.top+y*r.height/190}));},{x,y});};
+ const tap=async(x,y)=>{const r=await page.locator('#mg canvas').boundingBox();await page.touchscreen.tap(r.x+x*r.width/300,r.y+y*r.height/190);};
+ await page.locator('#mg .mozerTicket').waitFor({state:'visible'});
  await snap('01-pedido');await page.locator('#mg .mgGate').first().click();
- for(let stage=0;stage<2;stage++){for(let i=0;i<10;i++){const a=(i+.5)*Math.PI*2/12;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}await snap(stage?'03-molho':'02-massa');}
- await tap(20,165);await tap(135,100);await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3300);await snap('05-forno');await page.locator('#mg .mgbtn').click();
- for(let i=0;i<24;i++){const a=(i+.5)*Math.PI*2/24;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}
- await snap('06-corte');await snap('07-entrega');await tap(220,110);await page.waitForTimeout(1000);await snap('08-moto');
+ for(let stage=0;stage<2;stage++){for(let i=0;i<12;i++){const a=(i+.5)*Math.PI*2/12;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}await snap(stage?'03-molho':'02-massa');}
+ const ticket=await page.locator('.mozerTicket').innerText();const ingredients=ticket.split(' · ').at(-1).split(', ');
+ for(const item of ingredients){await page.locator('[data-ingrediente="'+item+'"]').click();for(const p of [[130,90],[160,110],[150,135]])await tap(...p);}
+ await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3500);await snap('05-forno');await page.locator('#mg .mgbtn').click();
+ const n=ticket.includes('24 fatias')?24:8;
+ for(let i=0;i<n;i++){const a=(i+.5)*Math.PI*2/n;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}
+ await snap('06-entrega');await tap(80,110);
+ await page.getByText('Compartilhar resultado',{exact:true}).waitFor({state:'visible'});
+ await snap('07-resultado');
  assert.equal(errors.length,0,errors.join('\n'));console.log(JSON.stringify({ok:true,route:checks.route,capturas:output}));
 }finally{if(browser)await browser.close();web.kill();api.kill();await rm(db,{recursive:true,force:true});}
