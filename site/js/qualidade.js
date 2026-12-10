@@ -47,7 +47,7 @@ export function citySignature(c){
  return JSON.stringify([c.atualizado_em,c.populacao,c.eleicao,c.fundados_iniciais,(c.moradores||[]).map(m=>[m.u,m.n,m.s,m.b,m.p,m.pt,m.c,m.v,m.look,m.fundador,m.d])]);
 }
 
-const DURABLE_SAVE = /^(gp_(aviacao|xp|moedas|carreira|comprados|quests|inv|album|pet|peixes|conchas|tesouro|looks|patrimonio|eco(?:_.+)?))$/;
+const DURABLE_SAVE = /^(gp_(mozer|aviacao|xp|moedas|carreira|comprados|quests|inv|album|pet|peixes|conchas|tesouro|looks|patrimonio|eco(?:_.+)?))$/;
 export function saveStartupChoice(cloud,meta,local,hydrated) {
  const remote=objectRecord(cloud.state);
  if(meta?.id===cloud.id&&meta.version===cloud.version)return 'keep';
