@@ -3,18 +3,17 @@ import { desenharBonecoHD } from './boneco.js';
 import { request, scheduleSave } from './online.js';
 import { gameNow } from './estabilidade55.js';
 import { MAP_W, MAP_H } from './config.js';
+import { RECIPES, INGREDIENTS, levelMozer, coverage, scoreMozer } from './mozer-rules.js';
 
-const sabores = [
-  { nome: 'Mussarela', itens: ['queijo'] },
-  { nome: 'Calabresa', itens: ['queijo', 'calabresa'] },
-  { nome: 'Tomatíssima', itens: ['tomate', 'calabresa'] },
-  { nome: 'Frango com catupiry', itens: ['frango', 'catupiry'] },
-  { nome: 'Portuguesa', itens: ['queijo', 'presunto', 'ovo'] },
-];
-const cores = { queijo: '#F6E7AA', calabresa: '#B83838', tomate: '#E94F40', frango: '#C99A62', catupiry: '#FFFAE8', presunto: '#E9A394', ovo: '#FFE186' };
+const sabores=RECIPES;
+const cores={queijo:'#F6E7AA',calabresa:'#B83838',tomate:'#E94F40',frango:'#C99A62',catupiry:'#FFFAE8',presunto:'#E9A394',ovo:'#FFE186',cebola:'#D7C3E3',manjericao:'#398B42',bacon:'#B4674B',parmesao:'#F5D489',gorgonzola:'#E5E2B5',cogumelo:'#AD886E',azeitona:'#394A39'};
 const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
 const traffic=r=>Array.from({length:3},(_,i)=>{const p=i*62+r.progress*7;return {id:i+':'+Math.floor(p/220),y:p%220-30,lane:i%2};});
 let openingMozer=false;
+const pendingKey='mozer_pending_v3';
+function readPending(){try{return JSON.parse(localStorage.getItem(pendingKey)||'null');}catch{return null;}}
+function savePending(v){try{if(v)localStorage.setItem(pendingKey,JSON.stringify(v));else localStorage.removeItem(pendingKey);}catch{}}
+function accountLocal(){try{return JSON.parse(localStorage.getItem('gp_id')||'null');}catch{return null;}}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
   const certo = pedido.itens.every(i => escolhidos.includes(i)) && escolhidos.every(i => pedido.itens.includes(i));
@@ -28,8 +27,8 @@ export function uniformeMozer(look = {}) {
 }
 
 const progresso=()=>{try{const p=JSON.parse(localStorage.getItem('gp_mozer')||'{}');return {xp:Math.max(0,Number(p.xp)||0),turnos:Math.max(0,Number(p.turnos)||0),receipts:Array.isArray(p.receipts)?p.receipts.filter(x=>typeof x==='string').slice(-250):[]};}catch{return {xp:0,turnos:0,receipts:[]};}};
-export const nivelMozer=xp=>clamp(1+Math.floor(Math.sqrt(Math.max(0,xp)/80)),1,10);
-function salvarTurno(result){const p=progresso();if(p.receipts.includes(result.id))return {...p,nivel:nivelMozer(p.xp),novo:false};p.xp+=Math.max(8,Math.round(result.pontos*.7));p.turnos++;p.receipts.push(result.id);p.receipts=p.receipts.slice(-250);localStorage.setItem('gp_mozer',JSON.stringify(p));scheduleSave();return {...p,nivel:nivelMozer(p.xp),novo:true};}
+export const nivelMozer=levelMozer;
+function salvarTurno(result){const p=progresso();if(p.receipts.includes(result.id))return {...p,nivel:nivelMozer(p.xp),novo:false};p.xp=result.profile?.xp??p.xp;p.turnos=result.profile?.turnos??p.turnos+1;p.receipts.push(result.id);p.receipts=p.receipts.slice(-250);localStorage.setItem('gp_mozer',JSON.stringify(p));scheduleSave();return {...p,nivel:nivelMozer(p.xp),novo:true};}
 function cozinha(c){
   const wall=c.createLinearGradient(0,27,0,190);wall.addColorStop(0,'#3C2B29');wall.addColorStop(.65,'#59372B');wall.addColorStop(1,'#221B20');c.fillStyle=wall;c.fillRect(0,27,300,163);
   c.fillStyle='#170F13';c.fillRect(0,27,300,34);c.fillStyle='#A7683C';c.fillRect(0,58,300,3);
@@ -59,7 +58,9 @@ export function rotaMozer(world,home){
 export async function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {}, entregaCidade = null, replayTurn = null } = {}) {
   if(openingMozer||document.querySelector('#mg'))return false;
   openingMozer=true;let turn=null;
-  try{turn=await request('/api/mozer/start',{method:'POST',body:'{}'});}catch{}finally{openingMozer=false;}
+  try{const pending=readPending();if(pending?.account&&pending.account===accountLocal()){try{const old=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(pending.dados)});const p=salvarTurno(old);if(p.novo)recompensa(old);savePending(null);}catch(e){if(e.status===404||e.status===400)savePending(null);else return false;}}
+  turn=await request('/api/mozer/start',{method:'POST',body:'{}'});if(turn.rules!==3)turn=null;
+  }catch{}finally{openingMozer=false;}
   if(document.querySelector('#mg'))return false;
   return new Promise(resolve => {
     let ui = overlay('🍕 Turno na Mozer', 'COMEÇAR', { ready: true, pause: true });
@@ -67,40 +68,40 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
     let c = hd(ui), cv = ui.cv, msg = ui.el.querySelector('.mgmsg'), btn = ui.el.querySelector('.mgbtn');
     const nomes = moradores.filter(m => m?.u && m?.home && m?.s !== 'ilha_rasa');
     const cliente = nomes.length ? nomes[Math.floor(Math.random() * nomes.length)] : null;
-    const nivel=nivelMozer(progresso().xp);
-    const disponiveis=sabores.slice(0,clamp(2+Math.floor(nivel/2),2,sabores.length));
+    const nivel=turn?.profile?.nivel??nivelMozer(progresso().xp);
+    const disponiveis=sabores.filter(r=>r.level<=nivel);
     const pedido = turn?.pedido || { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
     const charada = pedido.nome === 'Tomatíssima' && Math.random() < .6;
-    const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], ativo: null, postos: [], forno: 0, cortes: new Set(), delivery: false, deliveryHits:0, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
+    const state = { stages:[],embalado:false,etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], ativo: null, postos: [], forno: 0, cortes: new Set(), delivery: false, deliveryHits:0, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
     const etapas = ['PEDIDO', 'MASSA', 'MOLHO', 'COBERTURA', 'FORNO A LENHA', 'CORTE', 'EMBALAGEM', 'ENTREGA'];
     const order = (charada ? 'Quero uma bem vermelha!' : `Quero ${pedido.nome}!`) + (pedido.gigante ? ' GIGANTE, 24 fatias.' : '');
     const safeUser = cliente ? '@' + String(cliente.u).replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
     const say = s => { if(msg.textContent!==s) msg.textContent=s; };
     const ticket=document.createElement('div');ticket.className='mozerTicket';ticket.textContent=`${turn?'🧾':'🧪 Treino sem ranking ·'} ${safeUser} · ${order} · ${pedido.itens.join(', ')}`;cv.before(ticket);
     const tools=document.createElement('div');tools.className='mozerTools';cv.after(tools);
-    const undo=document.createElement('button');undo.type='button';undo.className='mgGate';undo.textContent='Desfazer ingrediente';undo.onclick=()=>{state.postos.pop();render();};
-    const labels={queijo:'Queijo',calabresa:'Calabresa',tomate:'Tomate',frango:'Frango',catupiry:'Catupiry',presunto:'Presunto',ovo:'Ovo'};
-    for(const item of Object.keys(cores)){const b=document.createElement('button');b.type='button';b.dataset.ingrediente=item;b.textContent=labels[item];b.onclick=()=>{if(ui.phase==='play'){state.ativo=item;render();}};tools.append(b);}tools.append(undo);
+    const undo=document.createElement('button');undo.type='button';undo.className='mozerUndo';undo.textContent='Desfazer ingrediente';undo.onclick=()=>{if(ui.phase!=='play'||state.etapa!==3)return;state.postos.pop();render();};
+    const labels={queijo:'🧀 Queijo',calabresa:'🔴 Calabresa',tomate:'🍅 Tomate',frango:'🍗 Frango',catupiry:'🥛 Catupiry',presunto:'🍖 Presunto',ovo:'🥚 Ovo',cebola:'🧅 Cebola',manjericao:'🌿 Manjericão',bacon:'🥓 Bacon',parmesao:'🧀 Parmesão',gorgonzola:'🧀 Gorgonzola',cogumelo:'🍄 Cogumelo',azeitona:'🫒 Azeitona'};
+    for(const item of INGREDIENTS.filter(k=>sabores.some(r=>r.level<=nivel&&r.itens.includes(k))||pedido.itens.includes(k))){const b=document.createElement('button');b.type='button';b.dataset.ingrediente=item;b.textContent=labels[item];b.onclick=()=>{if(ui.phase==='play'){state.ativo=item;render();}};tools.append(b);}tools.append(undo);
     const progress=document.createElement('div');progress.className='mozerProgress';progress.setAttribute('role','status');ticket.before(progress);
-    const advance = () => { state.etapa++; activePointer=null;cutStart=cutPreview=null;som('concha'); render(); };
+    const advance = () => { if(state.etapa>=1&&state.etapa<=7)state.stages.push(Math.max(0,(gameNow()-state.inicio)/1000));if(state.etapa===6)state.embalado=true;state.etapa++; activePointer=null;cutStart=cutPreview=null;som('concha'); render(); };
     const finish = () => {
       if (state.fim) return;
       state.fim = true;
-      const ingredientes={};for(const p of state.postos)ingredientes[p.item]=(ingredientes[p.item]||0)+1;
-      const dados={id:turn?.id,massa:state.massa.size,molho:state.molho.size,forno:state.forno,cortes:state.cortes.size,tempo:Math.max(0,(gameNow()-state.inicio)/1000),delivery:state.delivery,batidas:state.deliveryHits||state.corrida?.hits||0,ingredientes};
-      let result=pontuarMozer({...dados,pedido,escolhidos:Object.keys(ingredientes),molho:dados.molho/12*13,corteAlvo:pedido.gigante?24:8});
-      if(pedido.itens.some(k=>(ingredientes[k]||0)<3))result=pontuarMozer({...dados,pedido,escolhidos:[],molho:dados.molho/12*13,corteAlvo:pedido.gigante?24:8});
+      const dados={rules:3,id:turn?.id,massa:state.massa.size,molho:state.molho.size,forno:state.forno,cortes:state.cortes.size,tempo:Math.max(0,(gameNow()-state.inicio)/1000),delivery:state.delivery,batidas:state.deliveryHits||state.corrida?.hits||0,postos:state.postos.map(p=>({...p})),stages:state.stages.slice(),embalado:state.embalado};
+      dados.stages.push(dados.tempo);
+      let result=scoreMozer({...dados,pedido,corteAlvo:pedido.gigante?24:8,tempo:dados.stages[5]});
+      if(turn)savePending({account:turn.account,dados});
       const resumo=()=>`${'⭐'.repeat(result.estrelas)} · ${result.pontos}/100 · ${result.certo?'Receita correta':'Confira a receita'}`;
       render();btn.hidden=false;ui.result(()=>ui.el.querySelector('.mgx').click());
-      const detail=document.createElement('div');detail.className='mozerTicket';detail.textContent=`Massa ${dados.massa}/12 · molho ${dados.molho}/12 · corte ${dados.cortes}/${pedido.gigante?24:8} · forno ${Math.round(dados.forno*100)}% · ${dados.delivery?'Moto: '+dados.batidas+' colisões':'Entrega no balcão'}`;btn.before(detail);
+      const detail=document.createElement('div');detail.className='mozerTicket';const detailText=()=>`Receita ${result.detail.receita}/25 · distribuição ${result.detail.cobertura}/20 · massa ${result.detail.massa}/10 · molho ${result.detail.molho}/10 · forno ${result.detail.forno}/15 · corte ${result.detail.corte}/10 · embalagem ${result.detail.embalagem}/5 · cliente ${result.detail.satisfacao}/5${result.entrega!==null?' · delivery '+result.entrega+'/100':''}`;detail.textContent=detailText();btn.before(detail);
       const retry=document.createElement('button');retry.className='mgGate';retry.textContent='Tentar salvar novamente';retry.hidden=true;btn.before(retry);
       const replay=document.createElement('button');replay.className='mgGate';replay.textContent='Jogar de novo';btn.before(replay);
       replay.onclick=()=>{ui.el.querySelector('.mgx').click();if(replayTurn)replayTurn();else turnoMozer({moradores,world,look,som,recompensa,entregaCidade,replayTurn});};
       let sending=false,confirmed=false;
       const submit=async()=>{
         if(sending||confirmed||!turn)return;sending=true;retry.hidden=true;replay.disabled=true;btn.disabled=true;say(resumo()+' · confirmando turno…');
-        try{result=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(dados)});const p=salvarTurno(result);if(p.novo)recompensa(result);confirmed=true;if(ui.el.isConnected)say(resumo()+' · nível '+p.nivel+' · '+(result.foraRanking?'fora do ranking':'ranking confirmado'));}
-        catch(e){if(ui.el.isConnected){say(resumo()+' · não confirmado: '+e.message);retry.hidden=false;}}
+        try{result=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(dados)});if(accountLocal()!==turn.account)throw Error('Conta alterada; recibo preservado.');const p=salvarTurno(result);if(p.novo)recompensa(result);savePending(null);confirmed=true;detail.textContent=detailText();if(ui.el.isConnected)say(resumo()+' · nível '+p.nivel+' · '+(result.foraRanking?'fora do ranking':'ranking confirmado'));}
+        catch(e){if(ui.el.isConnected){say(resumo()+' · salvo para tentar novamente: '+e.message);retry.hidden=false;}}
         finally{sending=false;replay.disabled=false;btn.disabled=false;}
       };
       retry.onclick=submit;if(turn)submit();else say(resumo()+' · treino sem recompensa online.');
@@ -192,12 +193,12 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
         }
       } else {
         pizza(c,state);
-        if(state.etapa===3){say(state.ativo?`Aplicando ${labels[state.ativo]} · espalhe pela pizza.`:'Escolha um ingrediente e espalhe sobre a massa.');btn.textContent='PÔR NO FORNO';btn.hidden=!state.postos.length;}
+        if(state.etapa===3){const quality=coverage(pedido,state.postos);say(`${state.ativo?labels[state.ativo]:'Escolha um ingrediente'} · cobertura ${Math.round(quality.value*100)}%${quality.extras.length?' · retire ingredientes extras':''}`);btn.textContent='PÔR NO FORNO';btn.hidden=!state.postos.length;}
         else if(state.etapa===5){c.strokeStyle='#5C3527';for(const n of state.cortes){const a=n*Math.PI*2/(pedido.gigante?24:8)-Math.PI;c.beginPath();c.moveTo(150,103);c.lineTo(150+54*Math.cos(a),103+54*Math.sin(a));c.stroke();}if(cutStart&&cutPreview){c.strokeStyle='#FFF2C4';c.lineWidth=2;c.beginPath();c.moveTo(cutStart.x,cutStart.y);c.lineTo(cutPreview.x,cutPreview.y);c.stroke();c.lineWidth=1;}say(`Deslize de uma borda à oposta · ${state.cortes.size}/${pedido.gigante?24:8} fatias`);btn.hidden=true;}
         else {const n=(state.etapa===1?state.massa:state.molho).size;say(`${state.etapa===1?'Abra a massa em círculo':'Espalhe o molho por toda a massa'} · ${n}/12`);btn.hidden=true;}
       }
     }
-    ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
+    ui.el.querySelector('.mgActivity .mgbox > .mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
     const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;for(const car of traffic(r)){if(car.lane===r.lane&&car.y+20>=131&&car.y<=170&&!r.collided.has(car.id)){r.collided.add(car.id);r.hits++;som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
     render(); ui.frame(loop);
   });
