@@ -17,6 +17,8 @@ function readPending(){try{return JSON.parse(localStorage.getItem(pendingKey())|
 function savePending(v){try{if(v)localStorage.setItem('mozer_pending_v3_'+String(v.account||accountLocal()||'guest'),JSON.stringify(v));else localStorage.removeItem(pendingKey());}catch{}}
 function accountLocal(){try{return JSON.parse(localStorage.getItem('gp_id')||'null');}catch{return null;}}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Twelve sauce zones: center, inner ring and outer ring. Unlike rolling, the task fills the surface.
+export const SAUCE_ZONES=[{x:150,y:103},...Array.from({length:4},(_,i)=>({x:150+23*Math.cos(i*Math.PI/2),y:103+23*Math.sin(i*Math.PI/2)})),...Array.from({length:7},(_,i)=>({x:150+43*Math.cos((i+.5)*Math.PI*2/7),y:103+43*Math.sin((i+.5)*Math.PI*2/7)}))];
 export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
   const certo = pedido.itens.every(i => escolhidos.includes(i)) && escolhidos.every(i => pedido.itens.includes(i));
   const pontos = Math.round((certo ? 35 : 5) + Math.min(12, massa) + Math.min(13, molho) + Math.max(0, 20 - Math.abs(forno - .6) * 35) + Math.min(10, cortes / corteAlvo * 10) + (delivery ? 5 : 0) + Math.max(0, 5 - Math.max(0, tempo - 75) / 12) - Math.min(15, batidas * 3));
@@ -124,10 +126,11 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
     function applyPoint(p){
       const r=Math.hypot(p.x-150,p.y-103),a=Math.atan2(p.y-103,p.x-150),sector=(Math.floor((a+Math.PI)/TAU*12)+12)%12;
       if(state.etapa===1||state.etapa===2){
-        if(r>70||r<12)return;
-        const set=state.etapa===1?state.massa:state.molho;
-        if(state.etapa===2&&r<54&&state.sauceMarks.length<240&&!state.sauceMarks.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<5))state.sauceMarks.push({...p});
-        if(!set.has(sector)){set.add(sector);state.combo++;feedback(p,'+'+state.combo);som('concha');}
+        const rolling=state.etapa===1;if(r>70||(rolling&&r<12))return;
+        const set=rolling?state.massa:state.molho;
+        if(!rolling&&r<55&&state.sauceMarks.length<240&&!state.sauceMarks.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<5))state.sauceMarks.push({...p});
+        const hits=rolling?[sector]:SAUCE_ZONES.flatMap((q,i)=>Math.hypot(q.x-p.x,q.y-p.y)<=14?[i]:[]);
+        for(const n of hits)if(!set.has(n)){set.add(n);state.combo++;feedback(p,set.size===12?'PERFEITO!':state.combo%3===0?'COMBO!':'+1');som('concha');}
         if(set.size>=12)advance();
       }else if(state.etapa===3&&r<52&&state.ativo&&state.postos.length<180&&!state.postos.some(q=>q.item===state.ativo&&Math.hypot(q.x-p.x,q.y-p.y)<8)){
         state.postos.push({...p,item:state.ativo});feedback(p,'+');if(state.postos.length%3===0)som('concha');
@@ -170,10 +173,10 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       const ptext=state.fim?'Turno concluído':`Etapa ${state.etapa+1}/8 · ${etapas[state.etapa]}`;if(progress.textContent!==ptext)progress.textContent=ptext;
       for(const [i,e] of [...stageNav.children].entries()){e.dataset.state=state.fim||i<state.etapa?'done':i===state.etapa?'current':'next';}
       deliveryChoices.hidden=state.fim||state.etapa!==7||Boolean(state.corrida)||Boolean(state.cityDelivery);
-      const hint=['Confira o sabor e os ingredientes antes de aceitar.','Passe o rolo pelas marcas douradas.','Espalhe o molho em volta da massa.','Escolha ingredientes e distribua sobre toda a pizza.','Retire a pizza na faixa verde.','Faça cortes retos de uma borda à outra.','Deslize a tampa para fechar a caixa.','Escolha balcão ou entrega de moto.'][state.etapa]||'';
+      const hint=['Confira o sabor e os ingredientes antes de aceitar.','Passe o rolo pelas marcas douradas.','Comece no centro e cubra toda a superfície.','Escolha ingredientes e distribua sobre toda a pizza.','Retire a pizza na faixa verde.','Faça cortes retos de uma borda à outra.','Deslize a tampa para fechar a caixa.','Escolha balcão ou entrega de moto.'][state.etapa]||'';
       if(goal.textContent!==(state.fim?'Pedido concluído!':hint))goal.textContent=state.fim?'Pedido concluído!':hint;
       hdReset(c);kitchenArt(c);
-      if(state.etapa===0||state.fim){orderArt(c,state,uniformeMozer(look),desenharBonecoHD,marca,safeUser,pedido,state.fim);if(state.fim&&state.score){c.fillStyle='#34774c';c.beginPath();c.roundRect(164,147,70,16,7);c.fill();c.fillStyle='#fff4d6';c.font='bold 10px system-ui';c.textAlign='center';c.fillText(state.score.pontos+'/100',199,158);}}
+      if(state.etapa===0||state.fim){orderArt(c,state,uniformeMozer(look),desenharBonecoHD,marca,safeUser,pedido,state.fim);if(state.fim&&state.score){c.fillStyle='#34774c';c.beginPath();if(c.roundRect)c.roundRect(164,147,70,16,7);else c.rect(164,147,70,16);c.fill();c.fillStyle='#fff4d6';c.font='bold 10px system-ui';c.textAlign='center';c.fillText(state.score.pontos+'/100',199,158);}}
       else if(state.etapa===4){if(!state.fornoInicio)state.fornoInicio=gameNow();ovenArt(c,state,gameNow(),ui.light);say('Retire na faixa verde: observe a crosta e o queijo.');btn.textContent='TIRAR DO FORNO';btn.hidden=false;}
       else if(state.etapa===6){packageArt(c,state,gameNow(),ui.light,marca,state.boxProgress);say('Deslize a tampa para fechar ou use o botão.');btn.textContent='FECHAR CAIXA';btn.hidden=false;}
       else if(state.etapa===7){
@@ -182,19 +185,20 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
           const r=state.corrida;c.fillStyle='#7d9b68';c.fillRect(0,23,300,167);c.fillStyle='#b9ad8f';c.fillRect(54,23,192,167);c.fillStyle='#484b50';c.fillRect(65,23,170,167);
           c.fillStyle='#f7d8a5';for(let y=-30;y<190;y+=27)c.fillRect(148,y+(r.progress*7)%27,4,12);
           for(let i=0;i<7;i++){const y=(i*35+r.progress*7)%235-30;for(const x of [16,267]){c.fillStyle='#876348';c.fillRect(x,y+10,5,13);c.fillStyle='#386a43';c.beginPath();c.ellipse(x+2,y+8,13,10,0,0,TAU);c.fill();}}
-          for(const car of traffic(r)){const x=car.lane?180:98,y=car.y;c.fillStyle='#252a31';c.beginPath();c.roundRect(x-4,y+1,30,23,5);c.fill();c.fillStyle='#c95e48';c.beginPath();c.roundRect(x-2,y,26,19,4);c.fill();c.fillStyle='#b6d6d9';c.fillRect(x+2,y+3,18,5);c.fillStyle='#ffe6a8';c.fillRect(x,y+15,4,2);c.fillRect(x+18,y+15,4,2);}
+          for(const car of traffic(r)){const x=car.lane?180:98,y=car.y;c.fillStyle='#252a31';c.beginPath();if(c.roundRect)c.roundRect(x-4,y+1,30,23,5);else c.rect(x-4,y+1,30,23);c.fill();c.fillStyle='#c95e48';c.beginPath();if(c.roundRect)c.roundRect(x-2,y,26,19,4);else c.rect(x-2,y,26,19);c.fill();c.fillStyle='#b6d6d9';c.fillRect(x+2,y+3,18,5);c.fillStyle='#ffe6a8';c.fillRect(x,y+15,4,2);c.fillRect(x+18,y+15,4,2);}
           const mx=r.lane?193:108;drawMozerMoto(c,mx,150,Math.PI/2,true,look);progressArt(c,'ENTREGA · '+Math.round(r.progress/r.distance*100)+'%',r.progress,r.distance);say('Toque à esquerda ou direita para desviar do trânsito.');btn.hidden=true;
         }
       }else{
         pizzaArt(c,state,gameNow(),ui.light);
         if(state.etapa===1||state.etapa===2){
           const set=state.etapa===1?state.massa:state.molho;progressArt(c,(state.etapa===1?'ABRIR MASSA':'ESPALHAR MOLHO')+' · '+set.size+'/12',set.size,12);
-          for(let n=0;n<12;n++){const a=(n+.5)*TAU/12-Math.PI,x=150+49*Math.cos(a),y=103+49*Math.sin(a);c.beginPath();c.arc(x,y,3.1,0,TAU);c.fillStyle=set.has(n)?'#6fa777':'#ffda85';c.fill();c.strokeStyle='#785938';c.lineWidth=.7;c.stroke();}
-          toolArt(c,state.etapa,state.tool);say(state.etapa===1?'Role a massa sobre as marcas.':'Arraste a concha sobre as marcas.');btn.hidden=true;
+          for(let n=0;n<12;n++){const a=(n+.5)*TAU/12-Math.PI,q=state.etapa===1?{x:150+49*Math.cos(a),y:103+49*Math.sin(a)}:SAUCE_ZONES[n],x=q.x,y=q.y;c.beginPath();c.arc(x,y,3.1,0,TAU);c.fillStyle=set.has(n)?'#6fa777':'#ffda85';c.fill();c.strokeStyle='#785938';c.lineWidth=.7;c.stroke();}
+          toolArt(c,state.etapa,state.tool);say(state.etapa===1?'Role a massa sobre as marcas.':'Faça uma espiral do centro às bordas.');btn.hidden=true;
         }else if(state.etapa===3){
           const q=coverage(pedido,state.postos);progressArt(c,'COBERTURA · '+Math.round(q.value*100)+'%',q.value,1);
+          if(state.ativo){const placed=state.postos.filter(p=>p.item===state.ativo);const covered=new Set(placed.map(p=>(Math.floor((Math.atan2(p.y-103,p.x-150)+Math.PI)/TAU*8)+8)%8));for(let i=0;i<8;i++){const a=(i+.5)*TAU/8-Math.PI,x=150+48*Math.cos(a),y=103+48*Math.sin(a);c.beginPath();c.arc(x,y,1.8,0,TAU);c.fillStyle=covered.has(i)?'#83b774':'rgba(255,238,177,.8)';c.fill();}}
           if(state.ativo&&state.tool)ingredientArt(c,state.ativo,state.tool.x,state.tool.y,0,1.25,2);
-          say((state.ativo?labels[state.ativo]:'Escolha um ingrediente')+(q.extras.length?' · retire os extras':' · espalhe por toda a pizza'));btn.textContent='PÔR NO FORNO';btn.hidden=!state.postos.length;
+          say((state.ativo?labels[state.ativo]+' · '+state.postos.filter(p=>p.item===state.ativo).length+'/'+(pedido.gigante?10:6):'Escolha um ingrediente')+(q.extras.length?' · retire os extras':' · distribua por toda a pizza'));btn.textContent='PÔR NO FORNO';btn.hidden=!state.postos.length;
         }else if(state.etapa===5){
           const n=pedido.gigante?24:8;progressArt(c,'FATIAS · '+state.cortes.size+'/'+n,state.cortes.size,n);
           for(let i=0;i<n;i++){const a=i*TAU/n-Math.PI;c.beginPath();c.moveTo(150,103);c.lineTo(150+56*Math.cos(a),103+56*Math.sin(a));c.lineWidth=state.cortes.has(i)?1.8:.7;c.strokeStyle=state.cortes.has(i)?'#673720':'rgba(255,247,213,.62)';if(!state.cortes.has(i))c.setLineDash([3,4]);c.stroke();c.setLineDash([]);}
