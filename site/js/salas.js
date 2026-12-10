@@ -17,7 +17,7 @@ export function movementPacket(game,homeEnabled,gesture){
  const p=game?.p;if(!p)return null;
  const D=game.dentro,room=D?.mozer?'place:mozer':D&&!D.qg&&!D.posto?homeRoom(D.dono?.u):null;
  if(room&&homeEnabled&&validHomePosition(D.p))return {x:D.p.x,y:D.p.y,ang:0,moving:!!D.p.moving,modo:'pe',veic:null,gesto:gesture(D.p),gestoSeq:Number.isSafeInteger(D.p.gestoSeq)?D.p.gestoSeq:0,rest:!D.p.moving&&RESTS.includes(D.rest)?D.rest:null,homeStyle:D.minha?cleanHomeStyle(game.homeStyle?.()):null,room,roomV:1};
- return {x:p.x,y:p.y,ang:p.ang,moving:!!p.moving,modo:p.modo==='jet'?'jet':p.modo==='carro'?'carro':'pe',veic:p.modo==='carro'?{modelo:p.veic?.proprio||'emprestado',cor:p.veic?.cor}:null,gesto:!game.ilha&&!D&&p.modo==='pe'?gesture(p):null,gestoSeq:Number.isSafeInteger(p.gestoSeq)?p.gestoSeq:0,room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):D?room||'home:private':'city',roomV:0};
+ return {x:p.x,y:p.y,ang:p.ang,moving:!!p.moving,modo:['jet','carro','moto'].includes(p.modo)?p.modo:'pe',veic:p.modo==='carro'?{modelo:p.veic?.proprio||'emprestado',cor:p.veic?.cor}:null,gesto:!game.ilha&&!D&&p.modo==='pe'?gesture(p):null,gestoSeq:Number.isSafeInteger(p.gestoSeq)?p.gestoSeq:0,room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):D?room||'home:private':'city',roomV:0};
 }
 
 const THEMES=['original','praia','moderna','tropical','elegante'],DECORS=['original','coastal','urban','tropical','royal','neon'],RESTS=['sofa','cama','mesa'];
