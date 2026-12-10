@@ -725,3 +725,43 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .polActions55{display:flex;gap:6px;flex-wrap:wrap}.polActions55 button,#polHud .pcan{min-height:34px;padding:6px 9px}#polHud .proute{background:#1e5269;color:white;border:1px solid #72c6d9;border-radius:6px;font-weight:700}.pol .acoes button{min-height:48px}.pol .polstep{min-height:45px}.mgbox canvas{touch-action:none}
 
 .polCentral56{display:grid;gap:8px}.polCentral56 .polbtn{min-height:44px}.communityTicket56,.inspection56,.evidence56{padding:8px;background:#203a51;color:#e4f5ff;border-radius:7px;line-height:1.4}.inspection56{font-size:13px;margin:7px 0}.evidence56{display:block;font-size:12px}.communityTicket56{border:1px solid #ffd166;font-weight:700;margin:8px 0}.pol .polstep{width:100%;margin-bottom:5px}
+
+/* Mozer: controles reais, comanda e layout responsivo */
+#mg.mozerGame{overflow-y:auto;align-items:center;overscroll-behavior:contain}
+#mg.mozerGame .mgbox{max-height:calc(100dvh - 24px);overflow-y:auto;box-sizing:border-box;width:min(520px,100%);padding:10px;}
+#mg.mozerGame canvas{width:100%;height:auto;touch-action:none;display:block;}
+.mozerTicket,.mozerProgress{padding:7px 10px;border-radius:6px;font:600 13px/1.4 system-ui,sans-serif;color:#fff0d2;background:#211c19;overflow-wrap:anywhere;}
+.mozerProgress{background:transparent;color:#eac77b;padding:4px 0;}
+.mozerTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:7px 0;}
+.mozerTools[hidden]{display:none;}
+.mozerTools button{min-height:44px;padding:5px;border:1px solid #ad8548;background:#332721;color:#fff0d2;border-radius:8px;font:600 12px/1.2 system-ui,sans-serif;}
+.mozerTools button[aria-pressed=true]{outline:2px solid #ffda82;background:#805029;}
+.mozerTools button:disabled{opacity:.4;}
+.mozerTools button:last-child{grid-column:span 2;}
+@media(max-height:600px){#mg.mozerGame .mgbox{max-height:calc(100dvh - 12px);}}
+
+/* Mozer 4: tactile kitchen UI; scoped to the pizzeria, never global games. */
+#mg.mozerGame{background:rgba(23,17,16,.88);padding:8px;box-sizing:border-box}
+#mg.mozerGame .mgbox{background:#29201e;border:1px solid #866145;box-shadow:0 12px 45px #120c0bbb;color:#f8ebd5;max-width:540px;padding:12px;border-radius:16px;scrollbar-width:thin;display:flex;flex-direction:column;gap:6px}
+#mg.mozerGame .mghead{color:#ffedcf;font-size:15px;min-height:32px}
+#mg.mozerGame .mgbox>canvas{display:block;flex-shrink:0;width:100%;height:auto;aspect-ratio:300/190;border-radius:12px;box-shadow:inset 0 0 0 1px #be9468;touch-action:none}
+#mg.mozerGame .mozerSteps{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:3px 1px}
+#mg.mozerGame .mozerSteps span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font:700 11px system-ui;background:#43322b;color:#c2a889;border:1px solid #6f5140}
+#mg.mozerGame .mozerSteps span[data-state=done]{background:#416b50;color:#f3f0d8;border-color:#6ea177}
+#mg.mozerGame .mozerSteps span[data-state=current]{background:#ebbb73;color:#38251d;border-color:#ffe2a7;box-shadow:0 0 0 2px #5f4531}
+#mg.mozerGame .mozerProgress{font:800 12px system-ui;color:#f5ca8b;padding:2px 0}
+#mg.mozerGame .mozerTicket{font:600 12px/1.35 system-ui;background:#f1dfba;color:#483428;border-radius:8px;padding:8px 10px;border-left:4px solid #b64c39}
+#mg.mozerGame .mozerGoalLine{color:#f7e3b7;font:700 12px/1.35 system-ui;text-align:center;min-height:16px}
+#mg.mozerGame .mozerTools{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:0}
+#mg.mozerGame .mozerTools[hidden],#mg.mozerGame .mozerDeliveryChoices[hidden]{display:none!important}
+#mg.mozerGame .mozerTools button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:4px 2px;min-height:51px;background:#694c38;color:#fff0d5;border:1px solid #af8759;border-radius:8px;font:700 10px/1.1 system-ui}
+#mg.mozerGame .mozerTools button>canvas{width:24px!important;height:19px!important;border:0;box-shadow:none;border-radius:0;pointer-events:none}
+#mg.mozerGame .mozerTools button[aria-pressed=true]{outline:2px solid #e7c686;background:#8c603a}
+#mg.mozerGame .mozerTools .mozerUndo{grid-column:span 2;min-height:38px;align-self:stretch}
+#mg.mozerGame .mozerDeliveryChoices{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#mg.mozerGame .mozerDeliveryChoices button,#mg.mozerGame .mgbtn{min-height:46px;padding:9px;border-radius:10px;border:1px solid #e4bb79;background:#ebbd79;color:#39261c;font:800 13px system-ui;cursor:pointer}
+#mg.mozerGame .mozerDeliveryChoices button:last-child{background:#416f51;color:#fff1d0;border-color:#81ae7f}
+#mg.mozerGame .mgmsg{font:600 12px/1.35 system-ui;color:#e7cfa6;margin:1px 0}
+#mg.mozerGame .mgbtn[hidden]{display:none}
+#mg.mozerGame .mgGate{min-height:40px;font-size:12px}
+@media(max-width:400px){#mg.mozerGame .mgbox{padding:8px;gap:4px}#mg.mozerGame .mozerTools{grid-template-columns:repeat(4,minmax(0,1fr))}#mg.mozerGame .mozerTools button{min-height:44px;font-size:9.5px}#mg.mozerGame .mozerTicket{padding:5px 8px}}

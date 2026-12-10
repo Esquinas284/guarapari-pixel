@@ -1,3 +1,4 @@
+import { mozerRoom, drawMozerRoom, MOZER_DOOR, MOZER_STATIONS, drawMozerMoto } from './mozer-room.js';
 import { airportRoom, drawTerminal, TERMINAL_ENTRY, TERMINAL_RANGE, TERMINAL_STATIONS } from './terminal.js';
 import { QUARTEL_POSTOS,QUARTEL_INICIO,QUARTEL_ALCANCE,salaQuartel,desenharQuartel } from './quartel.js';
 import { CHAMADOS } from './brigada.js';
@@ -294,7 +295,7 @@ export class Jogo {
     this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.driveStyle=driveMode(ls.get('gp_drive_style','easy'));this.dentro = null; this.policia.restaurar(); this.ui.hud();
   }
-  stop() { this.policia?.cancelarPerseguicao({ preserve: true }); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
+  stop() { if(this.mozerDelivery)this.encerrarEntregaMozer(false);this.policia?.cancelarPerseguicao({ preserve: true }); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
     if(!this.p)return;let clean=cleanSupport(this.morador?.u,visualPresente(this.morador?.u,l));if(skinLegada(this.morador?.u))clean.legacySkinV='34';if(this.fundador&&clean.skinPresente==='naruto')clean=lookNaruto(clean);this.p.look=clean;l=clean;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
@@ -302,7 +303,7 @@ export class Jogo {
 
   salvarAviacao(value) { this.aviacao = airState(value); ls.set('gp_aviacao',this.aviacao); }
 
-  viajarOnibus(origem,destino){if(!this.on||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
+  viajarOnibus(origem,destino){if(!this.on||this.mozerDelivery||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
   livre(x, y, modo = this.p?.modo || 'pe') {
@@ -367,7 +368,7 @@ export class Jogo {
     p.moving = sp > 6;
     const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt;
     let bateu = false;
-    const veic = p.modo === 'carro' || p.modo === 'cavalo';
+    const veic = p.modo === 'carro' || p.modo === 'cavalo' || p.modo==='moto';
     // quina: se bater de raspão, escorrega pro lado livre em vez de travar (a pé e de bike)
     const quina = (ok, eixo) => { if (veic) return false; for (const o of [2, -2, 4, -4]) { const qx = eixo === 'x' ? nx : p.x + o, qy = eixo === 'x' ? p.y + o : ny;
       if (ok(qx, qy)) { const passo = Math.sign(o) * Math.min(Math.abs(o), 45 * dt); if (eixo === 'x') { if (this.livre(p.x, p.y + passo)) p.y += passo; } else if (this.livre(p.x + passo, p.y)) p.x += passo; return true; } } return false; };
@@ -384,8 +385,8 @@ export class Jogo {
     }
     if(wasRouting&&!this.alvo&&this._routeGoal&&this._routeRetry<2&&!this.corrida){const g=this._routeGoal;this._routeRetry++;this.rotaAte(g.x,g.y,true);}
     if(!this.alvo&&!this.rota.length)this._routeGoal=null;
-    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;if(!d.bus)this.alvoFixo=null;else this._routeGoal=null;if(this._lastArrival!==d){this._lastArrival=d;this.ui.chegou?.(d);}}
-    if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
+    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;if(!d.bus&&!this.mozerDelivery)this.alvoFixo=null;else this._routeGoal=null;if(this._lastArrival!==d){this._lastArrival=d;this.ui.chegou?.(d);}}
+    if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; if(this.mozerDelivery)this.mozerDelivery.hits++;this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
     // caramelo: corre atrás de você (mola), fica do lado quando você para e olha pra onde você vai
@@ -436,6 +437,7 @@ export class Jogo {
     return BAIRROS.find(b => b.id !== 'outros' && b.bx0 != null && tx >= b.bx0 - 1 && tx <= b.bx1 + 1 && ty >= b.by0 - 1 && ty <= b.by1 + 1) || null;
   }
   ondeEstou() {
+    if (this.dentro?.mozer) return {nome:'Mozer Pizza',id:'mozer'};
     if (this.dentro?.aero) return {nome:'Terminal Costa do Sol',id:'aeroporto'};
     if (this.dentro?.brigada) return QUARTEL;
     if (this.dentro?.posto) return { nome: 'Posto de Saúde', id: 'posto-saude' };
@@ -463,7 +465,13 @@ export class Jogo {
   acoesPerto(manualId=null){const actions=[...this._acoesPerto()];const manual=manualId?this.acaoPonto(manualId):null;return ordenarAcoes(actions,manual?{...manual,pontoId:manualId}:null);}
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
+    if(this.mozerDelivery){if(dist(p,this.mozerDelivery.target)<=8&&Math.hypot(p.vx,p.vy)<15)yield {tipo:'mozerDeliver',label:'📦 Entregar pizza a @'+String(this.mozerDelivery.cliente?.u||'cliente')};yield {tipo:'mozerCancel',label:'✕ Cancelar entrega'};return;}
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
+    if(this.dentro?.mozer){
+      const D=this.dentro;for(const [id,station] of Object.entries(MOZER_STATIONS))if(dist(station,D.p)<=9)yield {tipo:id==='mesa'?'mozerMenu':'mozer',label:station.label};
+      for(const peer of homeOccupants(D).filter(p=>dist(p,D.p)<15).slice(0,4))yield {tipo:'homeHello',pontoId:peer.id,peer,label:'👋 Cumprimentar '+peer.nome};
+      yield {tipo:'sairCasa',label:'🚪 Sair da Mozer'};return;
+    }
     if(this.dentro?.brigada){
       for(const id of Object.keys(QUARTEL_POSTOS)){
         const action=this.acaoPonto('brigada-'+id);
@@ -635,7 +643,7 @@ return;}
       ['vila-natal','🎄','Vila Natalina',natalStatus()==='obras'?'Em obras · inauguração dia 10/12':natalAberto()?'Aberta · caça aos presentes':'Temporada encerrada',this.w.social?.vila.entrada,12,'vilaNatal'],
       ['showroom','🚘','Concessionária','Conheça e personalize os carros',this.showroom?.entrada,13,'showroom'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
-      ['mozer','🍕','Mozer Pizza','Turno na Mozer',{x:48.5*TS,y:114*TS+4},14,'mozer'],
+      ['mozer','🍕','Mozer Pizza','Entrar na pizzaria',MOZER_DOOR,14,'mozer'],
       ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
       ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
       ['quadro','📋','Pedidos','Entregar pedidos',lg.quadro,12,'quadro'],
@@ -678,6 +686,8 @@ return;}
   }
   async agir(pontoId=null,acaoId=null,manualId=null) {
     const a=acaoId?this.acoesPerto(manualId).find(x=>chaveAcao(x)===acaoId):pontoId?this.acaoPonto(pontoId):this.perto();if(!a){if(acaoId||pontoId)this.ui.toast('Aproxime-se novamente para interagir.');return;}
+    if(a.tipo==='mozerDeliver')return this.encerrarEntregaMozer(true);
+    if(a.tipo==='mozerCancel')return this.encerrarEntregaMozer(false);
     if((a.tipo==='homeHello'&&this.dentro)||(a.tipo==='playerHello'&&!this.dentro)){if(!this.gesto('wave'))return;this.journalMark('social');this.som('oi');this.ui.toast('👋 Você acenou para '+a.peer.nome);return;}
     if(a.tipo==='homeStand'&&this.dentro){this.dentro.rest=null;this.ui.prompt();return;}
     if(a.tipo==='catPet'&&this.dentro){
@@ -707,7 +717,8 @@ return;}
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
     if (a.tipo === 'agencia') { this.evento('agencia'); return this.ui.agencia(); }
-    if (a.tipo === 'mozer') return this.ui.mozer?.();
+    if (a.tipo === 'mozer') return this.dentro?.mozer?this.ui.mozer?.():this.entrarMozer();
+    if (a.tipo === 'mozerMenu') return this.ui.mozerMenu?.();
     if (a.tipo === 'checkup') return this.ui.posto();
     if (a.tipo === 'pisteiro') {
       if (a.n.id === 'tito' && this.quests.d.ativas['varal-perocao']?.passo === 0) return this.ui.varalChoice();
@@ -846,6 +857,7 @@ return;}
     if (kind === 'carang' && pontos >= 15) this.evento('carang15');
   }
   descer() {
+    if(this.mozerDelivery)return this.encerrarEntregaMozer(false);
     const p = this.p, modo = p.modo;
     if(modo==='jet'){const pos=sairJet(this.w,p,(x,y)=>this.livre(x,y,'pe'));if(!pos)return this.ui.toast('Aproxime-se da areia para desembarcar.');Object.assign(p,{...pos,modo:'pe',veic:null,vx:0,vy:0,nadando:false,moving:false});this.alvo=this.alvoFixo=null;this.rota=[];this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;ls.set('gp_pos',pos);this.ui.toast('🌴 Jet ski devolvido.');return;}
     // acha um lugar livre a pé do lado
@@ -942,6 +954,30 @@ return;}
     this.alvo=route.shift()||null;this.rota=route;
     return !!this.alvo;
   }
+  iniciarEntregaMozer({path,cliente}){
+    if(!this.on||!this.dentro?.mozer||this.mozerDelivery||!Array.isArray(path)||path.length<1)return Promise.resolve({ok:false});
+    const valid=path.map(p=>({x:p.x*TS+TS/2,y:p.y*TS+TS/2}));
+    if(!valid.length||valid.some(p=>!this.livre(p.x,p.y,'moto'))||valid.some((p,i)=>i>0&&!segmentFree(valid[i-1],p,(x,y)=>this.livre(x,y,'moto')))){this.ui.toast('Rota bloqueada. Escolha outro pedido.');return Promise.resolve({ok:false});}
+    const start=valid[0],target=valid.at(-1),p=this.p;
+    this.sairDeCasa();this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};
+    Object.assign(p,{...start,modo:'moto',veic:{cor:'#C83338'},vx:0,vy:0,moving:false,ang:0,nadando:false});
+    this.alvoFixo={...target,label:'Entrega Mozer · @'+String(cliente?.u||'morador')};
+    return new Promise(resolve=>{this.mozerDelivery={target,cliente,path:valid,hits:0,resolve};this.som('motor');this.ui.toast('🛵 Entrega Mozer! Use o joystick e siga a seta até a casa.');this.ui.hud();this.ui.prompt();});
+  }
+  encerrarEntregaMozer(ok){
+    const d=this.mozerDelivery;if(!d)return false;
+    if(ok&&(dist(this.p,d.target)>8||Math.hypot(this.p.vx,this.p.vy)>=15))return false;
+    this.mozerDelivery=null;this.alvoFixo=null;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};
+    Object.assign(this.p,{modo:'pe',veic:null,vx:0,vy:0,moving:false});
+    this.som(ok?'missao':'porta');this.ui.toast(ok?'📦 Pizza entregue!':'Entrega cancelada.');this.ui.hud();this.ui.prompt();d.resolve({ok,hits:d.hits});return true;
+  }
+  entrarMozer(){
+    if(this.acaoPonto('mozer')?.tipo!=='mozer')return false;
+    this.stopRoute(false);this.stopGesture();this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
+    const staff={...lookPadrao(),shirt:'#18191C',pants:'#202025',fantasia:'mozer',hatT:'bandana',hatColor:'#D63838'};
+    this.dentro={mozer:true,dono:{u:'mozer',n:'Mozer Pizza'},room:mozerRoom(),desde:this.t||0,p:{x:48,y:60,moving:false},fora:{x:this.p.x,y:this.p.y},npcs:[{m:{u:'Pizzaiolo',look:staff},base:{x:66,y:25},ph:1},{m:{u:'Atendente',look:staff},base:{x:48,y:19},ph:2,sentado:true},{m:{u:'Cliente',look:{...lookPadrao(),shirt:'#5B99BF'}},base:{x:20,y:53},ph:3,sentado:true}]};
+    this.som('porta');this.ui.entrouMozer?.();this.ui.prompt();return true;
+  }
   entrarQuartel(){
     if(this.acaoPonto(QUARTEL.id)?.tipo!=='brigada:entrar')return false;
     this.stopRoute();this.stopGesture();
@@ -985,7 +1021,7 @@ return;}
   }
   updateDentro(dt, t) {
     const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
-    if(!D.minha&&!D.posto&&!D.qg&&!D.aero&&!D.brigada){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
+    if(!D.minha&&!D.posto&&!D.qg&&!D.aero&&!D.brigada&&!D.mozer){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
     q.moving = !!(dx || dy);
     if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
@@ -1004,8 +1040,8 @@ return;}
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg||D.brigada ? 1.3 : 1.8;
-    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else if(D.brigada) desenharQuartel(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg||D.brigada||D.mozer ? 1.3 : 1.8;
+    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else if(D.brigada) desenharQuartel(P,ctx,t); else if(D.mozer) drawMozerRoom(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
     for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null,pose}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p),p.gestoInicio,P.escala)});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
@@ -1046,9 +1082,9 @@ return;}
     if(this.p.look?.supportTitle)tag(this.p.look.supportTitle,ox+D.p.x*s,oy+(D.p.y-20)*s,'#FFD166');
     if (D.npcs) for (const n of D.npcs) { const mk = this.quests.marcador(n.m.u, this.city.moradores); tag((mk ? (mk === '?' ? '❓ ' : '❗ ') : '') + '@' + n.m.u, ox + (n.x ?? n.base.x) * s, oy + ((n.y ?? n.base.y) - 15) * s, mk ? '#FFD166' : '#FFFFFF'); }
     if(D.brigada)for(const spot of Object.values(QUARTEL_POSTOS))tag(spot.nome,ox+spot.x*s,oy+(spot.y-25)*s,'#ffe3b6');
-    if(!D.qg&&!D.posto&&!D.aero&&!D.brigada&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
+    if(!D.qg&&!D.posto&&!D.aero&&!D.brigada&&homeSupported())tag('● '+(visitors.length+1)+(D.mozer?' na Mozer':' na casa'),cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.mozer?'MOZER PIZZA':D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px,py){
     const D=this.dentro,tf=D?.tf;if(!tf)return;
@@ -1409,9 +1445,11 @@ return;}
       const gate = this.jetCircuit.gates[this.jetCircuit.index];
       if (gate.x >= view.x - 15 && gate.x <= view.x + view.w + 15 && gate.y >= view.y - 15 && gate.y <= view.y + view.h + 15) drawJetGate(P, gate, t);
     }
+    if(this.mozerDelivery){const d=this.mozerDelivery;for(const q of d.path){if(q.x<view.x-8||q.x>view.x+view.w+8||q.y<view.y-8||q.y>view.y+view.h+8)continue;P(q.x-1,q.y-1,3,3,'rgba(255,209,102,.72)');}P(d.target.x-4,d.target.y-4,9,9,'rgba(255,209,102,.55)');}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
     if(p.modo==='jet'){desenharJet(ctx,x,y,p.ang,t,p.moving,p.look);return;}
+    if(p.modo==='moto'){drawMozerMoto(ctx,x,y,p.ang,p.moving,p.look);return;}
     if (this.pet && p.modo !== 'carro' && p.modo!=='jet') {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
       desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);

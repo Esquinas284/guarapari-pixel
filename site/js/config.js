@@ -32,7 +32,7 @@ export const PROFISSOES = [
   ['pescador', 'Pescador(a)', '🎣', 'mar'], ['marisqueiro', 'Marisqueiro(a)', '🦀', 'mar'],
   ['barqueiro', 'Barqueiro(a)', '⛵', 'mar'], ['salva-vidas', 'Salva-vidas', '🛟', 'mar'],
   ['surfista', 'Surfista', '🏄', 'mar'],
-  ['cozinheiro', 'Cozinheiro(a)', '🍲', 'panela'], ['garcom', 'Garçom/Garçonete', '🍽️', 'panela'],
+  ['cozinheiro', 'Cozinheiro(a)', '🍲', 'panela'], ['pizzaiolo', 'Pizzaiolo(a)', '🍕', 'panela'], ['garcom', 'Garçom/Garçonete', '🍽️', 'panela'],
   ['quiosqueiro', 'Dono(a) de quiosque', '🥥', 'panela'], ['confeiteiro', 'Confeiteiro(a)', '🧁', 'panela'],
   ['ambulante', 'Ambulante', '🍦', 'panela'],
   ['recepcionista', 'Recepcionista', '🛎️', 'turismo'], ['guia', 'Guia de turismo', '🗺️', 'turismo'],

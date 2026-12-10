@@ -1,7 +1,8 @@
 import http from 'node:http';
+import { RECIPES, INGREDIENTS, levelMozer, xpMozer, coverage, scoreMozer } from './mozer-rules.mjs';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
 import {roomMove,roomVisible,homeSocial} from './salas.mjs';
-const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true});
+const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true,mozerRules:3});
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -15,6 +16,11 @@ CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, recovery TEXT UNIQUE NO
 CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS scores(account TEXT PRIMARY KEY, name TEXT NOT NULL, xp INTEGER DEFAULT 0, peixes INTEGER DEFAULT 0, fresco INTEGER DEFAULT 0, album INTEGER DEFAULT 0, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS mozer_scores(week TEXT NOT NULL, account TEXT NOT NULL, name TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(week,account));
+CREATE TABLE IF NOT EXISTS mozer_turns(id TEXT PRIMARY KEY, account TEXT NOT NULL, recipe TEXT NOT NULL, created INTEGER NOT NULL, result TEXT);
+CREATE INDEX IF NOT EXISTS mozer_turns_account ON mozer_turns(account,created);
+CREATE TABLE IF NOT EXISTS mozer_profiles(account TEXT PRIMARY KEY,xp INTEGER NOT NULL DEFAULT 0,turns INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,best INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS mozer_weekly_quality(account TEXT NOT NULL,week TEXT NOT NULL,best INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,delivery_total INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,week));
+CREATE TABLE IF NOT EXISTS mozer_daily(account TEXT NOT NULL,day TEXT NOT NULL,turns INTEGER NOT NULL DEFAULT 0,perfect INTEGER NOT NULL DEFAULT 0,deliveries INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(account,day));
 CREATE TABLE IF NOT EXISTS transfers(hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS handles(u TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, pin TEXT, created INTEGER NOT NULL);
 PRAGMA user_version=2;`);
@@ -42,7 +48,23 @@ const one = (sql,...v) => db.prepare(sql).get(...v);
 const run = (sql,...v) => db.prepare(sql).run(...v);
 const now = () => Date.now();
 const mozerWeek=()=>{const d=new Date(now()-3*3600000);const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day);return d.toISOString().slice(0,10);};
-const peers = new Map(), buckets = new Map(), assists = new Map();
+const mozerDay=()=>new Date(now()-3*3600000).toISOString().slice(0,10);
+function mozerProfile(id){
+ const existing=one('SELECT * FROM mozer_profiles WHERE account=?',id);if(existing)return existing;
+ const legacy=one('SELECT COALESCE(SUM(points),0) points,COALESCE(SUM(turns),0) turns FROM mozer_scores WHERE account=?',id);
+ run('INSERT OR IGNORE INTO mozer_profiles(account,xp,turns) VALUES(?,?,?)',id,Math.min(3645,Math.round(legacy.points*.4+legacy.turns*8)),legacy.turns);
+ return one('SELECT * FROM mozer_profiles WHERE account=?',id);
+}
+function publicMozer(id){const p=mozerProfile(id),day=mozerDay(),d=one('SELECT turns,perfect,deliveries FROM mozer_daily WHERE account=? AND day=?',id,day)||{turns:0,perfect:0,deliveries:0};return {xp:p.xp,nivel:levelMozer(p.xp),turnos:p.turns,perfeitas:p.perfect,entregas:p.deliveries,recorde:p.best,daily:{day,...d}};}
+const peers = new Map(), buckets = new Map(), assists = new Map(), mozerTrips=new Map();
+function observeMozerTrip(id,pos,mode,t){const trip=mozerTrips.get(id);if(!trip||trip.done||t-trip.created>7200000||pos.room!=='city'||mode!=='moto')return;
+ const current=trip.path[trip.index],near=p=>Math.hypot(pos.x-p.x,pos.y-p.y)<=13;
+ if(!trip.started){if(!near(trip.path[0]))return;trip.started=t;trip.last={x:pos.x,y:pos.y,at:t};if(trip.path.length===1)trip.done=true;return;}
+ const last=trip.last,d=Math.hypot(pos.x-last.x,pos.y-last.y),dt=(t-last.at)/1000;if(dt<=0||d>Math.max(18,dt*125+8))return;
+ let idx=trip.index;for(let i=trip.index;i<Math.min(trip.path.length,trip.index+5);i++){if(near(trip.path[i]))idx=i;}
+ if(idx===trip.index&&!near(current))return;trip.index=idx;trip.last={x:pos.x,y:pos.y,at:t};trip.travel+=d;
+ if(trip.index===trip.path.length-1&&near(trip.path.at(-1))&&t-trip.started>=Math.max(0,(trip.path.length-2)*8/125*1000)&&trip.travel>=Math.max(0,(trip.path.length-3)*8*.7))trip.done=true;
+}
 function policePosition(id) {
   const position = peers.get(id)?.state;
   if (position?.room !== 'city' || now() - position.at > 5000) return null;
@@ -146,18 +168,59 @@ const server=http.createServer(async(req,res)=>{
       return reply(req,res,200,{cat,total:one(`SELECT COUNT(*) n FROM scores WHERE ${cat}>0 AND ${filtroRanking}`).n,top:rows.map(pub),voce:pos?{...pub(me),pos}:null});
     }
     if(p==='/api/mozer/ranking'&&req.method==='GET'){
-      const week=mozerWeek(),rows=db.prepare('SELECT account,name,points,turns FROM mozer_scores WHERE week=? ORDER BY points DESC,updated ASC LIMIT 20').all(week);
-      return reply(req,res,200,{week,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,eu:r.account===a?.id}))});
+      const week=mozerWeek(),kindRaw=new URL(req.url,'http://localhost').searchParams.get('kind'),kind=['quality','best','delivery','total'].includes(kindRaw)?kindRaw:'quality';const order={quality:'CAST(s.points AS REAL)/MAX(s.turns,1) DESC,s.turns DESC',best:'COALESCE(q.best,0) DESC,s.points DESC',delivery:'CAST(q.delivery_total AS REAL)/MAX(q.deliveries,1) DESC,q.deliveries DESC',total:'s.points DESC,s.turns DESC'}[kind]||'s.points DESC';const filter=kind==='quality'?' AND s.turns>=3':kind==='delivery'?' AND q.deliveries>=3':'';
+      const rows=db.prepare('SELECT s.*,COALESCE(q.best,0) best,COALESCE(q.perfect,0) perfect,COALESCE(q.delivery_total,0) delivery_total,COALESCE(q.deliveries,0) deliveries FROM mozer_scores s LEFT JOIN mozer_weekly_quality q ON s.week=q.week AND s.account=q.account WHERE s.week=?'+filter+' ORDER BY '+order+',s.updated ASC LIMIT 20').all(week);
+      return reply(req,res,200,{week,kind,top:rows.map((r,i)=>({pos:i+1,nome:r.name,pontos:r.points,turnos:r.turns,media:Math.round(r.points/Math.max(1,r.turns)),recorde:r.best,perfeitas:r.perfect,delivery:Math.round(r.delivery_total/Math.max(1,r.deliveries)),entregas:r.deliveries,eu:r.account===a?.id}))});
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/mozer/profile'&&req.method==='GET')return reply(req,res,200,publicMozer(a.id));
+    if(p==='/api/mozer/start'&&req.method==='POST'){
+      const bodyStart=await body(req);
+      if(!limit('mozer-start:'+a.id,12,60000))return reply(req,res,429,{erro:'Aguarde antes de iniciar outro turno'});
+      const profile=publicMozer(a.id);
+      const active=one('SELECT id,recipe,created FROM mozer_turns WHERE account=? AND result IS NULL AND created>? ORDER BY created DESC LIMIT 1',a.id,now()-7200000);
+      if(active&&bodyStart.discard!==true)return reply(req,res,200,{id:active.id,pedido:JSON.parse(active.recipe),nivel:profile.nivel,profile,account:a.id,resumed:true,rules:3});
+      if(active&&bodyStart.discard===true)run('DELETE FROM mozer_turns WHERE id=? AND account=? AND result IS NULL',active.id,a.id);
+      run('DELETE FROM mozer_turns WHERE created<? AND result IS NULL',now()-7200000);
+      const available=RECIPES.filter(r=>r.level<=profile.nivel),recipe=available[Math.floor(Math.random()*available.length)];
+      const pedido={...recipe,gigante:profile.nivel>=6&&Math.random()<.15};
+      const id=randomUUID();run('INSERT INTO mozer_turns(id,account,recipe,created) VALUES(?,?,?,?)',id,a.id,JSON.stringify(pedido),now());
+      return reply(req,res,200,{id,pedido,nivel:profile.nivel,profile,account:a.id,rules:3});
+    }
+    if(p==='/api/mozer/delivery/start'&&req.method==='POST'){
+      const b=await body(req),turn=typeof b.id==='string'&&one('SELECT id FROM mozer_turns WHERE id=? AND account=? AND result IS NULL AND created>?',b.id,a.id,now()-7200000),pos=peers.get(a.id)?.state;
+      if(!turn||pos?.room!=='place:mozer'||now()-pos.at>8000)return reply(req,res,409,{erro:'Entre na Mozer conectado para registrar a entrega'});
+      if(!Array.isArray(b.path)||!b.path.length||b.path.length>1600||b.path.some((p,i)=>!Number.isInteger(p?.x)||!Number.isInteger(p?.y)||p.x<0||p.x>=96||p.y<0||p.y>=240||(i>0&&Math.abs(p.x-b.path[i-1].x)+Math.abs(p.y-b.path[i-1].y)!==1))||Math.abs(b.path[0].x-48)>7||Math.abs(b.path[0].y-114)>7)return reply(req,res,400,{erro:'Rota de entrega inválida'});
+      const path=b.path.map(p=>({x:p.x*8+4,y:p.y*8+4}));if(new Set(b.path.map(p=>p.x+','+p.y)).size!==path.length)return reply(req,res,400,{erro:'Rota contém retorno inválido'});
+      mozerTrips.set(a.id,{id:b.id,path,created:now(),index:0,started:0,last:null,travel:0,done:false});
+      return reply(req,res,200,{ok:true});
+    }
     if(p==='/api/mozer/turno'&&req.method==='POST'){
-      if(excluido(a.id))return reply(req,res,200,{ok:true,foraRanking:true});
-      const b=await body(req);if(!Number.isInteger(b.pontos)||b.pontos<0||b.pontos>100)return reply(req,res,400,{erro:'Pontuação inválida'});
-      if(!limit('mozer:'+a.id,1,30000))return reply(req,res,429,{erro:'Aguarde o próximo turno'});
-      const week=mozerWeek(),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
-      run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,b.pontos,now());
-      return reply(req,res,200,{ok:true,week});
+      const b=await body(req);
+      if(typeof b.id!=='string'||b.id.length>64)return reply(req,res,400,{erro:'Inicie um turno válido'});
+      const turn=one('SELECT * FROM mozer_turns WHERE id=? AND account=?',b.id,a.id);
+      if(!turn)return reply(req,res,404,{erro:'Turno não encontrado'});
+      if(turn.result)return reply(req,res,200,JSON.parse(turn.result));
+      const elapsed=(now()-turn.created)/1000,pedido=JSON.parse(turn.recipe),target=pedido.gigante?24:8;
+      const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+      if(b.rules!==3||elapsed<8||elapsed>7200||!integer(b.massa,12,12)||!integer(b.molho,12,12)||!integer(b.cortes,target,target)||!Number.isFinite(b.forno)||b.forno<0||b.forno>1200||!Number.isFinite(b.tempo)||b.tempo<4||b.tempo>elapsed+2||b.embalado!==true||typeof b.delivery!=='boolean'||!integer(b.batidas,0,1000)||(!b.delivery&&b.batidas!==0)||!Array.isArray(b.postos)||b.postos.length>180||!coverage(pedido,b.postos).valid||!Array.isArray(b.stages)||b.stages.length!==7||b.stages.some((v,i)=>!Number.isFinite(v)||v<0||v>b.tempo+.2||(i>0&&v<b.stages[i-1]))||Math.abs((b.stages[3]-b.stages[2])/6-b.forno)>.25)
+        return reply(req,res,400,{erro:'Dados do turno inválidos ou expirados'});
+      const trip=mozerTrips.get(a.id),verifiedDelivery=b.delivery&&trip?.id===b.id&&trip.done===true;
+      const score=scoreMozer({...b,pedido,corteAlvo:target,tempo:b.stages[5],delivery:verifiedDelivery,batidas:verifiedDelivery?b.batidas:0}),week=mozerWeek(),day=mozerDay(),foraRanking=excluido(a.id),name=handleOf(a.id)?.u?'@'+handleOf(a.id).u:'Visitante';
+      mozerProfile(a.id);
+      db.exec('BEGIN IMMEDIATE');
+      let result;
+      try{
+        const perfect=score.pontos>=95?1:0,delivered=verifiedDelivery?1:0,xp=xpMozer(score.pontos);
+        run('UPDATE mozer_profiles SET xp=xp+?,turns=turns+1,perfect=perfect+?,deliveries=deliveries+?,best=MAX(best,?) WHERE account=?',xp,perfect,delivered,score.pontos,a.id);
+        run('INSERT INTO mozer_daily(account,day,turns,perfect,deliveries) VALUES(?,?,1,?,?) ON CONFLICT(account,day) DO UPDATE SET turns=turns+1,perfect=perfect+excluded.perfect,deliveries=deliveries+excluded.deliveries',a.id,day,perfect,delivered);
+        result={ok:true,id:b.id,week,...score,deliveryVerified:!!verifiedDelivery,foraRanking,profile:publicMozer(a.id),xpGanho:xp};
+        run('UPDATE mozer_turns SET result=? WHERE id=?',JSON.stringify(result),b.id);
+        if(!foraRanking){run('INSERT INTO mozer_scores(week,account,name,points,turns,updated) VALUES(?,?,?,?,1,?) ON CONFLICT(week,account) DO UPDATE SET points=points+excluded.points,turns=turns+1,name=excluded.name,updated=excluded.updated',week,a.id,name,score.pontos,now());run('INSERT INTO mozer_weekly_quality(account,week,best,perfect,delivery_total,deliveries) VALUES(?,?,?,?,?,?) ON CONFLICT(account,week) DO UPDATE SET best=MAX(best,excluded.best),perfect=perfect+excluded.perfect,delivery_total=delivery_total+excluded.delivery_total,deliveries=deliveries+excluded.deliveries',a.id,week,score.pontos,perfect,score.entrega??0,delivered);}
+        db.exec('COMMIT');
+      }catch(e){db.exec('ROLLBACK');throw e;}
+      mozerTrips.delete(a.id);return reply(req,res,200,result);
     }
     if(p==='/api/chat'&&req.method==='GET'){return reply(req,res,200,{messages:historico.slice(-30)});}
     if(p==='/api/chat'&&req.method==='POST'){const b=await body(req);const result=falar(a.id,peers.get(a.id),b);return reply(req,res,result.type==='chat'?200:400,result);}
@@ -232,15 +295,16 @@ wss.on('connection',ws=>{
     if(b.type!=='move'||now()-last<80)return;last=now();
     const peer=peers.get(id);if(peer?.ws!==ws)return;const pos=roomMove(b,id);if(!pos)return;
     const old=peer.state,t=now();if(old&&old.room===pos.room&&Math.hypot(old.x-pos.x,old.y-pos.y)>Math.max(100,(t-old.at)/1000*160))return;
+    observeMozerTrip(id,pos,b.modo,t);
     if(!peer.identity||t-peer.identity.at>5000){const h=handleOf(id),xp=one('SELECT xp FROM scores WHERE account=?',id)?.xp||0;peer.identity={h,xp,at:t};}
     let look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&(/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v)||(k==='supportTitle'&&v.length<=40)))look[k]=v;
     const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
-    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
+    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro','moto'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro','moto'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });
 setInterval(()=>{
- const t=now(),groups=new Map();let total=0;
+ const t=now(),groups=new Map();let total=0;for(const [id,trip] of mozerTrips)if(t-trip.created>7200000)mozerTrips.delete(id);
  for(const p of peers.values()){if(p.state&&t-p.state.at>30000){p.state=null;p.seen.clear();}if(!p.state)continue;total++;const {at,...pub}=p.state;const list=groups.get(pub.room)||[];list.push({pub,encoded:JSON.stringify(pub)});groups.set(pub.room,list);}
  for(const p of peers.values()){if(!p.state)continue;const next=new Map(),changed=[];
   for(const {pub,encoded} of groups.get(p.state.room)||[]){if(!roomVisible(p.state,pub))continue;next.set(pub.id,encoded);if(p.seen.get(pub.id)!==encoded)changed.push(pub);}

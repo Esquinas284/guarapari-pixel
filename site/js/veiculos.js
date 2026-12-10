@@ -8,6 +8,7 @@ import { hash2, rng, pick } from './util.js';
 export const MODOS = {
   pe: { nome: 'a pé', max: 20, run: 32, k: 14 },
   bike: { nome: 'bike', max: 78, k: 4.2 },
+  moto: { nome:'moto Mozer', max:96, k:5.0 },
   carro: { nome: 'carro', max: 135, k: 2.6 },
   cavalo: { nome: 'cavalo', max: 90, k: 3.4 },
   jet: {nome:'jet ski',max:112,k:3.6},
@@ -18,6 +19,7 @@ export function terreno(modo, v) {
   if(modo==='jet')return [T.DEEP,T.WATER,T.SHALLOW].includes(v)?(v===T.SHALLOW?.55:1):0;
   if (AGUA.has(v)) return 0;
   if (v === T.SHALLOW) return modo === 'pe' ? 0.55 : modo === 'cavalo' ? 0.6 : 0;
+  if (modo === 'moto') return v===T.ROAD?1:v===T.STREET?.85:v===T.PLAZA?.35:0;
   if (modo === 'carro') return v === T.ROAD ? 1 : v === T.STREET ? 0.75 : v === T.GRASS ? 0.22 : v === T.PLAZA ? 0.18 : v === T.ORLA ? 0.22 : 0;
   if (modo === 'bike') return v === T.ROAD || v === T.STREET || v === T.ORLA || v === T.PLAZA ? 1 : v === T.SAND || v === T.BLACK ? 0.45 : v === T.FOREST ? 0.35 : 0.7;
   if (modo === 'cavalo') return v === T.SAND || v === T.BLACK ? 1.05 : v === T.FOREST ? 0.7 : 1;
