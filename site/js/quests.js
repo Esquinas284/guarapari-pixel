@@ -26,6 +26,7 @@ export const TRABALHOS = {
   policial: { nome: 'Policial', emoji: '👮', jogo: 'suspeito', salario: 60, lugar: 'QG da Polícia (ao lado da Câmara)', onde: c => c.qg?.() || c.orla(120), setores: ['ordem'] },
   salvavidas: { nome: 'Salva-vidas', emoji: '🛟', jogo: 'resgate', salario: 55, lugar: 'Posto de salva-vidas', onde: c => c.w.posto ? { x: c.w.posto.x + 4, y: c.w.posto.y + 20 } : c.orla(117), profs: ['salva-vidas'] },
   professor: { nome: 'Professor(a)', emoji: '📚', jogo: 'quiz', salario: 55, lugar: 'Escola do Ipiranga', onde: () => ({ x: BAIRRO.ipiranga.lx * TS, y: BAIRRO.ipiranga.ly * TS + 4 }), setores: ['saber'] },
+  pizzaiolo:{nome:'Pizzaiolo(a)',emoji:'🍕',jogo:'mozer',salario:55,lugar:'Mozer Pizza',onde:()=>frente('mozer'),profs:['pizzaiolo']},
   cozinheiro: { nome: 'Cozinheiro(a)', emoji: '🍲', jogo: 'receita', salario: 50, lugar: 'Panela de Meaípe', onde: () => frente('panela'), setores: ['panela'] },
   bombeiro: { nome: 'Bombeiro(a)', emoji: '🚒', jogo: 'fogo', salario: 65, lugar: QUARTEL.nome, onde: () => QUARTEL_PORTA, profs: ['bombeiro'] },
   pedreiro: { nome: 'Pedreiro(a)', emoji: '🧱', jogo: 'obra', salario: 50, lugar: 'Obra perto do Radium', onde: () => ({ x: (L.radium.x - 2) * TS, y: (L.radium.y + L.radium.h + 1) * TS }), setores: ['obra'] },
