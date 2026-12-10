@@ -19,6 +19,17 @@ export function drawMozerRoom(P,ctx,t){
  ctx.save();ctx.font='bold 4px monospace';ctx.fillStyle='#F5D187';ctx.fillText('MOZER',43,7);ctx.restore();
  for(const s of Object.values(MOZER_STATIONS)){ctx.save();ctx.strokeStyle='#F2D37A';ctx.lineWidth=.6;ctx.beginPath();ctx.ellipse(s.x,s.y,4,2,0,0,Math.PI*2);ctx.stroke();ctx.restore();}
 }
-export function drawMozerMoto(ctx,x,y,ang=0){
- ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(-9,-2,18,6);ctx.fillStyle='#17181A';ctx.fillRect(-9,-2,5,4);ctx.fillRect(5,-2,5,4);ctx.fillStyle='#C83338';ctx.fillRect(-5,-3,10,6);ctx.fillStyle='#D3D5D5';ctx.fillRect(4,-5,2,10);ctx.fillStyle='#F9D074';ctx.fillRect(7,-1,3,2);ctx.fillStyle='#242126';ctx.fillRect(-7,-5,7,10);ctx.strokeStyle='#D6A74F';ctx.lineWidth=.7;ctx.strokeRect(-7,-5,7,10);ctx.fillStyle='#EFD197';ctx.fillRect(-5,-3,3,1);ctx.fillRect(-5,0,3,1);ctx.restore();
+// Readable silhouette at small city zoom: wheels, headlamp, rider, helmet and insulated box.
+export function drawMozerMoto(ctx,x,y,ang=0,moving=false,look={}){
+ ctx.save();ctx.translate(x,y);ctx.rotate(Number.isFinite(ang)?ang:0);
+ const p=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h);};
+ p(-10,-3,20,8,'rgba(0,0,0,.24)');
+ p(-10,-2,5,4,'#16181C');p(6,-2,5,4,'#16181C');p(-9,-1,3,2,'#62676C');p(7,-1,3,2,'#62676C');
+ p(-6,-3,13,6,'#AF262D');p(-5,-4,10,2,'#F16A51');p(3,-4,3,8,'#D3D5D5');
+ p(7,-2,2,4,'#FFDF84');p(-8,-2,1,4,moving?'#B23935':'#F96055');
+ p(-8,-5,7,10,'#211E22');p(-8,-5,7,1,'#DBAC58');p(-8,4,7,1,'#8D653C');p(-6,-2,3,1,'#F5DA9A');p(-6,1,3,1,'#F5DA9A');
+ p(-1,-4,5,8,'#29282D');p(0,-5,2,2,'#4C4648');p(0,3,2,2,'#4C4648');
+ ctx.fillStyle='#E4D5B7';ctx.beginPath();ctx.ellipse(3,0,3.8,3.3,0,0,Math.PI*2);ctx.fill();
+ p(4,-2,2,4,'#263442');p(2,-3,2,1,'#FFFBEC');
+ ctx.restore();
 }
