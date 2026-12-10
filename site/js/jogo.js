@@ -385,7 +385,7 @@ export class Jogo {
     }
     if(wasRouting&&!this.alvo&&this._routeGoal&&this._routeRetry<2&&!this.corrida){const g=this._routeGoal;this._routeRetry++;this.rotaAte(g.x,g.y,true);}
     if(!this.alvo&&!this.rota.length)this._routeGoal=null;
-    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;if(!d.bus)this.alvoFixo=null;else this._routeGoal=null;if(this._lastArrival!==d){this._lastArrival=d;this.ui.chegou?.(d);}}
+    if(this.alvoFixo&&dist(this.alvoFixo,p)<(this.alvoFixo.ponto==='casa'?6:8)){const d=this.alvoFixo;if(!d.bus&&!this.mozerDelivery)this.alvoFixo=null;else this._routeGoal=null;if(this._lastArrival!==d){this._lastArrival=d;this.ui.chegou?.(d);}}
     if (bateu && t - this.bateuEm > 1.2) { this.bateuEm = t; if(this.mozerDelivery)this.mozerDelivery.hits++;this.som('batida'); this.ui.shake(); if (p.modo === 'carro') this.ui.toast('💥 Opa! Dirija com cuidado em Guarapari Pixel.'); }
     // trilha pro caramelo seguir
     if (p.moving) { this.trilha.push({ x: p.x, y: p.y }); if (this.trilha.length > 40) this.trilha.shift(); }
@@ -465,7 +465,7 @@ export class Jogo {
   acoesPerto(manualId=null){const actions=[...this._acoesPerto()];const manual=manualId?this.acaoPonto(manualId):null;return ordenarAcoes(actions,manual?{...manual,pontoId:manualId}:null);}
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
-    if(this.mozerDelivery){if(dist(p,this.mozerDelivery.target)<=14)yield {tipo:'mozerDeliver',label:'📦 Entregar pizza'};yield {tipo:'mozerCancel',label:'✕ Cancelar entrega'};return;}
+    if(this.mozerDelivery){if(dist(p,this.mozerDelivery.target)<=8&&Math.hypot(p.vx,p.vy)<15)yield {tipo:'mozerDeliver',label:'📦 Entregar pizza a @'+String(this.mozerDelivery.cliente?.u||'cliente')};yield {tipo:'mozerCancel',label:'✕ Cancelar entrega'};return;}
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
     if(this.dentro?.mozer){
       const D=this.dentro;for(const [id,station] of Object.entries(MOZER_STATIONS))if(dist(station,D.p)<=9)yield {tipo:id==='mesa'?'mozerMenu':'mozer',label:station.label};
@@ -956,8 +956,8 @@ return;}
   }
   iniciarEntregaMozer({path,cliente}){
     if(!this.on||!this.dentro?.mozer||this.mozerDelivery||!Array.isArray(path)||path.length<1)return Promise.resolve({ok:false});
-    const valid=path.map(p=>({x:p.x*TS+TS/2,y:p.y*TS+TS/2})).filter(p=>this.livre(p.x,p.y,'moto'));
-    if(!valid.length)return Promise.resolve({ok:false});
+    const valid=path.map(p=>({x:p.x*TS+TS/2,y:p.y*TS+TS/2}));
+    if(!valid.length||valid.some(p=>!this.livre(p.x,p.y,'moto'))||valid.some((p,i)=>i>0&&!segmentFree(valid[i-1],p,(x,y)=>this.livre(x,y,'moto')))){this.ui.toast('Rota bloqueada. Escolha outro pedido.');return Promise.resolve({ok:false});}
     const start=valid[0],target=valid.at(-1),p=this.p;
     this.sairDeCasa();this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};
     Object.assign(p,{...start,modo:'moto',veic:{cor:'#C83338'},vx:0,vy:0,moving:false,ang:0,nadando:false});
@@ -966,7 +966,7 @@ return;}
   }
   encerrarEntregaMozer(ok){
     const d=this.mozerDelivery;if(!d)return false;
-    if(ok&&dist(this.p,d.target)>14)return false;
+    if(ok&&(dist(this.p,d.target)>8||Math.hypot(this.p.vx,this.p.vy)>=15))return false;
     this.mozerDelivery=null;this.alvoFixo=null;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};
     Object.assign(this.p,{modo:'pe',veic:null,vx:0,vy:0,moving:false});
     this.som(ok?'missao':'porta');this.ui.toast(ok?'📦 Pizza entregue!':'Entrega cancelada.');this.ui.hud();this.ui.prompt();d.resolve({ok,hits:d.hits});return true;
@@ -1449,7 +1449,7 @@ return;}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
     if(p.modo==='jet'){desenharJet(ctx,x,y,p.ang,t,p.moving,p.look);return;}
-    if(p.modo==='moto'){drawMozerMoto(ctx,x,y,p.ang);return;}
+    if(p.modo==='moto'){drawMozerMoto(ctx,x,y,p.ang,p.moving,p.look);return;}
     if (this.pet && p.modo !== 'carro' && p.modo!=='jet') {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
       desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);
