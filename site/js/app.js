@@ -29,6 +29,7 @@ import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPon
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { turnoMozer } from './mozer.js';
 import { MOZER_DOOR } from './mozer-room.js';
+import { RECIPES } from './mozer-rules.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
@@ -656,7 +657,7 @@ async function previewCareer(id) {
   if (!jogando() || shiftBusy || !Object.hasOwn(TRABALHOS,id)) return;
   if (id==='aviador') return openAirport();
   if (id==='bombeiro') return openBrigada('patio');
-  if (id==='pizzaiolo') {closeSheet();return openMozer();}
+  if (id==='pizzaiolo') {closeSheet();return openMozer(true);}
   shiftBusy=true;
   try {
     const job=TRABALHOS[id];
@@ -1262,7 +1263,7 @@ function openLandmark(l) {
   $('#bMist')?.addEventListener('click', openJornal);
 }
 
-function openMozer() {
+function openMozer(treino=false) {
   if (!jogando() || $('#mg') || jogo.mozerDelivery) return;
   closeSheet();
   if(!jogo.dentro?.mozer){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');if(jogo.acaoPonto('mozer'))return jogo.entrarMozer();return navigateTo(MOZER_DOOR,'Mozer Pizza','mozer');}
@@ -1271,16 +1272,26 @@ function openMozer() {
     world,
     look: jogo.p.look,
     som: tipo => jogo.som(tipo),
-    entregaCidade: info => jogo.iniciarEntregaMozer(info),
-    replayTurn: openMozer,
+    entregaCidade: treino?null:info => jogo.iniciarEntregaMozer(info),
+    livreMoto: (x,y)=>jogo.livre(x,y,'moto'), notify:toast, treino:treino===true,
+    replayTurn: ()=>openMozer(treino),
     recompensa: r => {
       if(!jogando())return;
       const c=jogo.carreira, res={...r,estrelas:r.pontos>=90?3:r.pontos>=65?2:r.pontos>=35?1:0};
       const pay=c.pagar(res,brtNow().getHours(),'pizzaiolo','mozer');
-      if(pay){prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
+      if(pay){if(r.profile){c.d.xp.pizzaiolo=r.profile.xp;c.salvar();}prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
       jogoUI.hud();
     },
   });
+}
+
+async function openMozerMenu(){
+ if(!jogando()||!jogo.dentro?.mozer)return;
+ openSheet('<h2>🍕 Mozer Pizza</h2><p>Bem-vindo à pizzaria! Escolha como participar.</p><div id="mozerStats" class="mozerStats">Carregando carreira…</div><button class="btn primary wide" id="mozerWork">🍕 Preparar pedido</button><button class="btn wide" id="mozerPractice">🎓 Treinar sem ranking</button><button class="btn wide" id="mozerLeader">🏆 Ranking semanal</button><h3>Cardápio virtual</h3>'+RECIPES.map((r,i)=>'<div class="row"><span class="em">🍕</span><span class="nm"><b>'+esc(r.nome)+'</b><br><small>'+esc(r.itens.join(', '))+'</small></span><button class="tag" data-mozer-buy="'+i+'">'+(12+i*2)+' 🪙</button></div>').join('')+'<p class="hint">Preços e receitas fictícios, válidos apenas no jogo.</p><div id="mozerLeaderboard"></div>','mozer');
+ const stats=$('#mozerStats');$('#mozerWork').onclick=()=>openMozer(false);$('#mozerPractice').onclick=()=>openMozer(true);
+ for(const b of body.querySelectorAll('[data-mozer-buy]'))b.onclick=()=>{if(!jogo.dentro?.mozer)return;const i=Number(b.dataset.mozerBuy),cost=12+i*2,r=RECIPES[i];if(!r)return;if(prog.moedas<cost)return toast('Você precisa de '+cost+' moedas.');if(!confirm('Pedir '+r.nome+' por '+cost+' moedas virtuais?'))return;prog.moedas-=cost;prog.salvar();jogoUI.hud();jogo.som('concha');toast('🍕 '+r.nome+' servida! Bom apetite.');};
+ $('#mozerLeader').onclick=()=>{const area=$('#mozerLeaderboard');area.innerHTML='<label>Classificação <select id="mozerRankType"><option value="quality">Qualidade média (3 turnos)</option><option value="best">Recorde individual</option><option value="total">Produtividade</option><option value="delivery">Delivery (3 entregas)</option></select></label><div id="mozerRankRows"></div>';const sel=$('#mozerRankType');async function load(){const v=sel.value,rows=$('#mozerRankRows');rows.textContent='Carregando…';try{const rank=await multiplayer.request('/api/mozer/ranking?kind='+v);if(!rows.isConnected||sel.value!==v)return;rows.textContent='';for(const r of rank.top){const el=document.createElement('div');el.className='row';el.textContent='#'+r.pos+' '+r.nome+' · '+(v==='quality'?r.media:v==='best'?r.recorde:v==='delivery'?r.delivery:r.pontos)+' pts';rows.append(el);}if(!rank.top.length)rows.textContent='Ainda sem classificados.';}catch{if(rows.isConnected)rows.textContent='Ranking indisponível.';}}sel.onchange=load;load();};
+ try{const p=await multiplayer.request('/api/mozer/profile');if(!stats.isConnected)return;const c=jogo.carreira;c.d.xp.pizzaiolo=p.xp;c.salvar();stats.textContent='Nível '+p.nivel+' · '+p.turnos+' turnos · recorde '+p.recorde+'/100';const goals=[['Primeira fornada',p.daily.turns,3],['Excelência',p.daily.perfect,3],['Entregador do dia',p.daily.deliveries,5]];for(const [label,value,max] of goals){const row=document.createElement('div');row.className='mozerGoal';row.textContent=label+' · '+Math.min(max,value)+'/'+max;const meter=document.createElement('progress');meter.max=max;meter.value=Math.min(max,value);row.append(meter);stats.append(row);}}catch{if(stats.isConnected)stats.textContent='Carreira offline · treino disponível.';}
 }
 
 async function share(text, url) {
@@ -1385,7 +1396,7 @@ $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)render
 function renderGestos(){const panel=$('#gGestosPanel');panel.innerHTML='<div class="gestureHeading"><b>Interagir</b><small>Escolha um gesto · mova-se para cancelar</small></div>'+Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}" aria-label="${g.nome}"><span>${g.emoji}</span>${g.nome}</button>`).join('')+'<button class="gestureStop" data-gesto="stop"><span>✕</span>Parar gesto</button>';panel.querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
   mozer:openMozer,
-  mozerMenu(){openSheet('<h2>🍕 Mozer Pizza</h2><p>Sabores do jogo: mussarela, calabresa, tomatíssima, frango com catupiry e portuguesa. Visite o balcão para experimentar o turno!</p><button class="btn primary wide" id="mozerMenuClose">Voltar à pizzaria</button>','mozer');$('#mozerMenuClose').onclick=closeSheet;},
+  mozerMenu:openMozerMenu,
   gesto:executarGesto,
   meeting:openMeetingPlace,
   toast: m => toast(m),
@@ -1843,10 +1854,10 @@ function updateExploreHud(t) {
   }
   const intro=starterState().ativo?starterStep():'livre';
   const hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro];
-  const label=target?.label || (target?.pol ? 'Ocorrência policial' : target?.quest ? step?.txt || 'Entregue a história' : target?.b ? 'Bico em andamento' : daily?.txt || hint || 'Atividades próximas');
+  const delivery=jogo.mozerDelivery;const label=delivery?'🛵 Mozer · @'+String(delivery.cliente?.u||'cliente'):target?.label || (target?.pol ? 'Ocorrência policial' : target?.quest ? step?.txt || 'Entregue a história' : target?.b ? 'Bico em andamento' : daily?.txt || hint || 'Atividades próximas');
   $('#gTargetText').textContent=label;
   const path = target === jogo.alvoFixo && jogo.alvo ? routeDistance(jogo.p, [jogo.alvo, ...jogo.rota]) : null;
-  $('#gTargetDistance').textContent = target ? Math.ceil((path ?? Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y))/TS) + ' blocos · '+(path == null ? 'distância direta' : 'pela rota') : hint ? 'Continuar guia' : 'Escolha o que jogar';
+  $('#gTargetDistance').textContent = delivery?Math.ceil(Math.hypot(delivery.target.x-jogo.p.x,delivery.target.y-jogo.p.y)/TS)+' blocos · '+Math.round(Math.hypot(jogo.p.vx,jogo.p.vy))+' vel. · '+delivery.hits+' colisões':target ? Math.ceil((path ?? Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y))/TS) + ' blocos · '+(path == null ? 'distância direta' : 'pela rota') : hint ? 'Continuar guia' : 'Escolha o que jogar';
   eventoHud();
   const can=$('#gMiniCanvas'),x=can.getContext('2d'),w=can.width,h=can.height,scale=.46,sw=w/scale,sh=h/scale;
   const left=Math.max(0,Math.min(WORLD_W-sw,jogo.p.x-sw/2)),top=Math.max(0,Math.min(WORLD_H-sh,jogo.p.y-sh/2)),R=staticCv.R||1;
@@ -1857,6 +1868,7 @@ function updateExploreHud(t) {
   can.style.opacity=jogo.dentro||jogo.ilha?'.55':'1';
 }
 function goToCurrentTarget() {
+  if(jogo.mozerDelivery){jogo.som('buzina');return toast('🛵 Siga a rota amarela. Aproxime-se da entrega.');}
   const target = destinationNow();
   if(target?.ponto==='brigada-campo'&&jogo.acaoPonto(target.ponto))return jogarChamadoBrigada();
   if (target?.bus) return openViajar();
