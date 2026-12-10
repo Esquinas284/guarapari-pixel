@@ -962,7 +962,7 @@ return;}
     this.sairDeCasa();this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};
     Object.assign(p,{...start,modo:'moto',veic:{cor:'#C83338'},vx:0,vy:0,moving:false,ang:0,nadando:false});
     this.alvoFixo={...target,label:'Entrega Mozer · @'+String(cliente?.u||'morador')};
-    return new Promise(resolve=>{this.mozerDelivery={target,cliente,hits:0,resolve};this.som('motor');this.ui.toast('🛵 Entrega Mozer! Use o joystick e siga a seta até a casa.');this.ui.hud();this.ui.prompt();});
+    return new Promise(resolve=>{this.mozerDelivery={target,cliente,path:valid,hits:0,resolve};this.som('motor');this.ui.toast('🛵 Entrega Mozer! Use o joystick e siga a seta até a casa.');this.ui.hud();this.ui.prompt();});
   }
   encerrarEntregaMozer(ok){
     const d=this.mozerDelivery;if(!d)return false;
@@ -1445,6 +1445,7 @@ return;}
       const gate = this.jetCircuit.gates[this.jetCircuit.index];
       if (gate.x >= view.x - 15 && gate.x <= view.x + view.w + 15 && gate.y >= view.y - 15 && gate.y <= view.y + view.h + 15) drawJetGate(P, gate, t);
     }
+    if(this.mozerDelivery){const d=this.mozerDelivery;for(const q of d.path){if(q.x<view.x-8||q.x>view.x+view.w+8||q.y<view.y-8||q.y>view.y+view.h+8)continue;P(q.x-1,q.y-1,3,3,'rgba(255,209,102,.72)');}P(d.target.x-4,d.target.y-4,9,9,'rgba(255,209,102,.55)');}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
     // caramelo adotado vem atrás
     if(p.modo==='jet'){desenharJet(ctx,x,y,p.ang,t,p.moving,p.look);return;}
