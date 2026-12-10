@@ -1,3 +1,4 @@
+import { mozerRoom, drawMozerRoom, MOZER_DOOR, MOZER_STATIONS, drawMozerMoto } from './mozer-room.js';
 import { airportRoom, drawTerminal, TERMINAL_ENTRY, TERMINAL_RANGE, TERMINAL_STATIONS } from './terminal.js';
 import { QUARTEL_POSTOS,QUARTEL_INICIO,QUARTEL_ALCANCE,salaQuartel,desenharQuartel } from './quartel.js';
 import { CHAMADOS } from './brigada.js';
@@ -436,6 +437,7 @@ export class Jogo {
     return BAIRROS.find(b => b.id !== 'outros' && b.bx0 != null && tx >= b.bx0 - 1 && tx <= b.bx1 + 1 && ty >= b.by0 - 1 && ty <= b.by1 + 1) || null;
   }
   ondeEstou() {
+    if (this.dentro?.mozer) return {nome:'Mozer Pizza',id:'mozer'};
     if (this.dentro?.aero) return {nome:'Terminal Costa do Sol',id:'aeroporto'};
     if (this.dentro?.brigada) return QUARTEL;
     if (this.dentro?.posto) return { nome: 'Posto de Saúde', id: 'posto-saude' };
@@ -464,6 +466,11 @@ export class Jogo {
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
+    if(this.dentro?.mozer){
+      const D=this.dentro;for(const [id,station] of Object.entries(MOZER_STATIONS))if(dist(station,D.p)<=9)yield {tipo:id==='mesa'?'mozerMenu':'mozer',label:station.label};
+      for(const peer of homeOccupants(D).filter(p=>dist(p,D.p)<15).slice(0,4))yield {tipo:'homeHello',pontoId:peer.id,peer,label:'👋 Cumprimentar '+peer.nome};
+      yield {tipo:'sairCasa',label:'🚪 Sair da Mozer'};return;
+    }
     if(this.dentro?.brigada){
       for(const id of Object.keys(QUARTEL_POSTOS)){
         const action=this.acaoPonto('brigada-'+id);
@@ -635,7 +642,7 @@ return;}
       ['vila-natal','🎄','Vila Natalina',natalStatus()==='obras'?'Em obras · inauguração dia 10/12':natalAberto()?'Aberta · caça aos presentes':'Temporada encerrada',this.w.social?.vila.entrada,12,'vilaNatal'],
       ['showroom','🚘','Concessionária','Conheça e personalize os carros',this.showroom?.entrada,13,'showroom'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
-      ['mozer','🍕','Mozer Pizza','Turno na Mozer',{x:48.5*TS,y:114*TS+4},14,'mozer'],
+      ['mozer','🍕','Mozer Pizza','Entrar na pizzaria',MOZER_DOOR,14,'mozer'],
       ['mercado','🐟','Mercado','Vender produtos',lg.mercado,12,'mercado'],
       ['lavoura','🌱','Lavoura','Comprar sementes',lg.lavoura,12,'lavoura'],
       ['quadro','📋','Pedidos','Entregar pedidos',lg.quadro,12,'quadro'],
@@ -707,7 +714,8 @@ return;}
     if (a.tipo?.startsWith('pol:')) return this.policia.agir(a);
     if (a.tipo === 'urna') { this.evento('urna'); return this.ui.eleicao(); }
     if (a.tipo === 'agencia') { this.evento('agencia'); return this.ui.agencia(); }
-    if (a.tipo === 'mozer') return this.ui.mozer?.();
+    if (a.tipo === 'mozer') return this.dentro?.mozer?this.ui.mozer?.():this.entrarMozer();
+    if (a.tipo === 'mozerMenu') return this.ui.mozerMenu?.();
     if (a.tipo === 'checkup') return this.ui.posto();
     if (a.tipo === 'pisteiro') {
       if (a.n.id === 'tito' && this.quests.d.ativas['varal-perocao']?.passo === 0) return this.ui.varalChoice();
@@ -942,6 +950,13 @@ return;}
     this.alvo=route.shift()||null;this.rota=route;
     return !!this.alvo;
   }
+  entrarMozer(){
+    if(this.acaoPonto('mozer')?.tipo!=='mozer')return false;
+    this.stopRoute(false);this.stopGesture();this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
+    const staff={...lookPadrao(),shirt:'#18191C',pants:'#202025',fantasia:'mozer',hatT:'bandana',hatColor:'#D63838'};
+    this.dentro={mozer:true,dono:{u:'mozer',n:'Mozer Pizza'},room:mozerRoom(),desde:this.t||0,p:{x:48,y:60,moving:false},fora:{x:this.p.x,y:this.p.y},npcs:[{m:{u:'Pizzaiolo',look:staff},base:{x:66,y:25},ph:1},{m:{u:'Atendente',look:staff},base:{x:48,y:19},ph:2,sentado:true},{m:{u:'Cliente',look:{...lookPadrao(),shirt:'#5B99BF'}},base:{x:20,y:53},ph:3,sentado:true}]};
+    this.som('porta');this.ui.entrouMozer?.();this.ui.prompt();return true;
+  }
   entrarQuartel(){
     if(this.acaoPonto(QUARTEL.id)?.tipo!=='brigada:entrar')return false;
     this.stopRoute();this.stopGesture();
@@ -985,7 +1000,7 @@ return;}
   }
   updateDentro(dt, t) {
     const D=this.dentro,q=D.p,{dx,dy}=this.input(),v=34;
-    if(!D.minha&&!D.posto&&!D.qg&&!D.aero&&!D.brigada){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
+    if(!D.minha&&!D.posto&&!D.qg&&!D.aero&&!D.brigada&&!D.mozer){const host=homeOccupants(D).find(p=>p.nome==='@'+D.dono.u),style=cleanHomeStyle(host?.homeStyle);if(style){const key=JSON.stringify(style);if(D.styleKey!==key){D.room=this.applyHomeTheme(gerarInterior(D.dono),style);D.styleKey=key;}}}
     q.moving = !!(dx || dy);
     if(q.moving){D.rest=null;q.gesto=null;}else if(!gestoAtual(q))q.gesto=null;
     const step=this.alvo?Math.min(v*dt,Math.hypot(this.alvo.x-q.x,this.alvo.y-q.y)):v*dt;
@@ -1004,8 +1019,8 @@ return;}
     D.tf = { s, ox, oy };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0B1730'; ctx.fillRect(0, 0, cw, ch);
     ctx.setTransform(s, 0, 0, s, ox, oy); ctx.imageSmoothingEnabled = false;
-    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg||D.brigada ? 1.3 : 1.8;
-    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else if(D.brigada) desenharQuartel(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
+    const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }; P.ctx = ctx; P.escala = D.aero||D.posto||D.qg||D.brigada||D.mozer ? 1.3 : 1.8;
+    if (D.qg) desenharQG(P, ctx, D.room, t); else if (D.posto) desenharPosto(P, ctx, D.room, t); else if(D.aero) drawTerminal(P,ctx,t); else if(D.brigada) desenharQuartel(P,ctx,t); else if(D.mozer) drawMozerRoom(P,ctx,t); else desenharInterior(P, ctx, D.room, t);
     const ents = [],visitors=homeOccupants(D,t),ownerOnline=visitors.some(p=>p.nome==='@'+D.dono?.u);
     for(const p of visitors){const x=p.dx??p.x,y=p.dy??p.y;ents.push({y,f:()=>desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,p.look||{},t,{walk:p.moving,corte:p.rest?yy-2:null,pose}),x,y+1+(p.rest?2:0),p.look,t,p.rest?null:gestoAtual(p),p.gestoInicio,P.escala)});}
     if (D.npcs) for (const n of D.npcs) ents.push({ y: n.y ?? n.base.y, f: () => desenharBoneco(P, n.x ?? n.base.x, (n.y ?? n.base.y) + 1, n.m.look || outfitOf(n.m), t, { walk: !n.sentado }) });
@@ -1048,7 +1063,7 @@ return;}
     if(D.brigada)for(const spot of Object.values(QUARTEL_POSTOS))tag(spot.nome,ox+spot.x*s,oy+(spot.y-25)*s,'#ffe3b6');
     if(!D.qg&&!D.posto&&!D.aero&&!D.brigada&&homeSupported())tag('● '+(visitors.length+1)+' na casa',cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    ctx.fillText(D.mozer?'MOZER PIZZA':D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px,py){
     const D=this.dentro,tf=D?.tf;if(!tf)return;
