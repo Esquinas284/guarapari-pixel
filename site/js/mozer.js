@@ -13,6 +13,8 @@ const sabores = [
 ];
 const cores = { queijo: '#F6E7AA', calabresa: '#B83838', tomate: '#E94F40', frango: '#C99A62', catupiry: '#FFFAE8', presunto: '#E9A394', ovo: '#FFE186' };
 const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
+const traffic=r=>Array.from({length:3},(_,i)=>{const p=i*62+r.progress*7;return {id:i+':'+Math.floor(p/220),y:p%220-30,lane:i%2};});
+let openingMozer=false;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
   const certo = pedido.itens.every(i => escolhidos.includes(i)) && escolhidos.every(i => pedido.itens.includes(i));
@@ -25,9 +27,9 @@ export function uniformeMozer(look = {}) {
   return { ...look, fantasia: 'mozer', supportSkin: null, skinPresente: 'normal', shirt: '#18191C', estampa: 'lisa', pants: '#202025', hatT: 'bandana', hatColor: '#D63838', acc: 'nenhum' };
 }
 
-const progresso=()=>{try{const p=JSON.parse(localStorage.getItem('gp_mozer')||'{}');return {xp:Math.max(0,Number(p.xp)||0),turnos:Math.max(0,Number(p.turnos)||0)};}catch{return {xp:0,turnos:0};}};
+const progresso=()=>{try{const p=JSON.parse(localStorage.getItem('gp_mozer')||'{}');return {xp:Math.max(0,Number(p.xp)||0),turnos:Math.max(0,Number(p.turnos)||0),receipts:Array.isArray(p.receipts)?p.receipts.filter(x=>typeof x==='string').slice(-250):[]};}catch{return {xp:0,turnos:0,receipts:[]};}};
 export const nivelMozer=xp=>clamp(1+Math.floor(Math.sqrt(Math.max(0,xp)/80)),1,10);
-function salvarTurno(result){const p=progresso();p.xp+=Math.max(8,Math.round(result.pontos*.7));p.turnos++;localStorage.setItem('gp_mozer',JSON.stringify(p));scheduleSave();return {...p,nivel:nivelMozer(p.xp)};}
+function salvarTurno(result){const p=progresso();if(p.receipts.includes(result.id))return {...p,nivel:nivelMozer(p.xp),novo:false};p.xp+=Math.max(8,Math.round(result.pontos*.7));p.turnos++;p.receipts.push(result.id);p.receipts=p.receipts.slice(-250);localStorage.setItem('gp_mozer',JSON.stringify(p));scheduleSave();return {...p,nivel:nivelMozer(p.xp),novo:true};}
 function cozinha(c){
   const wall=c.createLinearGradient(0,27,0,190);wall.addColorStop(0,'#3C2B29');wall.addColorStop(.65,'#59372B');wall.addColorStop(1,'#221B20');c.fillStyle=wall;c.fillRect(0,27,300,163);
   c.fillStyle='#170F13';c.fillRect(0,27,300,34);c.fillStyle='#A7683C';c.fillRect(0,58,300,3);
@@ -54,23 +56,27 @@ export function rotaMozer(world,home){
   const path=[];for(let i=goal;i!==start;i=prev[i])path.push({x:i%W,y:Math.floor(i/W)});path.push({x:start%W,y:Math.floor(start/W)});return path.reverse();
 }
 
-export function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {} } = {}) {
+export async function turnoMozer({ moradores = [], world = null, look = {}, som = () => {}, recompensa = () => {} } = {}) {
+  if(openingMozer||document.querySelector('#mg'))return false;
+  openingMozer=true;let turn=null;
+  try{turn=await request('/api/mozer/start',{method:'POST',body:'{}'});}catch{}finally{openingMozer=false;}
+  if(document.querySelector('#mg'))return false;
   return new Promise(resolve => {
     const ui = overlay('🍕 Turno na Mozer', 'COMEÇAR', { ready: true, pause: true });
     ui.el.classList.add('mozerGame');
     const c = hd(ui), cv = ui.cv, msg = ui.el.querySelector('.mgmsg'), btn = ui.el.querySelector('.mgbtn');
-    const nomes = moradores.filter(m => m?.u && m?.s !== 'ilha_rasa');
+    const nomes = moradores.filter(m => m?.u && m?.home && m?.s !== 'ilha_rasa');
     const cliente = nomes.length ? nomes[Math.floor(Math.random() * nomes.length)] : null;
     const nivel=nivelMozer(progresso().xp);
     const disponiveis=sabores.slice(0,clamp(2+Math.floor(nivel/2),2,sabores.length));
-    const pedido = { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
+    const pedido = turn?.pedido || { ...disponiveis[Math.floor(Math.random() * disponiveis.length)], gigante: nivel>=6 && Math.random() < .15 };
     const charada = pedido.nome === 'Tomatíssima' && Math.random() < .6;
     const state = { etapa: 0, massa: new Set(), molho: new Set(), escolhidos: [], ativo: null, postos: [], forno: 0, cortes: new Set(), delivery: false, inicio: 0, fornoInicio: 0, entregue: false, fim: false, corrida: null };
     const etapas = ['PEDIDO', 'MASSA', 'MOLHO', 'COBERTURA', 'FORNO A LENHA', 'CORTE', 'ENTREGA'];
     const order = (charada ? 'Quero uma bem vermelha!' : `Quero ${pedido.nome}!`) + (pedido.gigante ? ' GIGANTE, 24 fatias.' : '');
-    const safeUser = cliente ? '@' + cliente.u.replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
+    const safeUser = cliente ? '@' + String(cliente.u).replace(/[^a-zA-Z0-9_.]/g, '').slice(0, 30) : 'Cliente da orla';
     const say = s => { if(msg.textContent!==s) msg.textContent=s; };
-    const ticket=document.createElement('div');ticket.className='mozerTicket';ticket.textContent=`🧾 ${safeUser} · ${order} · ${pedido.itens.join(', ')}`;cv.before(ticket);
+    const ticket=document.createElement('div');ticket.className='mozerTicket';ticket.textContent=`${turn?'🧾':'🧪 Treino sem ranking ·'} ${safeUser} · ${order} · ${pedido.itens.join(', ')}`;cv.before(ticket);
     const tools=document.createElement('div');tools.className='mozerTools';cv.after(tools);
     const undo=document.createElement('button');undo.type='button';undo.className='mgGate';undo.textContent='Desfazer ingrediente';undo.onclick=()=>{state.postos.pop();render();};
     const labels={queijo:'Queijo',calabresa:'Calabresa',tomate:'Tomate',frango:'Frango',catupiry:'Catupiry',presunto:'Presunto',ovo:'Ovo'};
@@ -80,14 +86,23 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
     const finish = () => {
       if (state.fim) return;
       state.fim = true;
-      const result = pontuarMozer({ pedido, escolhidos: Object.keys(cores).filter(item=>state.postos.filter(p=>p.item===item).length>=3), massa: state.massa.size, molho: state.molho.size / 12 * 13, forno: state.forno, cortes: state.cortes.size, corteAlvo: pedido.gigante ? 24 : 8, tempo: (gameNow() - state.inicio) / 1000, delivery: state.delivery, batidas:state.corrida?.hits||0 });
-      const prog=salvarTurno(result);recompensa(result);
-      const resumo=`${'⭐'.repeat(result.estrelas)}${'☆'.repeat(5-result.estrelas)} · ${result.pontos}/100 · nível ${prog.nivel} · ${result.certo?'Receita correta':'Confira a receita'}`;
-      say(resumo);
-      render();
-      btn.hidden=false;
-      ui.result(() => ui.el.querySelector('.mgx').click(),()=>turnoMozer({moradores,world,look,som,recompensa}));
-      request('/api/mozer/turno',{method:'POST',body:JSON.stringify({pontos:result.pontos})}).then(()=>request('/api/mozer/ranking')).then(r=>{if(!ui.el.isConnected)return;const me=r.top.find(x=>x.eu);say(`${result.pontos} pontos · nível ${prog.nivel} · ${me?'#'+me.pos+' no ranking da semana':'ranking da semana aberto'}`);}).catch(()=>{if(ui.el.isConnected)say(resumo+' · ranking não confirmado; progresso local salvo.');});
+      const ingredientes={};for(const p of state.postos)ingredientes[p.item]=(ingredientes[p.item]||0)+1;
+      const dados={id:turn?.id,massa:state.massa.size,molho:state.molho.size,forno:state.forno,cortes:state.cortes.size,tempo:Math.max(0,(gameNow()-state.inicio)/1000),delivery:state.delivery,batidas:state.corrida?.hits||0,ingredientes};
+      let result=pontuarMozer({...dados,pedido,escolhidos:Object.keys(ingredientes),molho:dados.molho/12*13,corteAlvo:pedido.gigante?24:8});
+      if(pedido.itens.some(k=>(ingredientes[k]||0)<3))result=pontuarMozer({...dados,pedido,escolhidos:[],molho:dados.molho/12*13,corteAlvo:pedido.gigante?24:8});
+      const resumo=()=>`${'⭐'.repeat(result.estrelas)} · ${result.pontos}/100 · ${result.certo?'Receita correta':'Confira a receita'}`;
+      render();btn.hidden=false;ui.result(()=>ui.el.querySelector('.mgx').click());
+      const retry=document.createElement('button');retry.className='mgGate';retry.textContent='Tentar salvar novamente';retry.hidden=true;btn.before(retry);
+      const replay=document.createElement('button');replay.className='mgGate';replay.textContent='Jogar de novo';btn.before(replay);
+      replay.onclick=()=>{ui.el.querySelector('.mgx').click();turnoMozer({moradores,world,look,som,recompensa});};
+      let sending=false,confirmed=false;
+      const submit=async()=>{
+        if(sending||confirmed||!turn)return;sending=true;retry.hidden=true;replay.disabled=true;btn.disabled=true;say(resumo()+' · confirmando turno…');
+        try{result=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(dados)});const p=salvarTurno(result);if(p.novo)recompensa(result);confirmed=true;if(ui.el.isConnected)say(resumo()+' · nível '+p.nivel+' · '+(result.foraRanking?'fora do ranking':'ranking confirmado'));}
+        catch(e){if(ui.el.isConnected){say(resumo()+' · não confirmado: '+e.message);retry.hidden=false;}}
+        finally{sending=false;replay.disabled=false;btn.disabled=false;}
+      };
+      retry.onclick=submit;if(turn)submit();else say(resumo()+' · treino sem recompensa online.');
       const share = document.createElement('button');
       share.className = 'mgGate'; share.textContent = 'Compartilhar resultado';
       share.onclick = async () => {
@@ -97,7 +112,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
       };
       btn.before(share);
       const rank=document.createElement('button');rank.className='mgGate';rank.textContent='🏆 Pizzaiolos da semana';
-      rank.onclick=()=>request('/api/mozer/ranking').then(r=>say(r.top.length?r.top.slice(0,3).map(x=>`#${x.pos} ${x.nome} ${x.pontos} pts`).join(' · '):'Primeiro turno da semana!')).catch(()=>say('Ranking indisponível agora. Seu turno ficou salvo.'));
+      rank.onclick=()=>request('/api/mozer/ranking').then(r=>say(r.top.length?r.top.slice(0,3).map(x=>`#${x.pos} ${x.nome} ${x.pontos} pts`).join(' · '):'Primeiro turno da semana!')).catch(()=>say('Ranking indisponível agora.'));
       btn.before(rank);
     };
     ui.el.querySelector('.mgx').onclick = () => { ui.close(); resolve(state.fim); };
@@ -113,7 +128,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
         if (Math.hypot(p.x - 150, p.y - 103) < 52 && state.ativo && state.postos.length<180 && !state.postos.some(q=>q.item===state.ativo&&Math.hypot(q.x-p.x,q.y-p.y)<8)) state.postos.push({ x:p.x,y:p.y, item:state.ativo });
       } else if (state.etapa === 5) { if (Math.hypot(p.x - 150,p.y - 103) < 62) state.cortes.add(Math.floor((a + Math.PI) / (Math.PI * 2) * (pedido.gigante ? 24 : 8))); if (state.cortes.size >= (pedido.gigante ? 24 : 8)) advance(); }
       else if (state.etapa === 6) {
-        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);state.corrida={lane:1,progress:0,last:gameNow(),hits:0,distance:clamp(path.length||Math.hypot((home?.x||55)-48,(home?.y||125)-114),15,110),home,path};som('motor');} } }
+        if (!state.corrida) { if(p.y>88&&p.y<145){if(p.x<150)finish();else {const home=cliente?.home,path=rotaMozer(world,home);if(!path.length){say('Destino sem rota. Escolha balcão.');return;}state.corrida={lane:1,progress:0,last:gameNow(),hits:0,collided:new Set(),distance:clamp(path.length,15,110),home,path};som('motor');} } }
         else state.corrida.lane=p.x<150?0:1;
       }
       render();
@@ -154,7 +169,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
         }else{
           const r=state.corrida;c.fillStyle='#385E45';c.fillRect(0,27,300,163);c.fillStyle='#454C56';c.fillRect(68,27,164,163);
           c.strokeStyle='#F9E3A1';c.lineWidth=2;c.setLineDash([10,9]);c.beginPath();c.moveTo(150,28);c.lineTo(150,190);c.stroke();c.setLineDash([]);
-          for(let i=0;i<3;i++){const yy=((i*62+r.progress*7)%220)-30;const lane=(i+Math.floor(r.progress/14))%2;c.fillStyle='#263847';c.fillRect(lane?174:91,yy,30,20);c.fillStyle='#E63946';c.fillRect(lane?177:94,yy+3,24,14);}
+          for(const car of traffic(r)){const yy=car.y,lane=car.lane;c.fillStyle='#263847';c.fillRect(lane?174:91,yy,30,20);c.fillStyle='#E63946';c.fillRect(lane?177:94,yy+3,24,14);c.fillStyle='#A9CEDA';c.fillRect(lane?179:96,yy+5,20,5);}
           const mx=r.lane?193:108;c.fillStyle='#12161A';c.fillRect(mx-4,131,8,10);c.fillRect(mx-4,158,8,12);c.fillStyle='#D93238';c.fillRect(mx-7,139,14,20);c.fillStyle='#B8C4C9';c.fillRect(mx-10,139,20,3);c.fillStyle='#F9C75F';c.fillRect(mx-5,134,10,9);c.fillStyle='#18191C';c.fillRect(mx-11,151,22,13);c.strokeStyle='#E4B359';c.strokeRect(mx-10,152,20,11);c.font='bold 5px sans-serif';c.fillStyle='#F4D277';c.fillText('MOZER',mx,159);
           c.fillStyle='#142331';c.fillRect(10,38,280,27);c.fillStyle='#FFD166';c.font='bold 10px Montserrat,sans-serif';c.fillText(`MOZER → ${safeUser} · ${Math.round(r.progress/r.distance*100)}%`,150,55);
           if(world&&r.path.length){const spot=r.path[Math.min(r.path.length-1,Math.floor(r.progress/r.distance*r.path.length))];c.fillStyle='#132535';c.fillRect(240,68,53,53);for(let yy=-3;yy<=3;yy++)for(let xx=-3;xx<=3;xx++){const v=world.get(spot.x+xx,spot.y+yy);c.fillStyle=v===11||v===12?'#83929A':v===13?'#D9C5A6':v<=2?'#439FBA':'#4E7852';c.fillRect(245+(xx+3)*6,73+(yy+3)*6,6,6);}c.fillStyle='#FFD166';c.beginPath();c.arc(266,94,3,0,7);c.fill();}
@@ -169,7 +184,7 @@ export function turnoMozer({ moradores = [], world = null, look = {}, som = () =
       }
     }
     ui.el.querySelector('.mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
-    const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;const hazard=Math.floor(r.progress/14);if(hazard!==r.hazard&&r.progress%14>8&&r.progress%14<11){r.hazard=hazard;if(r.lane===(hazard%2)){r.hits++;r.progress=Math.max(0,r.progress-3);som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
+    const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;for(const car of traffic(r)){if(car.lane===r.lane&&car.y+20>=131&&car.y<=170&&!r.collided.has(car.id)){r.collided.add(car.id);r.hits++;som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
     render(); ui.frame(loop);
   });
 }
