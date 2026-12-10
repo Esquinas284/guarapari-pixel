@@ -29,14 +29,18 @@ try{
  const tap=async(x,y)=>{await page.locator('#mg .mgbox > canvas').scrollIntoViewIfNeeded();const r=await page.locator('#mg .mgbox > canvas').boundingBox();await page.touchscreen.tap(r.x+x*r.width/300,r.y+y*r.height/190);};
  await page.locator('#mg .mozerTicket').waitFor({state:'visible'});
  await snap('01-pedido');await page.locator('#mg .mgbox > .mgGate').first().click();
- for(let stage=0;stage<2;stage++){for(let i=0;i<12;i++){const a=(i+.5)*Math.PI*2/12;await tap(150+50*Math.cos(a),103+50*Math.sin(a));}await snap(stage?'03-molho':'02-massa');}
+ const drag=async(points)=>{const cv=page.locator('#mg .mgbox > canvas');await cv.scrollIntoViewIfNeeded();const b=await cv.boundingBox();const pt=p=>[b.x+p[0]*b.width/300,b.y+p[1]*b.height/190];await page.mouse.move(...pt(points[0]));await page.mouse.down();for(const p of points.slice(1))await page.mouse.move(...pt(p),{steps:4});await page.mouse.up();};
+ await snap('02-massa');await drag(Array.from({length:14},(_,i)=>{const a=(i+.5)*Math.PI*2/12;return [150+50*Math.cos(a),103+50*Math.sin(a)];}));
+ await page.getByText('Etapa 3/8 · MOLHO',{exact:true}).waitFor();await snap('03-molho');
+ const zones=await page.evaluate(async()=>{const m=await import('./js/mozer.js');return m.SAUCE_ZONES.map(p=>[p.x,p.y]);});for(const p of zones){if(await page.getByText('Etapa 4/8 · COBERTURA',{exact:true}).isVisible())break;await tap(...p);}
+ await page.getByText('Etapa 4/8 · COBERTURA',{exact:true}).waitFor();
  const ticket=await page.locator('.mozerTicket').innerText();const ingredients=ticket.split(' · ').at(-1).split(', ');
  for(const item of ingredients){await page.locator('[data-ingrediente="'+item+'"]').click();for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;await tap(150+34*Math.cos(a),103+34*Math.sin(a));}}
  await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3500);await snap('05-forno');await page.locator('#mg .mgbtn').click();
  const n=ticket.includes('24 fatias')?24:8;
  const canvas=page.locator('#mg .mgbox > canvas');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
  for(let i=0;i<n/2;i++){const a=i*Math.PI*2/n,x=60*Math.cos(a),y=60*Math.sin(a);await page.mouse.move(box.x+(150+x)*box.width/300,box.y+(103+y)*box.height/190);await page.mouse.down();await page.mouse.move(box.x+(150-x)*box.width/300,box.y+(103-y)*box.height/190,{steps:8});await page.mouse.up();}
- await snap('06-embalagem');await page.getByText('FECHAR CAIXA',{exact:true}).click();await snap('07-entrega');await page.waitForTimeout(1500);await page.getByRole('button',{name:'Servir no balcão'}).click();
+ await snap('06-embalagem');await drag([[150,40],[150,68],[150,103],[150,142]]);await page.getByText('Etapa 8/8 · ENTREGA',{exact:true}).waitFor();await snap('07-entrega');await page.waitForTimeout(1500);await page.getByRole('button',{name:'Servir no balcão'}).click();
  await page.getByText('Compartilhar resultado',{exact:true}).waitFor({state:'visible'});
  await snap('08-resultado-preconfirmacao');
  try{await page.getByText(/ranking confirmado/).waitFor({state:'visible',timeout:20000});}catch(e){console.log('Resultado:',await page.locator('#mg .mgmsg').innerText());throw e;}
