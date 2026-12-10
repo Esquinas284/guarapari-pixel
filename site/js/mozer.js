@@ -10,9 +10,9 @@ const cores={queijo:'#F6E7AA',calabresa:'#B83838',tomate:'#E94F40',frango:'#C99A
 const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
 const traffic=r=>Array.from({length:3},(_,i)=>{const p=i*62+r.progress*7;return {id:i+':'+Math.floor(p/220),y:p%220-30,lane:i%2};});
 let openingMozer=false;
-const pendingKey='mozer_pending_v3';
-function readPending(){try{return JSON.parse(localStorage.getItem(pendingKey)||'null');}catch{return null;}}
-function savePending(v){try{if(v)localStorage.setItem(pendingKey,JSON.stringify(v));else localStorage.removeItem(pendingKey);}catch{}}
+const pendingKey=()=> 'mozer_pending_v3_'+String(accountLocal()||'guest');
+function readPending(){try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch{return null;}}
+function savePending(v){try{if(v)localStorage.setItem('mozer_pending_v3_'+String(v.account||accountLocal()||'guest'),JSON.stringify(v));else localStorage.removeItem(pendingKey());}catch{}}
 function accountLocal(){try{return JSON.parse(localStorage.getItem('gp_id')||'null');}catch{return null;}}
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function pontuarMozer({ pedido, escolhidos, massa, molho, forno, cortes, corteAlvo = 8, tempo, delivery, batidas = 0 }) {
@@ -100,7 +100,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       let sending=false,confirmed=false;
       const submit=async()=>{
         if(sending||confirmed||!turn)return;sending=true;retry.hidden=true;replay.disabled=true;btn.disabled=true;say(resumo()+' · confirmando turno…');
-        try{result=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(dados)});if(accountLocal()!==turn.account)throw Error('Conta alterada; recibo preservado.');const p=salvarTurno(result);if(p.novo)recompensa(result);savePending(null);confirmed=true;detail.textContent=detailText();if(ui.el.isConnected)say(resumo()+' · nível '+p.nivel+' · '+(result.foraRanking?'fora do ranking':'ranking confirmado'));}
+        try{result=await request('/api/mozer/turno',{method:'POST',body:JSON.stringify(dados)});if(accountLocal()!==turn.account)throw Error('Conta alterada; recibo preservado.');const p=salvarTurno(result);if(p.novo)recompensa(result);savePending(null);confirmed=true;detail.textContent=detailText();if(ui.el.isConnected)say(resumo()+' · nível '+p.nivel+' · '+(result.foraRanking?'fora do ranking':'ranking confirmado')+(dados.delivery&&!result.deliveryVerified?' · delivery não verificado':''));}
         catch(e){if(ui.el.isConnected){say(resumo()+' · salvo para tentar novamente: '+e.message);retry.hidden=false;}}
         finally{sending=false;replay.disabled=false;btn.disabled=false;}
       };
@@ -138,9 +138,11 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
     };
     let activePointer=null,cutStart=null,cutPreview=null;
     async function startCityDelivery(path){
-      if(state.cityDelivery)return;state.cityDelivery=true;ui.close();let delivery;
+      if(state.cityDelivery)return;state.cityDelivery=true;btn.disabled=true;
+      if(turn){say('Registrando rota no servidor…');try{await request('/api/mozer/delivery/start',{method:'POST',body:JSON.stringify({id:turn.id,path})});}catch{notify('Entrega será jogável, mas o ranking de delivery pode não ser confirmado.');}}
+      if(!ui.el.isConnected){resolve(false);return;}ui.close();let delivery;
       try{delivery=await entregaCidade({path,cliente,pedido});}catch{delivery={ok:false};}
-      if(!delivery?.ok){resolve(false);return;}
+      if(!delivery?.ok){notify('Entrega cancelada. O pedido não foi cobrado; volte à Mozer para tentar novamente.');resolve(false);return;}
       state.delivery=true;state.deliveryHits=Math.max(0,Math.round(delivery.hits||0));
       ui=overlay('🍕 Entrega concluída','Concluir');ui.el.classList.add('mozerGame');c=hd(ui);cv=ui.cv;msg=ui.el.querySelector('.mgmsg');btn=ui.el.querySelector('.mgbtn');cv.before(progress,ticket);cv.after(tools);
       ui.el.querySelector('.mgx').onclick=()=>{ui.close();resolve(true);};finish();
@@ -198,7 +200,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
         else {const n=(state.etapa===1?state.massa:state.molho).size;say(`${state.etapa===1?'Abra a massa em círculo':'Espalhe o molho por toda a massa'} · ${n}/12`);btn.hidden=true;}
       }
     }
-    ui.el.querySelector('.mgActivity .mgbox > .mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
+    ui.el.querySelector('.mgbox > .mgGate').addEventListener('click', () => { if (!state.inicio) { state.inicio = gameNow(); advance(); } });
     const loop = now => { if (!ui.el.isConnected || state.fim) return; if(ui.phase==='play'&&state.corrida){const r=state.corrida,dt=clamp((now-r.last)/1000,0,.05);r.last=now;r.progress+=dt*5;for(const car of traffic(r)){if(car.lane===r.lane&&car.y+20>=131&&car.y<=170&&!r.collided.has(car.id)){r.collided.add(car.id);r.hits++;som('batida');}}if(r.progress>=r.distance){state.delivery=true;finish();return;}render();}else if(state.etapa===4&&ui.phase==='play')render();ui.frame(loop); };
     render(); ui.frame(loop);
   });
