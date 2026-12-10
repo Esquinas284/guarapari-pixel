@@ -28,11 +28,16 @@ test('identity, atomic save, ranking, recovery, transfer, restart and isolated m
     assert.equal((await req('/api/placar',a.token,{nome:'Teste isolado A',xp:60,peixes:1,fresco:3,album:2})).status,200);
     assert.equal((await req('/api/placar',b.token,{nome:'Teste isolado B',xp:120,peixes:2,fresco:5,album:3})).status,200);
     for(const cat of ['xp','peixes','fresco','album']){const r=await req('/api/ranking?cat='+cat,a.token);assert.equal(r.body.top[0].nome,'Teste isolado B');assert.equal(r.body.voce.pos,2);}
-    assert.equal((await req('/api/mozer/turno',a.token,{pontos:101})).status,400);
-    assert.equal((await req('/api/mozer/turno',a.token,{pontos:82})).status,200);
-    assert.equal((await req('/api/mozer/turno',a.token,{pontos:82})).status,429);
-    assert.equal((await req('/api/mozer/turno',b.token,{pontos:73})).status,200);
-    const mozer=await req('/api/mozer/ranking',b.token);assert.deepEqual(mozer.body.top.map(x=>x.pontos),[82,73]);assert.equal(mozer.body.top[1].eu,true);
+    assert.equal((await req('/api/mozer/turno',a.token,{pontos:100})).status,400);
+    const ta=(await req('/api/mozer/start',a.token,{})).body,tb=(await req('/api/mozer/start',b.token,{})).body;
+    const proof=(t,delivery)=>({id:t.id,massa:12,molho:12,forno:.6,cortes:t.pedido.gigante?24:8,tempo:4,delivery,batidas:0,ingredientes:Object.fromEntries(t.pedido.itens.map(k=>[k,3]))});
+    assert.equal((await req('/api/mozer/turno',b.token,proof(ta,true))).status,404);
+    await new Promise(r=>setTimeout(r,4100));
+    assert.equal((await req('/api/mozer/turno',a.token,{...proof(ta,true),massa:9})).status,400);
+    const pa=await req('/api/mozer/turno',a.token,proof(ta,true));assert.equal(pa.status,200);assert.equal(pa.body.pontos,100);
+    const again=await req('/api/mozer/turno',a.token,proof(ta,true));assert.deepEqual(again.body,pa.body);
+    const pb=await req('/api/mozer/turno',b.token,proof(tb,false));assert.equal(pb.body.pontos,95);
+    const mozer=await req('/api/mozer/ranking',b.token);assert.deepEqual(mozer.body.top.map(x=>x.pontos),[100,95]);assert.equal(mozer.body.top[0].turnos,1);assert.equal(mozer.body.top[1].eu,true);
     const c=await account();assert.equal((await req('/api/placar',c.token,{xp:5000000})).status,400);
     const transfer=await req('/api/transfer',a.token,{});assert.equal((await req('/api/transfer/redeem',b.token,{code:transfer.body.code})).body.id,a.id);assert.equal((await req('/api/transfer/redeem',b.token,{code:transfer.body.code})).status,400);
     await stop();await start();assert.deepEqual((await req('/api/state',a.token)).body.state,state);assert.equal((await req('/api/ranking')).body.total,2);
