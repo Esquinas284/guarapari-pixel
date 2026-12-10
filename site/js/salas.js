@@ -7,15 +7,15 @@ export function roomMove(b,id){
  if(!Number.isFinite(b?.x)||!Number.isFinite(b?.y))return null;
  const room=String(b.room||'city');
  if(room==='city')return b.x>=0&&b.x<=768&&b.y>=0&&b.y<=1920?{room,x:b.x,y:b.y,roomV:0}:null;
- if(isHomeRoom(room)&&b.roomV===1&&validHomePosition(b))return {room,x:b.x,y:b.y,roomV:1};
+ if((isHomeRoom(room)||room==='place:mozer')&&b.roomV===1&&validHomePosition(b))return {room,x:b.x,y:b.y,roomV:1};
  if(room.startsWith('home:')||room.startsWith('island:')||room.startsWith('private:'))return {room:'private:'+id,x:0,y:0,roomV:0};
  return null;
 }
 export function roomVisible(a,b){return !!a&&!!b&&a.id!==b.id&&a.room===b.room&&!a.room.startsWith('private:')&&Math.abs(a.x-b.x)<600&&Math.abs(a.y-b.y)<600;}
-export function homePeers(list,room,self){return isHomeRoom(room)?Array.from(list).filter(p=>p.id!==self&&p.room===room&&p.roomV===1&&validHomePosition(p)):[];}
+export function homePeers(list,room,self){return (isHomeRoom(room)||room==='place:mozer')?Array.from(list).filter(p=>p.id!==self&&p.room===room&&p.roomV===1&&validHomePosition(p)):[];}
 export function movementPacket(game,homeEnabled,gesture){
  const p=game?.p;if(!p)return null;
- const D=game.dentro,room=D&&!D.qg&&!D.posto?homeRoom(D.dono?.u):null;
+ const D=game.dentro,room=D?.mozer?'place:mozer':D&&!D.qg&&!D.posto?homeRoom(D.dono?.u):null;
  if(room&&homeEnabled&&validHomePosition(D.p))return {x:D.p.x,y:D.p.y,ang:0,moving:!!D.p.moving,modo:'pe',veic:null,gesto:gesture(D.p),gestoSeq:Number.isSafeInteger(D.p.gestoSeq)?D.p.gestoSeq:0,rest:!D.p.moving&&RESTS.includes(D.rest)?D.rest:null,homeStyle:D.minha?cleanHomeStyle(game.homeStyle?.()):null,room,roomV:1};
  return {x:p.x,y:p.y,ang:p.ang,moving:!!p.moving,modo:p.modo==='jet'?'jet':p.modo==='carro'?'carro':'pe',veic:p.modo==='carro'?{modelo:p.veic?.proprio||'emprestado',cor:p.veic?.cor}:null,gesto:!game.ilha&&!D&&p.modo==='pe'?gesture(p):null,gestoSeq:Number.isSafeInteger(p.gestoSeq)?p.gestoSeq:0,room:game.ilha?'island:'+String(game.ilha.il?.def?.id||'private'):D?room||'home:private':'city',roomV:0};
 }
