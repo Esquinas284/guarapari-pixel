@@ -725,3 +725,17 @@ body:has(#polHud) #gEvento { visibility:hidden; }
 .polActions55{display:flex;gap:6px;flex-wrap:wrap}.polActions55 button,#polHud .pcan{min-height:34px;padding:6px 9px}#polHud .proute{background:#1e5269;color:white;border:1px solid #72c6d9;border-radius:6px;font-weight:700}.pol .acoes button{min-height:48px}.pol .polstep{min-height:45px}.mgbox canvas{touch-action:none}
 
 .polCentral56{display:grid;gap:8px}.polCentral56 .polbtn{min-height:44px}.communityTicket56,.inspection56,.evidence56{padding:8px;background:#203a51;color:#e4f5ff;border-radius:7px;line-height:1.4}.inspection56{font-size:13px;margin:7px 0}.evidence56{display:block;font-size:12px}.communityTicket56{border:1px solid #ffd166;font-weight:700;margin:8px 0}.pol .polstep{width:100%;margin-bottom:5px}
+
+/* Mozer: controles reais, comanda e layout responsivo */
+#mg.mozerGame{overflow-y:auto;align-items:center;overscroll-behavior:contain}
+#mg.mozerGame .mgbox{max-height:calc(100dvh - 24px);overflow-y:auto;box-sizing:border-box;width:min(520px,100%);padding:10px;}
+#mg.mozerGame canvas{width:100%;height:auto;touch-action:none;display:block;}
+.mozerTicket,.mozerProgress{padding:7px 10px;border-radius:6px;font:600 13px/1.4 system-ui,sans-serif;color:#fff0d2;background:#211c19;overflow-wrap:anywhere;}
+.mozerProgress{background:transparent;color:#eac77b;padding:4px 0;}
+.mozerTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:7px 0;}
+.mozerTools[hidden]{display:none;}
+.mozerTools button{min-height:44px;padding:5px;border:1px solid #ad8548;background:#332721;color:#fff0d2;border-radius:8px;font:600 12px/1.2 system-ui,sans-serif;}
+.mozerTools button[aria-pressed=true]{outline:2px solid #ffda82;background:#805029;}
+.mozerTools button:disabled{opacity:.4;}
+.mozerTools button:last-child{grid-column:span 2;}
+@media(max-height:600px){#mg.mozerGame .mgbox{max-height:calc(100dvh - 12px);}}
