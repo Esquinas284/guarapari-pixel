@@ -28,6 +28,7 @@ import { cameraMapa,tela as mapaTela,mundo as mapaMundo,zoomMapa,moverMapa } fro
 import { ROTEIROS, construirRoteiro, validarRoteiro, registrarVisita, filtrarPontos, deliveryRun, deliveryStop, deliveryAnswer } from './campo.js';
 import { paintStatic, assignHomes, drawAvatar } from './paint.js';
 import { turnoMozer } from './mozer.js';
+import { MOZER_DOOR } from './mozer-room.js';
 import { Live } from './live.js';
 import { Gente, profTxt, avatarFantasia } from './gente.js';
 import { Jogo, N_CONCHAS } from './jogo.js';
@@ -655,6 +656,7 @@ async function previewCareer(id) {
   if (!jogando() || shiftBusy || !Object.hasOwn(TRABALHOS,id)) return;
   if (id==='aviador') return openAirport();
   if (id==='bombeiro') return openBrigada('patio');
+  if (id==='pizzaiolo') {closeSheet();return openMozer();}
   shiftBusy=true;
   try {
     const job=TRABALHOS[id];
@@ -1138,6 +1140,7 @@ async function fazerTurno(como = null) {
   const c=jogo.carreira,id=como||c.atual,tr=TRABALHOS[id];if(!tr)return openAgencia();
   if(id==='aviador')return openAirport('solo');
   if(id==='bombeiro'&&!como)return openBrigada();
+  if(id==='pizzaiolo')return openMozer();
   const player=jogo.p,still=()=>jogando()&&jogo.p===player&&jogo.carreira===c;shiftBusy=true;try{
   await tutorial('turno');if(!still())return;
   const nv=c.nivel(id)||1, modo=como&&como!==c.atual?'classico':await escolherTurno(id,nv);if(!modo||!still())return;
@@ -1260,15 +1263,19 @@ function openLandmark(l) {
 }
 
 function openMozer() {
-  if (!jogando() || $('#mg')) return;
+  if (!jogando() || $('#mg') || jogo.mozerDelivery) return;
+  closeSheet();
+  if(!jogo.dentro?.mozer){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');if(jogo.acaoPonto('mozer'))return jogo.entrarMozer();return navigateTo(MOZER_DOOR,'Mozer Pizza','mozer');}
   return turnoMozer({
     moradores: city.moradores,
     world,
     look: jogo.p.look,
     som: tipo => jogo.som(tipo),
     recompensa: r => {
-      const moedas = Math.round(12 + r.pontos * .55);
-      prog.ganharRepetivel('mozer', Math.round(15 + r.pontos * .6), moedas, '🍕 Turno na Mozer');
+      if(!jogando())return;
+      const c=jogo.carreira, res={...r,estrelas:r.pontos>=90?3:r.pontos>=65?2:r.pontos>=35?1:0};
+      const pay=c.pagar(res,brtNow().getHours(),'pizzaiolo','mozer');
+      if(pay){prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
       jogoUI.hud();
     },
   });
@@ -1376,6 +1383,7 @@ $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)render
 function renderGestos(){const panel=$('#gGestosPanel');panel.innerHTML='<div class="gestureHeading"><b>Interagir</b><small>Escolha um gesto · mova-se para cancelar</small></div>'+Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}" aria-label="${g.nome}"><span>${g.emoji}</span>${g.nome}</button>`).join('')+'<button class="gestureStop" data-gesto="stop"><span>✕</span>Parar gesto</button>';panel.querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
 const jogoUI = {
   mozer:openMozer,
+  mozerMenu(){openSheet('<h2>🍕 Mozer Pizza</h2><p>Sabores do jogo: mussarela, calabresa, tomatíssima, frango com catupiry e portuguesa. Visite o balcão para experimentar o turno!</p><button class="btn primary wide" id="mozerMenuClose">Voltar à pizzaria</button>','mozer');$('#mozerMenuClose').onclick=closeSheet;},
   gesto:executarGesto,
   meeting:openMeetingPlace,
   toast: m => toast(m),
@@ -1462,6 +1470,7 @@ const jogoUI = {
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro','dentroAeroporto','dentroQuartel'); fecharDlg(); this.prompt(); },
+  entrouMozer() {closeSheet();document.body.classList.add('dentro');toast('🍕 Bem-vindo à Mozer! Caminhe até o balcão ou a cozinha para começar.');},
   entrouQuartel() {
     closeSheet();document.body.classList.add('dentro','dentroQuartel');
     toast('🚒 Abra Quartel ou caminhe até a Central, o Pátio e o Vestiário.');
