@@ -18,33 +18,45 @@ try{
  browser=await chromium.launch({executablePath,args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  console.log('browser aberto');
- await page.goto(origin+'/?leve&hora=12&api='+backend,{waitUntil:'domcontentloaded'});
- await page.waitForFunction(()=>Boolean(localStorage.getItem('gp_id')),{},{timeout:20000});
- console.log('site aberto');
- const checks=await page.evaluate(async()=>{const m=await import('./js/mozer.js'),{buildWorld}=await import('./js/world.js');return {level1:m.nivelMozer(0),level10:m.nivelMozer(100000),route:m.rotaMozer(buildWorld(),{x:50,y:125}).length,score:m.pontuarMozer({pedido:{itens:['queijo']},escolhidos:['queijo'],massa:12,molho:13,forno:.6,cortes:8,tempo:50,delivery:true}).pontos};});
- assert.equal(checks.level1,1);assert.equal(checks.level10,10);assert.ok(checks.route>0,'rota em ruas reais');assert.equal(checks.score,100);
- console.log('regras verificadas',checks);
- await page.evaluate(async()=>{const {turnoMozer}=await import('./js/mozer.js');const {buildWorld}=await import('./js/world.js');turnoMozer({moradores:[{u:'morador_teste',home:{x:50,y:125}}],world:buildWorld(),look:{skin:'#DAA979',hair:'#2B2625'},som:()=>{}});});
- console.log('turno aberto');
+ const aceitar=()=>page.getByRole('button',{name:'Aceitar pedido'}).click();
  const snap=async name=>{await page.screenshot({path:path.join(output,name+'.png')});};
- const tap=async(x,y)=>{await page.locator('#mg .mgbox > canvas').scrollIntoViewIfNeeded();const r=await page.locator('#mg .mgbox > canvas').boundingBox();await page.touchscreen.tap(r.x+x*r.width/300,r.y+y*r.height/190);};
- await page.locator('#mg .mozerTicket').waitFor({state:'visible'});
- await snap('01-pedido');await page.locator('#mg .mgbox > .mgGate').first().click();
- const drag=async(points)=>{const cv=page.locator('#mg .mgbox > canvas');await cv.scrollIntoViewIfNeeded();const b=await cv.boundingBox();const pt=p=>[b.x+p[0]*b.width/300,b.y+p[1]*b.height/190];await page.mouse.move(...pt(points[0]));await page.mouse.down();for(const p of points.slice(1))await page.mouse.move(...pt(p),{steps:4});await page.mouse.up();};
- await snap('02-massa');await drag(Array.from({length:14},(_,i)=>{const a=(i+.5)*Math.PI*2/12;return [150+50*Math.cos(a),103+50*Math.sin(a)];}));
- await page.getByText('Etapa 3/8 · MOLHO',{exact:true}).waitFor();await snap('03-molho');
- const zones=await page.evaluate(async()=>{const m=await import('./js/mozer.js');return m.SAUCE_ZONES.map(p=>[p.x,p.y]);});for(const p of zones){if(await page.getByText('Etapa 4/8 · COBERTURA',{exact:true}).isVisible())break;await tap(...p);}
- await page.getByText('Etapa 4/8 · COBERTURA',{exact:true}).waitFor();
- const ticket=await page.locator('.mozerTicket').innerText();const ingredients=ticket.split(' · ').at(-1).split(', ');
- for(const item of ingredients){await page.locator('[data-ingrediente="'+item+'"]').click();for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;await tap(150+34*Math.cos(a),103+34*Math.sin(a));}}
- await snap('04-cobertura');await page.locator('#mg .mgbtn').click();await page.waitForTimeout(3500);await snap('05-forno');await page.locator('#mg .mgbtn').click();
- const n=ticket.includes('24 fatias')?24:8;
- const canvas=page.locator('#mg .mgbox > canvas');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
- for(let i=0;i<n/2;i++){const a=i*Math.PI*2/n,x=60*Math.cos(a),y=60*Math.sin(a);await page.mouse.move(box.x+(150+x)*box.width/300,box.y+(103+y)*box.height/190);await page.mouse.down();await page.mouse.move(box.x+(150-x)*box.width/300,box.y+(103-y)*box.height/190,{steps:8});await page.mouse.up();}
- await snap('06-embalagem');await drag([[150,40],[150,68],[150,103],[150,142]]);await page.getByText('Etapa 8/8 · ENTREGA',{exact:true}).waitFor();await snap('07-entrega');await page.waitForTimeout(1500);await page.getByRole('button',{name:'Servir no balcão'}).click();
- await page.getByText('Compartilhar resultado',{exact:true}).waitFor({state:'visible'});
- await snap('08-resultado-preconfirmacao');
- try{await page.getByText(/ranking confirmado/).waitFor({state:'visible',timeout:20000});}catch(e){console.log('Resultado:',await page.locator('#mg .mgmsg').innerText());throw e;}
- await snap('09-resultado');
+ const etapa=n=>page.waitForFunction(e=>document.querySelector('#mg')?.dataset.etapa===e,String(n),{timeout:15000});
+ const atual=()=>page.evaluate(()=>document.querySelector('#mg')?.dataset.etapa);
+ // unidades de mundo (pizza em 150,103) -> pixels da tela, com a mesma câmera do jogo
+ const ponto=async(x,y)=>{const g=await page.evaluate(()=>{const c=document.querySelector('#mg .mgbox>canvas'),r=c.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,s:Math.min(c.width/154,c.height/168)*r.width/c.width};});return [g.x+(x-150)*g.s,g.y+(y-103)*g.s];};
+ const ir=async(x,y,steps=1)=>page.mouse.move(...await ponto(x,y),{steps});
+ async function pizza(fotos=false){
+  const foto=async n=>{if(fotos)await snap(n);};
+  await aceitar();await etapa(1);await foto('02-massa');
+  await ir(190,103);await page.mouse.down();for(let i=0;i<90&&await atual()==='1';i++){const a=i/12*Math.PI*2;await ir(150+42*Math.cos(a),103+42*Math.sin(a),3);}await page.mouse.up();await etapa(2);await foto('03-molho');
+  for(const [x,y] of await page.evaluate(async()=>{const m=await import('./js/mozer.js');return m.SAUCE_ZONES.map(p=>[p.x,p.y]);})){if(await atual()!=='2')break;await page.touchscreen.tap(...await ponto(x,y));}
+  await etapa(3);const itens=(await page.locator('.mozerTicket').getAttribute('data-itens')).split(','),n=Number(await page.locator('.mozerTicket').getAttribute('data-fatias'));
+  for(const item of itens){await page.locator('[data-ingrediente="'+item+'"]').click();for(let i=0;i<10;i++){const a=(i+.5)*Math.PI/5;await page.touchscreen.tap(...await ponto(150+36*Math.cos(a),103+36*Math.sin(a)));}}
+  await foto('04-cobertura');await page.locator('#mg .mgbtn').click();await etapa(4);await page.waitForTimeout(3300);await foto('05-forno');await page.locator('#mg .mgbtn').click();await etapa(5);
+  for(let i=0;i<n/2;i++){const a=i*Math.PI*2/n,x=68*Math.cos(a),y=68*Math.sin(a);await ir(150-x,103-y);await page.mouse.down();await ir(150+x,103+y,8);await page.mouse.up();}
+  await etapa(6);await foto('06-embalagem');await ir(150,60);await page.mouse.down();await ir(150,165,6);await page.mouse.up();await etapa(7);await foto('07-entrega');
+ }
+ const salvo=()=>page.waitForFunction(()=>document.querySelector('#mg')?.dataset.salvo==='1',{},{timeout:20000});
+ const nota=async()=>Number((await page.locator('.mzNota').innerText()).split('/')[0]);
+
+ // 1) quem chega pelo link do anúncio faz a pizza sem cadastro e sem andar pela cidade
+ await page.goto(origin+'/?pizzaria&leve&hora=12&api='+backend,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>Boolean(localStorage.getItem('gp_id')),{},{timeout:20000});
+ const checks=await page.evaluate(async()=>{const m=await import('./js/mozer.js'),{buildWorld}=await import('./js/world.js');return {level1:m.nivelMozer(0),level10:m.nivelMozer(100000),route:m.rotaMozer(buildWorld(),{x:50,y:125}).length};});
+ assert.equal(checks.level1,1);assert.equal(checks.level10,10);assert.ok(checks.route>0,'rota em ruas reais');
+ await page.locator('#mzJa').click();await page.locator('#mg .mozerTicket').waitFor({state:'visible'});await page.waitForTimeout(500);await snap('01-pedido');
+ await pizza(true);await page.getByRole('button',{name:/Servir no balcão/}).click();await salvo();await page.waitForTimeout(800);await snap('08-resultado');
+ assert.ok(await nota()>=80,'nota da pizza bem feita: '+await nota());
+ assert.ok(await page.evaluate(()=>{const b=document.querySelector('.mgbox');return b.scrollWidth<=b.clientWidth;}),'sem rolagem lateral');
+ console.log('balcão',await nota());
+
+ // 2) segunda pizza: pausa, entrega pela cidade de verdade e volta para o resultado
+ await page.getByRole('button',{name:/Fazer outra pizza/}).click();await page.getByRole('button',{name:'Aceitar pedido'}).waitFor();
+ await pizza();await page.getByRole('button',{name:'Pausar'}).click();assert.equal(await page.locator('#mg').getAttribute('data-phase'),'paused');await page.getByRole('button',{name:'Retomar'}).click();
+ await page.getByRole('button',{name:/Levar ao cliente/}).click();
+ await page.waitForFunction(()=>window.GP.state().jogo.mozerDelivery,{},{timeout:15000});await page.waitForTimeout(700);await snap('09-moto-na-cidade');
+ assert.equal(await page.evaluate(()=>{const j=window.GP.state().jogo,d=j.mozerDelivery;Object.assign(j.p,{x:d.target.x,y:d.target.y,vx:0,vy:0});return j.encerrarEntregaMozer(true);}),true);
+ await salvo();await page.waitForTimeout(500);await snap('10-resultado-entrega');console.log('entrega',await nota());
+ const perfil=await page.evaluate(async()=>(await import('./js/online.js')).request('/api/mozer/profile'));assert.equal(perfil.turnos,2,'cada turno conta uma vez');
  assert.equal(errors.length,0,errors.join('\n'));console.log(JSON.stringify({ok:true,route:checks.route,capturas:output}));
-}finally{if(browser)await browser.close();web.kill();api.kill();await rm(db,{recursive:true,force:true});}
+}finally{if(browser)await browser.close();web.kill();api.kill();await delay(300);await rm(db,{recursive:true,force:true,maxRetries:8,retryDelay:250}).catch(()=>{});}

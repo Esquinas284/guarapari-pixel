@@ -971,11 +971,13 @@ return;}
     Object.assign(this.p,{modo:'pe',veic:null,vx:0,vy:0,moving:false});
     this.som(ok?'missao':'porta');this.ui.toast(ok?'📦 Pizza entregue!':'Entrega cancelada.');this.ui.hud();this.ui.prompt();d.resolve({ok,hits:d.hits});return true;
   }
-  entrarMozer(){
-    if(this.acaoPonto('mozer')?.tipo!=='mozer')return false;
+  entrarMozer(direto=false){
+    if(!this.on||this.dentro||this.ilha||this.corrida||this.mozerDelivery)return false;
+    if(direto)Object.assign(this.p,{x:MOZER_DOOR.x,y:MOZER_DOOR.y,modo:'pe',veic:null,vx:0,vy:0});
+    else if(this.acaoPonto('mozer')?.tipo!=='mozer')return false;
     this.stopRoute(false);this.stopGesture();this.keys.clear();this.joy={x:0,y:0};this.p.moving=false;
     const staff={...lookPadrao(),shirt:'#18191C',pants:'#202025',fantasia:'mozer',hatT:'bandana',hatColor:'#D63838'};
-    this.dentro={mozer:true,dono:{u:'mozer',n:'Mozer Pizza'},room:mozerRoom(),desde:this.t||0,p:{x:48,y:60,moving:false},fora:{x:this.p.x,y:this.p.y},npcs:[{m:{u:'Pizzaiolo',look:staff},base:{x:66,y:25},ph:1},{m:{u:'Atendente',look:staff},base:{x:48,y:19},ph:2,sentado:true},{m:{u:'Cliente',look:{...lookPadrao(),shirt:'#5B99BF'}},base:{x:20,y:53},ph:3,sentado:true}]};
+    this.dentro={mozer:true,dono:{u:'mozer',n:'Mozer Pizza'},room:mozerRoom(),desde:this.t||0,p:{x:48,y:42,moving:false},fora:{x:this.p.x,y:this.p.y},npcs:[{m:{u:'Pizzaiolo',look:staff},base:{x:67,y:28},ph:1,sentado:true},{m:{u:'Atendente',look:staff},base:{x:49,y:21},ph:2,sentado:true},{m:{u:'Cliente',look:{...lookPadrao(),shirt:'#5B99BF'}},base:{x:13,y:41},ph:3,sentado:true}]};
     this.som('porta');this.ui.entrouMozer?.();this.ui.prompt();return true;
   }
   entrarQuartel(){
@@ -1084,7 +1086,7 @@ return;}
     if(D.brigada)for(const spot of Object.values(QUARTEL_POSTOS))tag(spot.nome,ox+spot.x*s,oy+(spot.y-25)*s,'#ffe3b6');
     if(!D.qg&&!D.posto&&!D.aero&&!D.brigada&&homeSupported())tag('● '+(visitors.length+1)+(D.mozer?' na Mozer':' na casa'),cw/2,oy-4*dpr,'#64E9D3');
     ctx.font = `${Math.round(9 * dpr)}px "Press Start 2P", monospace`; ctx.fillStyle = '#FFD166';
-    ctx.fillText(D.mozer?'MOZER PIZZA':D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
+    if(!D.mozer)ctx.fillText(D.brigada?'QUARTEL GUARDA DA COSTA':D.aero?'TERMINAL COSTA DO SOL':D.qg?'QG DA POLÍCIA':D.posto?'POSTO DE SAÚDE':D.minha ? 'MINHA CASA' : `CASA DE @${D.dono?.u||''}`.toUpperCase(), cw / 2, oy - 16 * dpr);
   }
   tapDentro(px,py){
     const D=this.dentro,tf=D?.tf;if(!tf)return;
