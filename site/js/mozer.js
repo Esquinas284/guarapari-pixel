@@ -66,7 +66,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
   if (document.querySelector('#mg')) return false;
   return new Promise(resolve => {
     const sons = sonsMozer(audio), logo = marca, fx = A.particulas();
-    const nomes = moradores.filter(m => m?.u && m?.home && m?.s !== 'ilha_rasa');
+    const nomes = moradores.filter(m => m?.u && (m.home || !world) && m?.s !== 'ilha_rasa');
     const cliente = nomes.length ? nomes[Math.floor(Math.random() * nomes.length)] : null;
     let roupa = {}; try { roupa = cliente ? cliente.look || outfitOf(cliente) || {} : {}; } catch {}
     const nivel = turn?.profile?.nivel ?? nivelMozer(progresso().xp);
@@ -102,6 +102,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
     const deliveryChoices = mk('div', 'mozerDeliveryChoices');
     const opcao = (emoji, t, sub, fn) => { const b = botao('', null, fn); b.append(mk('span', 'mzEmo', emoji), mk('b', '', t), mk('small', '', sub)); return b; };
     deliveryChoices.append(opcao('🍕', 'Servir no balcão', 'termina agora', () => chooseDelivery(false)), opcao('🛵', 'Levar ao cliente', 'pilote a moto', () => chooseDelivery(true)));
+    if (!world) { deliveryChoices.lastChild.remove(); deliveryChoices.style.gridTemplateColumns = '1fr'; } // entrada rápida: a cidade ainda não existe para pilotar
     let ui, cv, c, msg, btn, v, olho;
     function montar(titulo, opts) {
       ui = overlay(titulo, 'COMEÇAR', opts); ui.el.classList.add('mozerGame'); cv = ui.cv; c = ui.c; msg = ui.el.querySelector('.mgmsg'); btn = ui.el.querySelector('.mgbtn');
@@ -146,7 +147,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       if (e === 3) btn.textContent = 'PÔR NO FORNO'; if (e === 4) btn.textContent = 'TIRAR DO FORNO'; if (e === 6) btn.textContent = 'FECHAR CAIXA';
       say(e === 0 ? 'Chegou pedido! Fica pronta em um minuto.' : e === 1 ? 'Passe o dedo em círculos para abrir a massa.' : e === 2 ? 'Espalhe o molho do centro até a borda.'
         : e === 3 ? (q.extras.length ? `${NOMES[q.extras[0]]} não é desse pedido. Toque em desfazer.` : cobertura() > .999 ? 'Ficou linda! Agora é forno.' : `${NOMES[state.ativo]}: toque onde os pontos brilham (${Math.floor(at.k * 100)}%)`)
-        : e === 4 ? 'Tire quando o marcador chegar no dourado.' : e === 5 ? `Deslize de borda a borda: ${state.cortes.size / 2}/${FATIAS / 2} cortes.` : e === 6 ? 'Puxe a tampa para baixo.' : state.corrida ? 'Toque na esquerda ou direita para desviar.' : 'Pizza pronta! Como você quer entregar?');
+        : e === 4 ? 'Tire quando o marcador chegar no dourado.' : e === 5 ? `Deslize de borda a borda: ${state.cortes.size / 2}/${FATIAS / 2} cortes.` : e === 6 ? 'Puxe a tampa para baixo.' : state.corrida ? 'Toque na esquerda ou direita para desviar.' : (world ? 'Pizza pronta! Como você quer entregar?' : 'Pizza pronta! Leve ao cliente.'));
     }
 
     // ---------- toque ----------

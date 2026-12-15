@@ -1263,6 +1263,13 @@ function openLandmark(l) {
   $('#bMist')?.addEventListener('click', openJornal);
 }
 
+function receberMozer(r) {
+  if(!jogando())return;
+  const c=jogo.carreira, res={...r,estrelas:r.pontos>=90?3:r.pontos>=65?2:r.pontos>=35?1:0};
+  const pay=c.pagar(res,brtNow().getHours(),'pizzaiolo','mozer');
+  if(pay){if(r.profile){c.d.xp.pizzaiolo=r.profile.xp;c.salvar();}prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
+  jogoUI.hud();
+}
 function openMozer(treino=false) {
   if (!jogando() || $('#mg') || jogo.mozerDelivery) return;
   closeSheet();
@@ -1276,13 +1283,7 @@ function openMozer(treino=false) {
     entregaCidade: treino?null:info => jogo.iniciarEntregaMozer(info),
     livreMoto: (x,y)=>jogo.livre(x,y,'moto'), notify:toast, treino:treino===true,
     replayTurn: ()=>jogo.dentro?.mozer?openMozer(treino):irParaMozer(),
-    recompensa: r => {
-      if(!jogando())return;
-      const c=jogo.carreira, res={...r,estrelas:r.pontos>=90?3:r.pontos>=65?2:r.pontos>=35?1:0};
-      const pay=c.pagar(res,brtNow().getHours(),'pizzaiolo','mozer');
-      if(pay){if(r.profile){c.d.xp.pizzaiolo=r.profile.xp;c.salvar();}prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
-      jogoUI.hud();
-    },
+    recompensa: receberMozer,
   });
 }
 
@@ -1294,13 +1295,12 @@ function irParaMozer() {
   if (!jogo.dentro?.mozer && !jogo.entrarMozer(true)) return openMozer();
   jogoUI._arrival = null; closeSheet(); setTimeout(() => { if (jogando() && jogo.dentro?.mozer) { closeSheet(); openMozer(); } }, 350);
 }
-function boasVindasMozer() {
+function continuarMozer({ destino, ganhos = [] }) { // a cozinha já rodou antes da cidade (mozer-chegada.js)
+  if (destino !== 'salao') return openQuem();
   let salvo; try { salvo = JSON.parse(localStorage.getItem('gp_eu')); } catch {}
   const meu = multiplayer.meuArroba(), mor = meu && byU.get(meu.u);
-  openSheet(`<div class="mzChegada"><img src="img/mozer/logo.svg" alt="Mozer Pizza Delivery" width="190" height="174"><h2>Faça sua pizza na Mozer</h2><p>Abra a massa, capriche no recheio e acerte o ponto do forno. Leva um minuto e é grátis.</p><button class="btn primary wide" id="mzJa">🍕 Fazer minha pizza</button><button class="btn wide" id="mzCidade">Conhecer a cidade primeiro</button></div>`, 'jogar');
-  const entrar = () => { if (!jogando()) iniciarJogo(mor ? { u: mor.u } : salvo && !salvo.u ? salvo : { nome: 'Visitante', v: Math.floor(Math.random() * 1e6) }); };
-  $('#mzJa').onclick = () => { entrar(); irParaMozer(); };
-  $('#mzCidade').onclick = () => { closeSheet(); openQuem(); };
+  iniciarJogo(mor ? { u: mor.u } : salvo && !salvo.u ? salvo : { nome: 'Visitante', v: Math.floor(Math.random() * 1e6) });
+  jogo.entrarMozer(true); jogoUI._arrival = null; ganhos.forEach(receberMozer);
 }
 
 async function openMozerMenu(){
@@ -2617,7 +2617,7 @@ async function boot() {
     $('#gCorrer').onclick = () => { if(jogo.brakeCar()){document.dispatchEvent(new Event('gp:reset-controls'));return;} jogo.run = !jogo.run; $('#gCorrer').classList.toggle('on', jogo.run); toast(jogo.fundador?(jogo.run?'⚡ Corrida ninja ativada':'🚶 Caminhada rápida'):(jogo.run?'🏃 Corrida ativada':'🚶 Caminhada ativada')); };
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
-    if (params.has('pizzaria')) setTimeout(boasVindasMozer, 400);
+    if (params.has('pizzaria')) ready.then(() => continuarMozer(window.mozerChegada || { destino: 'salao' }));
     else if (params.has('jogar')||meetingTarget(params)) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
       const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u);
       if (m && (sessionStorage.getItem('gp_auto')||meetingTarget(params))) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);
