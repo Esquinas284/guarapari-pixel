@@ -51,7 +51,10 @@ try{
  console.log('balcão',await nota());
 
  // 2) segunda pizza: pausa, entrega pela cidade de verdade e volta para o resultado
- await page.getByRole('button',{name:/Fazer outra pizza/}).click();await page.getByRole('button',{name:'Aceitar pedido'}).waitFor();
+ assert.equal(await page.evaluate(()=>Boolean(window.GP)),false,'a cidade só carrega depois da pizza');
+ await page.getByRole('button',{name:'Voltar ao salão'}).click();await page.waitForFunction(()=>window.GP?.state().jogo?.dentro?.mozer,{},{timeout:60000});await page.waitForTimeout(900);await snap('08b-salao');
+ assert.ok(await page.evaluate(()=>Number(document.querySelector('#gMoedasN').textContent))>0,'moedas da pizza creditadas');
+ await page.locator('#gFalar').click();await page.getByRole('button',{name:'Aceitar pedido'}).waitFor();
  await pizza();await page.getByRole('button',{name:'Pausar'}).click();assert.equal(await page.locator('#mg').getAttribute('data-phase'),'paused');await page.getByRole('button',{name:'Retomar'}).click();
  await page.getByRole('button',{name:/Levar ao cliente/}).click();
  await page.waitForFunction(()=>window.GP.state().jogo.mozerDelivery,{},{timeout:15000});await page.waitForTimeout(700);await snap('09-moto-na-cidade');
