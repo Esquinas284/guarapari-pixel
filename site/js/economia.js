@@ -1,3 +1,4 @@
+import { ladoDoTrilho } from './trilhos.js';
 import { scheduleSave } from './online.js';
 import { cotacaoMercado } from './balanco.js';
 // A vida em Guarapari Pixel: mochila, itens, horta (cresce no tempo real), mercado, pedidos dos moradores,
@@ -53,7 +54,7 @@ export function lugaresEco(world) {
   return {
     horta: { x: 44 * TS, y: 42 * TS, w: 12 * TS, h: 5 * TS },
     lavoura: { x: 57 * TS + 4, y: 44 * TS + 6 },
-    mercado: { ...orla(131), nome: 'Mercado do Peixe' },
+    mercado: { x: ladoDoTrilho(world, 131, 18), y: 131 * TS + 4, nome: 'Mercado do Peixe' },
     quadro: { x: L.camara.x * TS - 8, y: (L.camara.y + L.camara.h) * TS + 2 },
     museu: { x: (L.radium.x + 3) * TS, y: (L.radium.y + L.radium.h) * TS + 4 },
     cozinha: { x: (L.panela.x + 2) * TS, y: (L.panela.y + L.panela.h) * TS + 4 },

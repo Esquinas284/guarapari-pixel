@@ -13,7 +13,7 @@ const FALAS = {
   busca: ['Tô com uma vontade de {item}… consegue um pra mim?', 'Preciso de {item} pra hoje. Me arruma um?'],
   foto: ['Nunca fui no {lugar}! Tira uma foto lá e me mostra?', 'Me manda uma foto do {lugar}? Quero postar!'],
   visita: ['Dá uma passada no {lugar} e me conta como tá?', 'Ouvi dizer que tem novidade no {lugar}. Vai lá ver pra mim?'],
-  cachorro: ['Meu cachorro {dog} fugiu! Acho que ele tá na orla… me ajuda a achar?', 'Socorro, o {dog} sumiu! Vê se acha ele pela orla?'],
+  cachorro: ['Meu cachorro {dog} fugiu! Acho que levaram ele pro Pet Shop… me ajuda a achar?', 'Socorro, o {dog} sumiu! Vê se ele foi parar no Pet Shop?'],
 };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
@@ -41,7 +41,7 @@ export class Bicos {
     if (b.tipo === 'busca') return b.etapa ? `Entregar ${ITENS[b.item].e} pro @${b.g}` : `Trazer 1× ${ITENS[b.item].e} ${ITENS[b.item].n} pro @${b.g}`;
     if (b.tipo === 'foto') return b.etapa ? `Mostrar a foto pro @${b.g}` : `Tirar foto no ${LUG[b.lugar].nome} 📸`;
     if (b.tipo === 'visita') return b.etapa ? `Contar pro @${b.g} como tá o lugar` : `Visitar o ${LUG[b.lugar].nome}`;
-    if (b.tipo === 'cachorro') return b.etapa ? `Avisar o @${b.g} que o ${b.dogn} tá bem` : `Achar o ${b.dogn} na orla 🐶`;
+    if (b.tipo === 'cachorro') return b.etapa ? `Avisar o @${b.g} que o ${b.dogn} tá bem` : `Achar o ${b.dogn} no Pet Shop 🐶`;
   }
   // pra onde a seta aponta (px do mapa), usando as posições atuais
   alvo(b, cur, byU, dogPos) {

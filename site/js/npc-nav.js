@@ -3,7 +3,7 @@ import { bloqueioSocial } from './social.js';
 export class NPCNav{
  constructor(w,W,H,S,T,landmarks){
  this.w=w;this.W=W;this.H=H;this.S=S;this.T=T;const N=W*H;this.ok=new Uint8Array(N);this.public=new Uint8Array(N);this.cost=new Float32Array(N);this.cache=new Map();this.used=new Map();this.maxCost=0;
- const solid=new Set(['radium','igreja','camara','fundadores','caixa','panela','posto-saude','qg-policia']);
+ const solid=new Set(['radium','igreja','camara','fundadores','caixa','panela','posto-saude','qg-policia','petshop','vlt-obras']);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,v=w.get(x,y),px=(x+.5)*S,py=(y+.5)*S;if(bloqueioSocial(w.social,px,py)||[T.DEEP,T.WATER,T.SHALLOW,T.LAGOON,T.RIVER,T.ROCK].includes(v)||w.lotMap[i]>=0||landmarks.some(l=>solid.has(l.id)&&px>=l.x*S&&px<(l.x+l.w)*S&&py>=l.y*S&&py<(l.y+(l.bh??l.h))*S-3))continue;
  this.ok[i]=1;const pub=[T.STREET,T.ROAD,T.ORLA,T.PLAZA].includes(v);this.public[i]=pub?1:0;this.cost[i]=pub?1:v===T.SAND||v===T.BLACK?1.25:v===T.GRASS?1.65:2.5;}
  // Keep the largest connected component, avoiding offshore islets and dead ends.
@@ -12,7 +12,7 @@ export class NPCNav{
  this.ok.fill(0);for(const k of largest)this.ok[k]=1;
  this.land=largest.filter(k=>this.public[k]||w.get(k%W,Math.floor(k/W))===T.GRASS);
  this.beach=largest.filter(k=>{const x=k%W,y=Math.floor(k/W),v=w.get(x,y);return (v===T.SAND||v===T.BLACK)&&x>=w.coast[y]+1&&x<w.coast[y]+w.sandW[y]-1;});
- this.slots=largest.filter(k=>((k%W)%2===0)&&(Math.floor(k/W)%2===0));this.slotLand=this.slots.filter(k=>this.public[k]||w.get(k%W,Math.floor(k/W))===T.GRASS);this.slotBeach=this.slots.filter(k=>this.beachSetHas(k));this.prev=new Int32Array(N);this.dist=new Float32Array(N);this.queue=new Int32Array(N);
+ this.slots=largest.filter(k=>((k%W)%2===0)&&(Math.floor(k/W)%2===0));this.slotLand=this.slots.filter(k=>this.public[k]||w.get(k%W,Math.floor(k/W))===T.GRASS);this.slotBeach=this.slots.filter(k=>this.beachSetHas(k));this.ordemLand=new Int32Array(N).fill(-1);this.ordemBeach=new Int32Array(N).fill(-1);this.slotLand.forEach((k,i)=>this.ordemLand[k]=i);this.slotBeach.forEach((k,i)=>this.ordemBeach[k]=i);this.prev=new Int32Array(N);this.dist=new Float32Array(N);this.queue=new Int32Array(N);
  }
  beachSetHas(k){const x=k%this.W,y=Math.floor(k/this.W),v=this.w.get(x,y);return (v===this.T.SAND||v===this.T.BLACK)&&x>=this.w.coast[y]+1&&x<this.w.coast[y]+this.w.sandW[y]-1;}
  neighbors(k){const x=k%this.W,y=Math.floor(k/this.W),n=[];if(x>0)n.push(k-1);if(x<this.W-1)n.push(k+1);if(y>0)n.push(k-this.W);if(y<this.H-1)n.push(k+this.W);return n;}
@@ -20,8 +20,12 @@ export class NPCNav{
  tile(x,y){const tx=Math.floor(x/this.S),ty=Math.floor(y/this.S);return tx>=0&&tx<this.W&&ty>=0&&ty<this.H?ty*this.W+tx:-1;}
  livre(x,y){const k=this.tile(x,y);return k>=0&&!!this.ok[k]&&!bloqueioSocial(this.w.social,x,y);}
  snap(p,pool=this.land){let best=-1,d=Infinity;for(const k of pool){const q=this.point(k),v=(p.x-q.x)**2+(p.y-q.y)**2;if(v<d){best=k;d=v;}}return best<0?null:this.point(best);}
- reservar(p,group,beach=false){let used=this.used.get(group);if(!used)this.used.set(group,used=new Set());let best=-1,score=Infinity;const pool=beach?this.slotBeach:this.slotLand;
- for(const k of pool){if(used.has(k))continue;const q=this.point(k),d=(q.x-p.x)**2+(q.y-p.y)**2+(this.public[k]?0:100);if(d<score){score=d;best=k;}}
+ reservar(p,group,beach=false){let used=this.used.get(group);if(!used)this.used.set(group,used=new Set());let best=-1,score=Infinity;const ordem=beach?this.ordemBeach:this.ordemLand,S=this.S,W=this.W,H=this.H;
+ // Anéis a partir do ponto desejado: mesmo resultado da busca completa, parando quando nada mais distante pode ganhar.
+ const cx=Math.max(0,Math.min(W-1,Math.floor(p.x/S))),cy=Math.max(0,Math.min(H-1,Math.floor(p.y/S)));
+ const ver=(x,y)=>{if(x<0||y<0||x>=W||y>=H)return;const k=y*W+x;if(ordem[k]<0||used.has(k))return;const d=((x+.5)*S-p.x)**2+((y+.5)*S-p.y)**2+(this.public[k]?0:100);if(d<score||(d===score&&ordem[k]<ordem[best])){score=d;best=k;}};
+ const fora=Math.max(0,Math.abs(p.x-(cx+.5)*S)-S/2,Math.abs(p.y-(cy+.5)*S)-S/2);
+ for(let r=0,R=Math.max(W,H);r<=R;r++){if(best>=0&&Math.max(0,(r-.5)*S-fora)**2>score)break;if(!r){ver(cx,cy);continue;}for(let x=cx-r;x<=cx+r;x++){ver(x,cy-r);ver(x,cy+r);}for(let y=cy-r+1;y<cy+r;y++){ver(cx-r,y);ver(cx+r,y);}}
  if(best<0&&beach)return this.reservar(p,group,false);
  if(best<0){const q=this.snap(p);return q||p;}used.add(best);return this.point(best);
  }
@@ -73,11 +77,11 @@ export function destinoVivo(nav,base,id,serial,reservas,posicoes,{beach=false,fr
  const k=y*nav.W+x;if(!nav.ok[k]||(beach&&!nav.beachSetHas(k)))continue;
  const tile=nav.w.get(x,y);if(!beach&&![nav.T.GRASS,nav.T.STREET,nav.T.ORLA,nav.T.PLAZA,nav.T.RESTINGA].includes(tile))continue;
  const q=nav.point(k),seed=(id+Math.imul(serial+1,1723))|0;q.x+=(mix(seed,k)-.5)*4.8;q.y+=(mix(seed,k+815)-.5)*4.8;
- if(!nav.livre(q.x,q.y)||!reservas.free(id,q,13)||!posicoes.free(id,q,9))continue;
  const d=Math.hypot(q.x-base.x,q.y-base.y),travel=from?Math.hypot(q.x-from.x,q.y-from.y):0;
  if(local&&(travel<16||travel>64||d>76))continue;
  const lane=tile===nav.T.STREET?11:tile===nav.T.ORLA?3:0,rank=d*.54+lane+mix(seed,k+17)*24+(local?Math.abs(travel-34)*.25:0);
- if(rank<score){best=q;score=rank;}
+ // As checagens caras só rodam para quem já ganharia.
+ if(rank<score&&nav.livre(q.x,q.y)&&reservas.free(id,q,13)&&posicoes.free(id,q,9)){best=q;score=rank;}
  }
  if(!best&&!local){const q=destinoCalmo(nav,base,id,reservas,beach);if(q&&posicoes.free(id,q,9)&&nav.livre(q.x,q.y))best=q;}
  return best;
