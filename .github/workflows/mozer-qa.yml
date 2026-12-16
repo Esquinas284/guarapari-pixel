@@ -25,6 +25,7 @@ jobs:
           node --experimental-default-type=module tests/aviacao.mjs
           node --experimental-default-type=module tests/trafego-aereo.mjs
           node --experimental-default-type=module tests/brigada.mjs
+          node --experimental-default-type=module tests/obras.mjs
       - name: API e multiplayer
         run: |
           npm ci --prefix api

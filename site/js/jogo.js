@@ -1,3 +1,8 @@
+import { criarLinhas, tremNoTransito, desenharVLT, desenharTrem } from './trilhos.js';
+import { FALAS } from './trilhos-falas.js';
+import { cachorroNoQuintal, enfeitePet, PORTA_PET } from './petshop.js';
+import { PORTA_RADIUM } from './radium.js';
+import { desenharNatalCidade, presenteCidadePerto, gorro } from './natal-cidade.js';
 import { mozerRoom, drawMozerRoom, MOZER_DOOR, MOZER_STATIONS, drawMozerMoto } from './mozer-room.js';
 import { airportRoom, drawTerminal, TERMINAL_ENTRY, TERMINAL_RANGE, TERMINAL_STATIONS } from './terminal.js';
 import { QUARTEL_POSTOS,QUARTEL_INICIO,QUARTEL_ALCANCE,salaQuartel,desenharQuartel } from './quartel.js';
@@ -33,7 +38,7 @@ import { T, isRocky, SAND_W } from './world.js';
 import { hashStr, rng, pick, pixelText } from './util.js';
 import { outfitOf, profTxt } from './gente.js';
 import { lookPadrao, normalizarLook } from './avatar.js';
-import { desenharBonecoHD as BHD } from './boneco.js';
+import { desenharBonecoHD as BHD, ALTURA } from './boneco.js';
 const desenharBoneco = (P, x, y, o, t, op = {}) => {
   if (!P.escala) return BHD(P.ctx, x, y, o, t, op);
   const c = P.ctx; c.save(); c.translate(x, y); c.scale(P.escala, P.escala); // dentro de casa o boneco aparece maior
@@ -61,7 +66,7 @@ export const N_CONCHAS = 24;
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const SHIRTS = ['#FF3C38', '#FFD166', '#2EC4B6', '#F7B2AD', '#8E6CCF', '#2E86C1', '#FFFFFF', '#FF8C42', '#27AE60'];
 const LUGARES = [...LANDMARKS, ...AREAS_INFO].filter(l => !['rodovia', 'tres-ilhas', 'ilha-rasa'].includes(l.id));
-const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'mozer', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia',QUARTEL.id]);
+const BLOQUEIA = new Set(['radium', 'igreja', 'camara', 'mozer', 'fundadores', 'caixa', 'panela', 'posto-saude', 'qg-policia','petshop','vlt-obras',QUARTEL.id]);
 const L_POSTO = LANDMARKS.find(l => l.id === 'posto-saude');
 const L_RADIUM = LANDMARKS.find(l => l.id === 'radium');
 const GOTHAM_POS = L_RADIUM ? { x: (L_RADIUM.x + L_RADIUM.w - 0.5) * TS, y: (L_RADIUM.y + L_RADIUM.h) * TS + 4 } : null;
@@ -114,11 +119,11 @@ const DICAS = [
   'Dizem que tem conchas escondidas na areia… procura brilho!',
   'Já foi ver o Monazito na Areia Preta? Ele brilha!',
   'Comenta teu nome e profissão no Instagram da @guaraparipixel que tu ganha casa aqui.',
-  'O Radium Hotel tá fechado desde 1992. Mas de madrugada uma janela acende…',
+  'O Radium reabriu todo reformado! Mas de madrugada uma janela ainda acende sozinha…',
   'Tem bike de graça nos bicicletários da orla. Só pegar!',
   'Lá no Haras, entre Setiba e Santa Mônica, dá pra cavalgar na areia.',
   'Já pescou aqui? Tem gente que jura que viu um Marlim azul…',
-  'Tem caramelo solto na orla procurando dono.',
+  'Os caramelos da orla foram pro Pet Shop, perto da Câmara. Já adotou o seu?', 'Andou de VLT? De Setiba a Meaípe vendo o mar!', 'O trenzinho turístico sai da entrada da cidade.',
   'Os carros perto da Rodovia do Sol tão com a chave na ignição. Cidade honesta!',
   'Frescobol na areia é patrimônio. Quantas rebatidas tu faz?',
 ];
@@ -158,7 +163,7 @@ export class Jogo {
     this.npcs = pisteiros(world, this.pier); this.buracos = buracos(world); this.cavados = new Set(ls.get('gp_buracos', []));
     // pontos dos mini-games no mapa
     const areia = y => ({ x: (world.coast[y] + SAND_W / 2) * TS, y: y * TS + 4 });
-    this.spotsJogo = { jet: {...areia(132),nome:'Jet ski'}, surf: { ...areia(184), nome: 'Escolinha de Surf' }, carang: { ...areia(157), nome: 'Toca dos caranguejos' }, corrida: { x: (world.coast[109] - 1) * TS + 4, y: 109 * TS + 4, nome: 'Largada da corrida' } };
+    this.spotsJogo = { jet: {...areia(132),nome:'Jet ski'}, surf: { ...areia(184), nome: 'Escolinha de Surf' }, carang: { ...areia(157), nome: 'Toca dos caranguejos' }, corrida: { x: (world.coast[104] - 1) * TS, y: 104 * TS + 4, nome: 'Largada da corrida' } };
     this.cps = [113, 118, 123, 128, 133, 138].map(y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 }));
     this.recordes = ls.get('gp_recordes', { peixe: {} });
     this.conchas = this.gerarConchas(); this.eco?.setWorld(world);
@@ -295,7 +300,7 @@ export class Jogo {
     this.jetRetorno=null;this.jetCircuit=null;this.jetTrial=null;this.p = { x, y, vx: 0, vy: 0, ang: 0, look, nome, moving: false, nadando: false, modo: 'pe', veic: null };
     this.trilha = []; this.rota = []; this.run=!!this.fundador; this.on = true; this.alvo = this.alvoFixo = null; this._routeGoal=null;this._routeRetry=0;this.driveStyle=driveMode(ls.get('gp_drive_style','easy'));this.dentro = null; this.policia.restaurar(); this.ui.hud();
   }
-  stop() { if(this.mozerDelivery)this.encerrarEntregaMozer(false);this.policia?.cancelarPerseguicao({ preserve: true }); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
+  stop() { this.fimPasseio(false);if(this.mozerDelivery)this.encerrarEntregaMozer(false);this.policia?.cancelarPerseguicao({ preserve: true }); if (this.dentro) this.sairDeCasa(); if (this.ilha) this.sairIlha(true); if(this.p)ls.set('gp_pos',this.p.modo==='jet'?(this.jetRetorno||this.spotsJogo.jet):{x:this.p.x,y:this.p.y});this.on = false; this.alvo = null; this.rota=[];this.corrida=null; this.keys.clear(); this.joy = { x: 0, y: 0 }; }
   setLook(l) {
     if(!this.p)return;let clean=cleanSupport(this.morador?.u,visualPresente(this.morador?.u,l));if(skinLegada(this.morador?.u))clean.legacySkinV='34';if(this.fundador&&clean.skinPresente==='naruto')clean=lookNaruto(clean);this.p.look=clean;l=clean;
     const salvos = ls.get('gp_looks', {}); salvos[this.morador ? '@' + this.morador.u : 'visitante'] = l; ls.set('gp_looks', salvos);
@@ -303,7 +308,7 @@ export class Jogo {
 
   salvarAviacao(value) { this.aviacao = airState(value); ls.set('gp_aviacao',this.aviacao); }
 
-  viajarOnibus(origem,destino){if(!this.on||this.mozerDelivery||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
+  viajarOnibus(origem,destino){if(!this.on||this.passeio||this.mozerDelivery||this.dentro||this.ilha||this.corrida||this.p.modo==='jet')return false;const b=viagemValida(this.w.paradas||[],origem,destino,this.p);if(!b||!this.livre(b.x,b.y,'pe'))return false;this.p.x=b.x;this.p.y=b.y;this.p.vx=this.p.vy=0;this.p.moving=false;this.p.nadando=false;this.stopRoute(false);this.keys.clear();this.joy={x:0,y:0};this.trilha=[];this.resumeDestination();ls.set('gp_pos',{x:b.x,y:b.y});this.ui.hud();return true;}
   // ---------- colisão ----------
   tile(x, y) { return this.w.get(Math.floor(x / TS), Math.floor(y / TS)); }
   livre(x, y, modo = this.p?.modo || 'pe') {
@@ -350,8 +355,10 @@ export class Jogo {
     if (!this.on) return;
     if(this.dia.d!==hojeKey()){this.novoDia();this.bairrosHoje=new Set();this.visto.clear();this.banhou=this.dirigiu=this.pedalou=this.cavalgou=this.achouMonazito=false;this.eco.atualizarDia();this.ilhaDia={d:hojeKey(),pocas:[],naufragio:false,farol:false,mirante:false};}
     dt = Math.max(0,Math.min(dt, 0.05));this.t=t;
+    if(this.passeio&&(this.dentro||this.ilha||this.corrida))this.fimPasseio(false);
     if (this.dentro) return this.updateDentro(dt, t);
     if (this.ilha) return this.updateIlha(dt, t);
+    if(this.passeio){this.alvo=null;this.rota=[];this.p.vx=this.p.vy=0;this.p.moving=false;return this.ui.prompt();}
     const p = this.p, { dx, dy, len } = this.input(), M = MODOS[p.modo];
     if (this.corrida?.elapsed < 0) { this.passoCorrida(t, dt); return; }
     if(len||p.modo!=='pe'||p.nadando||!gestoAtual(p))p.gesto=null;
@@ -457,15 +464,52 @@ export class Jogo {
   }
 
   // ---------- o que dá pra fazer aqui ----------
-  dogPos(d, t) {
-    const y = d.y0 + Math.sin(t * 0.22 + d.ph) * 40, row = Math.max(0, Math.min(MAP_H - 1, Math.floor(y / TS)));
-    return { x: (this.w.coast[row] - 1) * TS + 4 + Math.sin(t * 0.9 + d.ph) * 3, y, dir: Math.cos(t * 0.22 + d.ph) > 0 ? 1 : -1, moving: true };
+  dogPos(d, t) { return cachorroNoQuintal(d, t); } // os caramelos moram no Pet Shop
+  enfeite(P, x, y, pet, dir) { enfeitePet(P, x, y, pet, dir, natalAberto()); }
+  salvarPet() { ls.set('gp_pet', this.pet); scheduleSave(); }
+  adotar(d) {
+    const antes = this.pet, nova = !ls.get('gp_adotou', 0) && !antes;
+    this.pet = { id: d.id, nome: d.nome, cor: d.cor, ...(antes?.tem ? { tem: antes.tem, acessorio: antes.acessorio } : {}) }; this.petPos = null; this.salvarPet(); ls.set('gp_adotou', 1);
+    if (nova) this.prog?.ganhar(50, 0, '🐶 Adoção'); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar');
   }
+
+  // ---------- VLT e trenzinho turístico ----------
+  trilhos() { return this.linhas ||= criarLinhas(this.w); }
+  paradaTrilho(id) { let m = null, d = 13; for (const q of this.trilhos()[id].paradas) { const k = dist(q, this.p); if (k < d) { d = k; m = q; } } return m; }
+  embarcar(id, origem, destino) {
+    const linha = this.trilhos()[id], aqui = this.paradaTrilho(id);
+    if (!this.on || this.passeio || this.mozerDelivery || this.dentro || this.ilha || this.corrida || this.policia.ativa || this.p.modo !== 'pe' || aqui?.id !== origem || !linha.chamar(origem, destino)) return false;
+    const v = linha.viagem, f = linha.fechada, L = linha.L, total = f ? ((v.destino.s - v.origem.s) % L + L) % L : Math.abs(v.destino.s - v.origem.s);
+    this.passeio = { linha, origem: v.origem, destino: v.destino, total, fala: '', ditas: new Set(), embarcado: false };
+    this.stopRoute(false); this.keys.clear(); this.joy = { x: 0, y: 0 }; this.p.gesto = null; this.som('motor'); this.ui.prompt(); return true;
+  }
+  passoTrilhos(t) { // chamado a cada quadro pelo desenho
+    const { vlt, trem } = this.trilhos(); vlt.passo(t); trem.passo(t); tremNoTransito(trem, this.live?.traffic);
+    const R = this.passeio; if (!R) return; const V = R.linha.viagem;
+    if (!V || !this.on) return this.fimPasseio(false);
+    if (V.fase === 'viagem') {
+      if (!R.embarcado) { R.embarcado = true; this.som('oi'); this.ui.prompt(); }
+      const q = R.linha.pos(R.linha.s); this.p.x = q.x; this.p.y = q.y;
+      for (const [id, x, y, txt] of FALAS[R.linha.id]) if (!R.ditas.has(id) && Math.hypot(q.x - x, q.y - y) < 62) { R.ditas.add(id); R.fala = txt; }
+    } else if (V.fase === 'chegou') return this.fimPasseio(true);
+    this.ui.passeio?.({ linha: R.linha, destino: R.destino, fase: V.fase, fala: R.fala, k: V.fase === 'viagem' ? Math.max(0, Math.min(1, 1 - Math.abs(R.linha.falta(V.destino.s)) / R.total)) : 0 });
+  }
+  fimPasseio(chegou) {
+    const R = this.passeio; if (!R) return; this.passeio = null; R.linha.cancelar(); this.ui.passeio?.(null); if (!this.p) return;
+    if (R.embarcado || chegou) { const q = chegou ? R.destino : R.origem; let x = q.x, y = q.y;
+      busca: for (let r = 0; r <= 24 && !this.livre(x, y, 'pe'); r += 4) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, xx = q.x + Math.cos(a) * r, yy = q.y + Math.sin(a) * r; if (this.livre(xx, yy, 'pe')) { x = xx; y = yy; break busca; } }
+      this.p.x = x; this.p.y = y; this.p.vx = this.p.vy = 0; this.p.nadando = false; this.trilha = []; this.petPos = null; ls.set('gp_pos', { x, y }); }
+    if (chegou) { this.som('missao'); this.ui.toast(`${R.linha.emoji} Você chegou: ${R.destino.nome}!`); const hj = hojeKey(), d = ls.get('gp_passeios', {}), v = d.d === hj ? d : { d: hj };
+      if (!v[R.linha.id]) { v[R.linha.id] = 1; ls.set('gp_passeios', v); this.prog?.ganhar(30, 15, `${R.linha.emoji} Passeio do dia`); } this.evento(R.linha.id); }
+    this.ui.prompt(); this.ui.hud();
+  }
+  natalCidade() { const raw = ls.get('gp_natal26_cidade', []); return Array.isArray(raw) ? [...new Set(raw.filter(x => /^cidade26-[0-9]$/.test(x)))] : []; }
   perto(){return this.acoesPerto()[0]||null;}
   acoesPerto(manualId=null){const actions=[...this._acoesPerto()];const manual=manualId?this.acaoPonto(manualId):null;return ordenarAcoes(actions,manual?{...manual,pontoId:manualId}:null);}
   *_acoesPerto(){
     if(!this.on)return;const p=this.p,t=this.t||0;
     if(this.mozerDelivery){if(dist(p,this.mozerDelivery.target)<=8&&Math.hypot(p.vx,p.vy)<15)yield {tipo:'mozerDeliver',label:'📦 Entregar pizza a @'+String(this.mozerDelivery.cliente?.u||'cliente')};yield {tipo:'mozerCancel',label:'✕ Cancelar entrega'};return;}
+    if(this.passeio){yield {tipo:'passeioFim',label:this.passeio.embarcado?'⏩ Chegar logo':'✕ Desistir do passeio'};return;}
     if(this.ilha){const ac=this.pertoIlha();if(ac)yield ac;return;}
     if(this.dentro?.mozer){
       const D=this.dentro;for(const [id,station] of Object.entries(MOZER_STATIONS))if(dist(station,D.p)<=9)yield {tipo:id==='mesa'?'mozerMenu':'mozer',label:station.label};
@@ -530,6 +574,9 @@ return;}
     if(this.showroom&&dist(this.showroom.entrada,p)<=13)yield {tipo:'showroom',label:'🚘 Visitar concessionária'};
     if(this.w.social?.vila&&dist(this.w.social.vila.entrada,p)<=12)yield {tipo:'vilaNatal',label:'🎄 Vila Natalina'};
     if(natalAberto())for(const q of natalPerto(this.w.social?.vila,p,this.natalItens()))yield {tipo:'natalPresente',s:q,label:'🎁 Colecionar presente de Natal'};
+    if(natalAberto()&&p.modo==='pe'){const q=presenteCidadePerto(this.w,p,this.natalCidade());if(q)yield {tipo:'natalCidade',s:q,label:'🎁 Abrir presente escondido'};}
+    if(p.modo==='pe'){for(const id of ['vlt','trem'])if(this.paradaTrilho(id))yield {tipo:id,label:id==='vlt'?'🚊 Embarcar no VLT':'🚂 Passear de trenzinho'};
+      if(dist(PORTA_RADIUM,p)<9)yield {tipo:'radium',label:'🏨 Entrar no Radium Hotel'};if(dist(PORTA_PET,p)<12)yield {tipo:'petshop',label:'🐶 Entrar no Pet Shop'};}
     if(p.modo==='pe'&&this.w.social?.praca&&dist(this.w.social.praca.entrada,p)<12)yield {tipo:'pracaSocial',label:'⛲ Praça do Encontro'};
     if(p.modo==='pe'&&!this.dentro&&bancoPerto(this.w.social,p))yield {tipo:'sentar',label:'🪑 Sentar no banco'};
     if (!this.dentro && !this.ilha) { const pc = this.policia.pertoCena(p); if (pc) yield pc; }
@@ -641,6 +688,9 @@ return;}
     return [
       ['praca-encontro','⛲','Praça do Encontro','Chafariz e bancos',this.w.social?.praca.entrada,12,'pracaSocial'],
       ['vila-natal','🎄','Vila Natalina',natalStatus()==='obras'?'Em obras · inauguração dia 10/12':natalAberto()?'Aberta · caça aos presentes':'Temporada encerrada',this.w.social?.vila.entrada,12,'vilaNatal'],
+      ['petshop','🐶','Pet Shop Caramelo','Adotar e cuidar do seu caramelo',PORTA_PET,12,'petshop'],
+      ['radium','🏨','Radium Hotel','Recepção, terraço e museu',PORTA_RADIUM,9,'radium'],
+      ...Object.values(this.trilhos()).flatMap(l=>l.paradas.map(q=>[l.id+'-'+q.id,l.emoji,(l.id==='vlt'?'VLT · ':'Trenzinho · ')+q.nome,l.id==='vlt'?'Embarcar no VLT':'Passear de trenzinho',q,13,l.id])),
       ['showroom','🚘','Concessionária','Conheça e personalize os carros',this.showroom?.entrada,13,'showroom'],
       ['agencia','💼','Agência','Escolher profissão',this.agencia,12,'agencia'],
       ['mozer','🍕','Mozer Pizza','Entrar na pizzaria',MOZER_DOOR,14,'mozer'],
@@ -705,6 +755,12 @@ return;}
     }
     if(a.tipo==='minhaCasa')return this.entrarCasa(a.lot,this.morador);
     if(a.tipo==='onibus')return this.ui.onibus();
+    if(a.tipo==='passeioFim')return this.fimPasseio(!!this.passeio?.embarcado);
+    if(a.tipo==='vlt'||a.tipo==='trem'){const q=this.paradaTrilho(a.tipo);return q&&this.ui.trilho(a.tipo,q);}
+    if(a.tipo==='petshop')return this.ui.petshop();
+    if(a.tipo==='radium'){this.evento('visita:radium');return this.ui.radium();}
+    if(a.tipo==='natalCidade'){const got=this.natalCidade();if(got.includes(a.s.id))return;got.push(a.s.id);ls.set('gp_natal26_cidade',got);this.som('missao');this.prog?.ganhar(15,10,'🎁 Presente de Natal');
+      if(got.length===10){this.prog?.ganhar(100,150,'🎅 Achou os 10 presentes');this.quests.ganharTitulo('Ajudante do Noel');this.ui.banner('🎅 Todos os presentes!','Título Ajudante do Noel e gorro liberados.');}else this.ui.toast('🎁 Presente encontrado! '+got.length+'/10 pela cidade');return;}
     const p = this.p;
     if(a.tipo==='sentar')return this.ui.gesto('sit');if(a.tipo==='levantar'){p.gesto=null;return;}
     if(a.tipo==='pracaSocial')return this.ui.meeting?.();if(a.tipo==='vilaNatal')return this.ui.natal?.();
@@ -772,7 +828,7 @@ return;}
     if (a.tipo === 'descer') return this.descer();
     if (a.tipo === 'sairCasa') return this.sairDeCasa();
     if (a.tipo === 'dog') {
-      if (!this.pet) { this.pet = { id: a.d.id, nome: a.d.nome, cor: a.d.cor }; ls.set('gp_pet', this.pet); this.prog?.ganhar(50, 0, '🐶 Adoção'); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + a.d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar'); }
+      if (!this.pet) this.adotar(a.d);
       else { this.som('oi'); this.ui.toast(`🐶 ${a.d.nome} abanou o rabo de felicidade!`); }
       this.evento('carinho'); if (this.bicos.evento('dog', a.d.id)) this.ui.toast(`📜 Achou o ${a.d.nome}! Agora avise o dono.`); return;
     }
@@ -1371,6 +1427,8 @@ return;}
   draw(ctx, t, P, view) {
     if (!P.ctx) P.ctx = ctx; // cachorros e detalhes HD desenham direto no canvas
     this.t = t; P.ctx = ctx; P.escala = 0;
+    this.passoTrilhos(t);
+    desenharNatalCidade(P, this.w, t, view, this.on ? this.natalCidade() : []);
     desenharPontos(P, this.pt, t, view, pixelText, ctx);
     this.eco.draw(P, ctx, t, view);if(this.showroom&&Math.abs(this.showroom.y-view.y)<view.h+30&&Math.abs(this.showroom.x-view.x)<view.w+30)drawShowroom(ctx,P,this.showroom,t);if(this.w.social?.vila&&Math.abs(this.w.social.vila.cy-view.y)<view.h+130)drawNatal(P,this.w.social.vila,t,this.on?this.natalItens():[]);if(this.w.social&&Math.abs(this.w.social.praca.cy-view.y)<view.h+70)animarFonte(P,this.w.social,t);
     { const pr = this.pier; if (pr && pr.x1 > view.x - 20 && pr.x0 < view.x + view.w + 20 && pr.y0 > view.y - 30 && pr.y0 < view.y + view.h + 30) {
@@ -1416,6 +1474,7 @@ return;}
     for (const c of this.pt.carros) if (vis(c.x, c.y)) desenharCarro(P, c.x, c.y, c.ang, c.cor, t);
     if (this.on && !this.ilha) this.policia.draw(P, t, view);
     for (const c of this.pt.cavalos) if (vis(c.x, c.y)) desenharCavalo(P, c.x, c.y, Math.sin(t * 0.2 + c.ph) > 0 ? 0 : Math.PI, c.cor, t, false);
+    desenharVLT(ctx, this.trilhos().vlt, view); desenharTrem(ctx, this.trilhos().trem, t, view, natalAberto());
     for (const d of this.pt.dogs) { if (this.pet && this.pet.id === d.id && this.on) continue; const q = this.dogPos(d, t); if (vis(q.x, q.y)) desenharDog(P, q.x, q.y, d.cor, t, true, q.dir); }
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || !vis(c.x, c.y)) continue;
@@ -1449,12 +1508,13 @@ return;}
     }
     if(this.mozerDelivery){const d=this.mozerDelivery;for(const q of d.path){if(q.x<view.x-8||q.x>view.x+view.w+8||q.y<view.y-8||q.y>view.y+view.h+8)continue;P(q.x-1,q.y-1,3,3,'rgba(255,209,102,.72)');}P(d.target.x-4,d.target.y-4,9,9,'rgba(255,209,102,.55)');}
     if (this.alvo && !this.dentro) { const b = Math.sin(t * 8) > 0; P(this.alvo.x - 2, this.alvo.y, 5, 1, b ? '#FFD166' : '#FFFFFF'); P(this.alvo.x, this.alvo.y - 2, 1, 5, b ? '#FFD166' : '#FFFFFF'); }
+    if(this.passeio?.embarcado)return;
     // caramelo adotado vem atrás
     if(p.modo==='jet'){desenharJet(ctx,x,y,p.ang,t,p.moving,p.look);return;}
     if(p.modo==='moto'){drawMozerMoto(ctx,x,y,p.ang,p.moving,p.look);return;}
     if (this.pet && p.modo !== 'carro' && p.modo!=='jet') {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
-      desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir);
+      desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir); this.enfeite(P, q.x, q.y, this.pet, q.dir);
     }
     if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin, p.moving, p.veic?.proprio); if (p.veic?.proprio === 'viatura') this.policia.giroflex(P, x, y, p.ang, t, true); return; }
     if (p.modo === 'bike') { desenharBoneco(P, x, y - 1, p.look, t, { walk: p.moving }); desenharBike(P, x, y + 1, p.ang, t, p.moving); return; }
@@ -1466,6 +1526,7 @@ return;}
     } else {
       const look=inAirport(x/TS,y/TS)?this.visualAviacao():this.alvoBrigada()?this.visualBrigada():p.look;
       desenharGesto(ctx,(xx,yy,pose)=>desenharBoneco(P,xx,yy,look,t,{walk:p.moving,ang:p.ang,pose,stride:p.stride}),x,y+1,look,t,gestoAtual(p),p.gestoInicio);
+      if(natalAberto()&&!look.supportSkin&&!look.skinPresente&&this.natalCidade().length===10)gorro(P,x,y+.5-ALTURA); // prêmio dos 10 presentes
     }
   }
   visualAviacao() {
@@ -1591,7 +1652,7 @@ return;}
     ctx.lineWidth = compact?2.5:3.5; ctx.strokeStyle = 'rgba(11,23,48,.95)'; ctx.strokeText(txt, sx, sy - 6); ctx.fillStyle = '#FFD166'; ctx.fillText(txt, sx, sy - 6);
     const tit=this.p.look?.skinPresente==='naruto'&&!this.p.look?.supportSkin?TITULO_FUNDADOR:this.p.look?.supportTitle||(this.p.look?.fantasia==='policial'&&this.policia.tag())||this.quests.titulo||this.policia.tag()||this.carreira.cargo();
     if (tit) { ctx.font = '600 '+(compact?9:10)+'px "Pixelify Sans", sans-serif'; ctx.lineWidth = compact?2:3; ctx.strokeText('« ' + tit + ' »', sx, sy - 19); ctx.fillStyle=this.fundador?'#FFD166':'#B8E0D2';ctx.fillText('« '+tit+' »',sx,sy-19); }
-    if (this.pet && this.p.modo !== 'carro' && this.p.modo!=='jet') {
+    if (this.pet && !this.passeio?.embarcado && this.p.modo !== 'carro' && this.p.modo!=='jet') {
       const tr = this.petPos || { x: this.p.x - 8, y: this.p.y + 2 };
       const [dx, dy] = toScreen(tr.x, tr.y - 6); ctx.font = '600 11px "Pixelify Sans", sans-serif'; ctx.strokeText(this.pet.nome, dx, dy); ctx.fillStyle = '#FFE8D6'; ctx.fillText(this.pet.nome, dx, dy);
     }

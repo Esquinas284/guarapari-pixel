@@ -1,12 +1,14 @@
 // Os moradores de verdade andando pela cidade.
 // Cada um tem rotina pelo relógio real de Guarapari: casa -> trabalho -> almoço -> praia -> casa -> dormir.
 // Horários por morador; deslocamentos suaves simulados localmente.
+import { natalAberto } from './natal.js';
+import { gorro } from './natal-cidade.js';
 import { TS, MAP_W, MAP_H, PROF, SETORES, BAIRRO, LANDMARKS } from './config.js';
 import { NPCNav,criarOcupacao,destinoVivo,rotaViva,passoCalmo } from './npc-nav.js';
 import { desenharGesto } from './social.js';
 import { rodoviaX, isRocky, SAND_W, T } from './world.js';
 import { hashStr, hash2, rng, pick, pixelText } from './util.js';
-import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato } from './boneco.js';
+import { visualDoMorador, desenharBoneco, desenharBonecoHD, retrato , ALTURA } from './boneco.js';
 
 const SKIN = ['#F5D0B5', '#E8B48F', '#C98E66', '#A56B45', '#7A4A2E'];
 const L = Object.fromEntries(LANDMARKS.map(l => [l.id, l]));
@@ -229,7 +231,7 @@ export class Gente {
   draw(ctx, t, P, view) {
     const vis = (x, y) => x > view.x - 20 && x < view.x + view.w + 20 && y > view.y - 20 && y < view.y + view.h + 20;
     const ord = [...this.cur.entries()].filter(([m, st]) => !st.hidden && m.u !== this.oculto && vis(st.x, st.y)).sort((a, b) => a[1].y - b[1].y);
-    const J = this.jail, jailVis = vis(J.x + 18, J.y + 10);
+    const natal = natalAberto(), J = this.jail, jailVis = vis(J.x + 18, J.y + 10);
     if (jailVis) P(J.x + 1, J.y + 7, J.w - 2, J.h - 8, '#3A3A44');
     for (const [m, st] of ord) {
       const x = Math.round(st.x - 2), y = Math.round(st.y - 7);
@@ -239,6 +241,7 @@ export class Gente {
       }
       if (st.water) { P(x - 3, y + 6, 11, 2, '#F2F2F2'); P(x - 3, y + 7, 11, 1, '#FFD166'); }
       if(st.pose)desenharGesto(ctx,(xx,yy,pose)=>desenharBonecoHD(ctx,xx,yy,m.look,t,{pose}),st.x,st.y+1,m.look,t,st.pose);else if(st.moving&&st.dir<0&&!st.water){ctx.save();ctx.translate(st.x,0);ctx.scale(-1,1);desenharBonecoHD(ctx,0,st.y+1,m.look,t,{walk:true});ctx.restore();}else desenharBonecoHD(ctx,st.x,st.y+1,m.look,t,{walk:st.moving&&!st.water,corte:st.water?Math.round(st.y)-1:null});
+      if (natal && m.look && !m.look.supportSkin && !m.look.skinPresente && hashStr(m.u) % 4 === 0) gorro(P, st.x, st.y + .5 - ALTURA);
       if (st.rod) { P(x + 6, y - 6, 1, 8, '#6B4423'); P(x + 7, y - 7, 1, 1, '#6B4423'); P(x + 8, y - 6, 1, 12, 'rgba(255,255,255,.6)'); }
       if (st.sign) { // plaquinha de campanha na metade do tamanho (proporcional ao boneco)
         const tx = st.num ? 'VOTE ' + st.num : 'VOTE', w = tx.length * 4 + 3; ctx.save(); ctx.translate(Math.round(st.x) + 2, Math.round(st.y) - 13); ctx.scale(0.5, 0.5);

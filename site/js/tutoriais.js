@@ -18,7 +18,7 @@ const TUT = {
   bike: ['🚲', 'Bike', ['Bem mais rápida que a pé. Na areia fica pesada.', 'Desça quando quiser: ela volta pro bicicletário.']],
   cavalo: ['🐴', 'Cavalo', ['Corre muito na areia e entra no raso.', 'Desça em qualquer lugar: ele fica esperando ali.']],
   casa: ['🏠', 'Casa dos moradores', ['Cada casa é única e tem a cara da profissão do dono.', 'Se o dono estiver, dá pra conversar. Pra sair, desça até a porta.']],
-  dog: ['🐶', 'Vira-lata caramelo', ['Adote um: ele te segue pra todo lado (até nas ilhas).', 'Fazer carinho nos outros caramelos conta missão.']],
+  dog: ['🐶', 'Vira-lata caramelo', ['Eles moram no quintal do Pet Shop Caramelo, perto da Câmara.', 'Adote um: ele te segue pra todo lado (até nas ilhas).', 'Fazer carinho nos outros caramelos conta missão.']],
   bico: ['📜', 'Bicos dos moradores', ['Às vezes, numa conversa, o morador pede uma ajuda.', 'Uma <b>seta amarela</b> aponta pro destino.', 'Cumpra e volte: paga em moedas, XP e amizade. Até 3 bicos ao mesmo tempo.']],
   surf: ['🏄', 'Surf na Guaibura', ['Toque pra pular as pedras e as boias.', 'Pegue as conchas no ar: valem 5 pontos.', 'A onda vai acelerando. Quanto mais longe, mais moedas!']],
   carang: ['🦀', 'Caça aos caranguejos', ['Toque nos caranguejos antes que eles voltem pra toca.', 'O dourado vale 5 pontos.', 'São 25 segundos. A recompensa depende do desempenho e da repetição.']],

@@ -1,5 +1,6 @@
 // Veículos, montarias, cachorros e os "pontos" novos da cidade (bicicletários, quiosques, haras, carros estacionados).
 // Física arcade: velocidade com inércia (acelera e freia aos poucos), atrito por terreno e quique ao bater.
+import { ladoDoTrilho } from './trilhos.js';
 import { TS, MAP_H } from './config.js';
 import { T, isRocky, rodoviaX, rodoviaFim } from './world.js';
 import { hash2, rng, pick } from './util.js';
@@ -28,15 +29,16 @@ export function terreno(modo, v) {
 
 const CORES_CARRO = ['#C8553D', '#F2F2F2', '#2E86C1', '#3B3A40', '#FFD166', '#27AE60', '#8E6CCF', '#E63946'];
 const CORES_CAVALO = ['#8A5A35', '#3B2A1E', '#E8E0D0', '#B5651D'];
+const COR_DOG = ['#D9A05B', '#C68642', '#F2E2C4', '#D9A05B', '#C68642', '#D9A05B', '#3B2A1E', '#F2E2C4', '#C68642', '#D9A05B'];
 const NOMES_DOG = ['Caramelo', 'Paçoca', 'Pipoca', 'Farofa', 'Amendoim', 'Biscoito', 'Torresmo', 'Canjica', 'Bolacha', 'Quindim'];
 
 export function gerarPontos(world) {
   const r = rng(4242), orla = y => ({ x: (world.coast[y] - 1) * TS + 4, y: y * TS + 4 });
   const okY = y => world.sandW[y] > 0 && !isRocky(y) && !isRocky(y - 1) && !isRocky(y + 1);
-  const bikes = [34, 106, 126, 151, 176, 204, 222].filter(okY).map(y => ({ ...orla(y), y0: y }));
+  const bikes = [34, 106, 126, 151, 176, 204, 222].filter(okY).map(y => ({ x: ladoDoTrilho(world, y, 14), y: y * TS + 4, y0: y }));
   const quiosques = [];
   for (let y = 30; y < MAP_H - 8; y += 9) if (okY(y) && hash2(y, 7, 3) < 0.8 && !bikes.some(b => Math.abs(b.y0 - y) < 3) && !(y >= 118 && y <= 125))
-    quiosques.push({ x: (world.coast[y] + 1.2) * TS, y: y * TS + 1, c: pick(r, ['#FF8C42', '#2EC4B6', '#FFD166', '#E63946']) });
+    quiosques.push({ x: Math.max((world.coast[y] + 1.2) * TS, ladoDoTrilho(world, y, 7)), y: y * TS + 1, c: pick(r, ['#FF8C42', '#2EC4B6', '#FFD166', '#E63946']) });
   // carros estacionados em ruas de bairros com casa
   const carros = [];
   for (let y = 0; y < MAP_H && carros.length < 14; y += 1) for (let x = 0; x < 96 && carros.length < 14; x++) {
@@ -52,7 +54,7 @@ export function gerarPontos(world) {
   const cavalos = [0, 1, 2].map(i => ({ x: haras.x + 12 + i * 18, y: haras.y + 18 + (i % 2) * 8, cor: CORES_CAVALO[i], ph: i * 2 }));
   // cachorros caramelo soltos pela orla e ruas
   const dogs = [];
-  for (let i = 0; i < 10; i++) { let y; do { y = 30 + Math.floor(r() * 190); } while (!okY(y)); dogs.push({ id: i, x0: (world.coast[y] - 1) * TS + 4, y0: y * TS + 4, nome: NOMES_DOG[i], cor: pick(r, ['#D9A05B', '#D9A05B', '#C68642', '#F2E2C4', '#3B2A1E']), ph: r() * 6 }); }
+  for (let i = 0; i < 10; i++) { let y; do { y = 30 + Math.floor(r() * 190); } while (!okY(y)); dogs.push({ id: i, x0: (world.coast[y] - 1) * TS + 4, y0: y * TS + 4, nome: NOMES_DOG[i], cor: COR_DOG[i], ph: r() * 6 }); }
   return { bikes, quiosques, carros, haras, cavalos, dogs };
 }
 

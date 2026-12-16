@@ -1,3 +1,7 @@
+import { acenderRadium } from './radium.js';
+import { afastarDoTrilho } from './trilhos.js';
+import { telasObras } from './obras-ui.js';
+import { luzesNatal, desenharPortal, focosObras } from './natal-cidade.js';
 import { TRAFFIC_SHIFTS, TRAFFIC_EQUIPMENT, availableTrafficEquipment, recordTrafficShift } from './trafego-aereo.js';
 import { AIRPORT, AIR_STATIONS, AIR_JOBS, AIR_STAGES, AIR_LIVERIES, AIR_SPOT_IDS, airAvailable, airStage, airComplete, airLiveries, airBoard, airDay, dailyFlight, recordAirDay } from './aviacao.js';
 import { CHAMADOS,nivelBrigada,chamadoDisponivel,atualizarChamado } from './brigada.js';
@@ -50,7 +54,7 @@ import { loadCity } from './data.js';
 import * as multiplayer from './online.js';
 import {meetingTarget,meetingLink} from './salas.js';
 import { gerarCartao, gerarConquista } from './card.js';
-import { esc, fmt, semAcento, brtNow } from './util.js';
+import { esc, fmt, semAcento, brtNow, pixelText } from './util.js';
 import { eventoAgora, proximoEvento, multEvento } from './eventos.js';
 import { QG_PORTA } from './policia.js';
 
@@ -340,7 +344,11 @@ function render(tMs) {
   const R = staticCv.R || 1;
   ctx.drawImage(staticCv, sx * R, sy * R, sw * R, sh * R, sx, sy, sw, sh);
   live.focos=!LEVE&&jogando()&&!jogo.dentro&&!jogo.ilha?[{x:jogo.p.x,y:jogo.p.y-4,r:38},...multiplayer.presence().players.filter(q=>q.x>=cam.x-30&&q.x<=cam.x+vw+30&&q.y>=cam.y-30&&q.y<=cam.y+vh+30).slice(0,24).map(q=>({x:q.x,y:q.y-4,r:22,f:.7}))]:[];
-  live.draw(ctx, t, { x: cam.x, y: cam.y, w: vw, h: vh }, lightAt(hourNow()), highlight);
+  const luzAgora = lightAt(hourNow()), janela = { x: cam.x, y: cam.y, w: vw, h: vh };
+  if (!LEVE && jogo) live.focos = [...live.focos, ...focosObras(jogo.trilhos(), world, janela)];
+  live.draw(ctx, t, janela, luzAgora, highlight);
+  if (!VIDEO) acenderRadium(ctx, RADIUM, janela, t, luzAgora.night, pixelText);
+  if (!VIDEO) luzesNatal(ctx, world, t, janela, LEVE ? 0 : luzAgora.night, casasNatal);
   if (jogando() && !jogo.dentro && !jogo.ilha && !sheetOpen() && jogo.alvo) {
     ctx.save(); ctx.setTransform(s,0,0,s,-ox,-oy);ctx.strokeStyle='#FFD166';ctx.lineWidth=0.8;ctx.setLineDash([2,2]);ctx.beginPath();ctx.moveTo(jogo.p.x,jogo.p.y);for(const q of [jogo.alvo,...jogo.rota])ctx.lineTo(q.x,q.y);ctx.stroke();ctx.restore();
   }
@@ -569,7 +577,7 @@ function openEleicao() {
   const eleito = !e.aberta && e.total ? ord[0] : null;
   openSheet(`<h2>🗳️ Eleição para prefeito</h2>
     <p class="hint">${e.aberta ? '🔴 AO VIVO · ' : ''}${tempo} · <b>${e.total.toLocaleString('pt-BR')}</b> votos${e.aberta ? ' · atualiza sozinho' : ''}</p>
-    ${eleito ? `<p class="hint">🏛️ <b>${esc(eleito.n)} (${eleito.num}) eleito prefeito</b> com ${eleito.votos} votos. ${city.promessa_prefeito?.status === 'em_obras' ? '🚧 Primeiro canteiro do VLT aberto perto da Câmara. A mudança da cadeia ainda está em planejamento.' : ''}</p>` : ''}
+    ${eleito ? `<p class="hint">🏛️ <b>${esc(eleito.n)} (${eleito.num}) eleito prefeito</b> com ${eleito.votos} votos. 🚊 O VLT das praias já está rodando!</p>` : ''}
     ${ord.map((c, i) => { const m = byU.get(c.u), pct = Math.round(c.votos / tot * 100);
       return `<div class="cand ${i === 0 && e.total ? 'lider' : ''}">${m ? `<img src="${avatarImg(m, 2)}" width="33" height="48" alt="">` : ''}
         <span class="nm"><b>${c.num} · ${esc(c.n)}</b> <small>@${esc(c.u)}</small><br><small>📜 ${esc(c.promessa)}</small>
@@ -1243,7 +1251,7 @@ function openLandmark(l) {
   if (l.id === 'caixa') extra = `<p class="big">${city.agua_setiba ?? 100}<small>% de água</small></p>`;
   if (l.id === 'camara') {
     const v = city.moradores.filter(m => m.o < 15);
-    extra = `${city.prefeito ? `<p>🏛️ Prefeito: <b>${esc(byU.get(city.prefeito)?.n || city.prefeito)}</b>. ${city.promessa_prefeito?.status === 'em_obras' ? 'O canteiro do VLT já aparece ao lado da Câmara.' : ''}</p>` : ''}${v.length ? `<h3>Vereadores fundadores</h3>${v.map(m => linhaMorador(m)).join('')}` : '<p class="empty">15 cadeiras vazias. Os 15 primeiros sentam aqui.</p>'}`;
+    extra = `${city.prefeito ? `<p>🏛️ Prefeito: <b>${esc(byU.get(city.prefeito)?.n || city.prefeito)}</b>. </p>` : ''}<button class="btn primary wide" id="bObras">🏛️ Ver as obras do prefeito</button>${v.length ? `<h3>Vereadores fundadores</h3>${v.map(m => linhaMorador(m)).join('')}` : '<p class="empty">15 cadeiras vazias. Os 15 primeiros sentam aqui.</p>'}`;
   }
   if (l.id === 'ilha-rasa') {
     const v = city.moradores.filter(m => m.s === 'ilha_rasa');
@@ -1257,10 +1265,13 @@ function openLandmark(l) {
   if (l.id === 'mozer' && jogando()) return openMozer();
   if (l.id === QUARTEL.id && jogando()) return openBrigada();
   if (l.id === 'placa') extra = `<p class="big">${fmt(city.populacao)} <small>moradores</small></p>`;
+  if (l.id === 'petshop' || l.id === 'vlt-obras') extra = `<button class="btn primary wide" id="bObra">${l.id === 'petshop' ? '🐶 Conhecer o Pet Shop' : '🚊 Ir à estação mais próxima'}</button>`;
   if (l.id === 'radium' && city.misterio) extra = `<button class="btn primary wide" id="bMist">🔦 Ver as pistas</button>`;
   openSheet(`<h2>${esc(l.nome)}</h2><p>${esc(l.info)}</p>${extra}`, 'landmark');
   bindRows();
   $('#bMist')?.addEventListener('click', openJornal);
+  $('#bObras')?.addEventListener('click', telas.obras);
+  $('#bObra')?.addEventListener('click', () => l.id === 'petshop' && jogando() ? openPoint('petshop') : telas.irAte(l.id === 'petshop' ? 'petshop' : 'vlt-praia-do-morro'));
 }
 
 function receberMozer(r) {
@@ -1375,13 +1386,15 @@ window.GP = {
 };
 
 // ---------- boot ----------
+const RADIUM = LANDMARKS.find(l => l.id === 'radium');
+let casasNatal = [];
 function montar() {
   const focoU = gente?.focus?.u, seguirU = follow?.u, novos = gente?.novos;
   byU = new Map(city.moradores.map(m => [m.u, m]));
-  world = buildWorld();
+  world = afastarDoTrilho(buildWorld());
   stats = assignHomes(world, city.moradores, city.fundados_iniciais || []);
   const fundadores = city.moradores.filter(m => m.fundador).sort((a, b) => a.fundador - b.fundador).map(m => m.n);
-  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2, city52:!VIDEO, vltEmObras: city.promessa_prefeito?.status === 'em_obras' }));
+  ({ canvas: staticCv, info } = paintStatic(world, stats, city.populacao, fundadores, { fences: !VIDEO, hd: VIDEO || LEVE ? 1 : 2, city52:!VIDEO }));
   live = new Live(world, city, info, VIDEO ? { video:true,crowd: Number(params.get('crowd')) || 0 } : {small:LEVE});
   if (LEVE) { live.nuvens = false; live.leve = true; }
   lastNpc=-Infinity;
@@ -1394,7 +1407,8 @@ function montar() {
     if (!jogo) { jogo = new Jogo({ world, gente, live, city }, jogoUI); jogo.prog = prog; }
     else { jogo.setRefs({ world, gente, live, city }); if (jogo.morador) jogo.morador = byU.get(jogo.morador.u) || null; }
     multiplayer.attach(jogo);
-    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); multiplayer.draw(c, t, P, v); };
+    live.extra = (c, t, P, v) => { gente.draw(c, t, P, v); jogo.draw(c, t, P, v); multiplayer.draw(c, t, P, v); desenharPortal(P, v); };
+    casasNatal = world.lots.filter(l => l.moradores?.length);
   }
 }
 
@@ -1412,6 +1426,9 @@ prog.extra = () => jogo?.p ? { nome: jogo.p.nome, u: jogo.morador?.u || null,
 function executarGesto(id){if(!jogando())return;if(id==='stop'){jogo.stopGesture();$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');return;}const ok=jogo.gesto(id,multiplayer.presence().players);if(!ok){toast(id==='sit'?'Aproxime-se de um banco livre na praça.':'Pare e fique a pé na cidade ou em uma casa para usar gestos.');return;}document.dispatchEvent(new Event('gp:reset-controls'));$('#gGestosPanel').hidden=true;$('#gGestos').setAttribute('aria-expanded','false');}
 $('#gGestos').onclick=()=>{const panel=$('#gGestosPanel');if(panel.hidden)renderGestos();panel.hidden=!panel.hidden;$('#gGestos').setAttribute('aria-expanded',String(!panel.hidden));};
 function renderGestos(){const panel=$('#gGestosPanel');panel.innerHTML='<div class="gestureHeading"><b>Interagir</b><small>Escolha um gesto · mova-se para cancelar</small></div>'+Object.entries(GESTOS).filter(([id])=>canGesture(jogo?.morador?.u,id)).map(([id,g])=>`<button data-gesto="${id}" aria-label="${g.nome}"><span>${g.emoji}</span>${g.nome}</button>`).join('')+'<button class="gestureStop" data-gesto="stop"><span>✕</span>Parar gesto</button>';panel.querySelectorAll('[data-gesto]').forEach(b=>b.onclick=()=>executarGesto(b.dataset.gesto));}
+const telas = telasObras({ $, body, openSheet, closeSheet, toast, esc, prog, getJogo: () => jogo, interagir: id => interagir(id), banner: (a, b) => jogoUI.banner(a, b),
+  panorama: () => jogoUI.mirante('🌅 Do terraço do Radium dá pra ver Guarapari Pixel inteira!'),
+  irAte(id) { const q = jogo?.pontosGuia().find(x => x.id === id); if (!q) return; if (!jogando()) { closeSheet(); return flyTo(q.x, q.y, snapZ(5), 900); } if (jogo.dentro || jogo.ilha) return toast('Saia para a cidade primeiro.'); navigateTo(q, q.nome); if (jogo.alvoFixo) jogo.alvoFixo.ponto = id; } });
 const jogoUI = {
   mozer:openMozer,
   mozerMenu:openMozerMenu,
@@ -1421,6 +1438,7 @@ const jogoUI = {
   marcoInicial:key=>markStarter(key),
   registrarTesouro:()=>multiplayer.scheduleSave(),
   onibus:()=>openViajar(),
+  petshop:()=>telas.petshop(),trilho:(id,q)=>telas.trilho(id,q),passeio:v=>telas.passeio(v),radium:()=>telas.radium(),
   natal:()=>openNatal(),showroom:()=>openPatrimonio(),tours:()=>openTours(),
   chegou(d){if(d.bus){toast('🚌 Você chegou ao ponto! Escolha seu destino.');setTimeout(()=>{if(jogando()&&!jogo.policia.ativa&&!sheetOpen()&&!jogo.dentro&&!jogo.ilha&&!jogo.corrida&&$('#chatBox').hidden&&!$('#mg')&&!$('#tut')&&!$('#accountDialog')?.open&&podeEmbarcar(paradaMaisProxima(world.paradas||[],jogo.p),jogo.p))openViajar();},150);}if(d.campo)toast('📍 Chegou à parada! Abra Roteiros profissionais para registrar a visita a pé.');if(d.ponto){jogoUI._arrival=d.ponto;const ac=jogo.acaoPonto(d.ponto);if(ac)toast('📍 Chegou! Toque em '+ac.label);jogoUI.prompt();}},
   banner(t, sub) { const el = $('#banner'); el.innerHTML = `<b>${esc(t)}</b><small>${esc(sub)}</small>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); },
@@ -1545,11 +1563,11 @@ const jogoUI = {
   },
   entrouIlha(il) { document.body.classList.add('na-ilha'); toast(`🏝️ ${il.def.nome}! Explore: poças de maré, ${il.def.obj.map(o => ({ farol: 'farol', tesouro: 'um X na areia', naufragio: 'um naufrágio', mirante: 'um mirante' }[o.tipo])).join(', ')}.`); },
   saiuIlha() { document.body.classList.remove('na-ilha'); toast('⛵ De volta ao Píer de Perocão.'); },
-  mirante() {
+  mirante(frase = '🔭 Lá de cima do Morro da Pescaria dá pra ver Guarapari Pixel inteira!') {
     // voo panorâmico: a cidade inteira lá de cima, e volta
     jogo.cinema = true; closeSheet();
     const z0 = cam.z; flyTo(48 * TS, 120 * TS, zOf(lvlMin()), 1600);
-    toast('🔭 Lá de cima do Morro da Pescaria dá pra ver Guarapari Pixel inteira!');
+    toast(frase);
     setTimeout(() => { flyTo(jogo.p.x, jogo.p.y, z0, 1400); setTimeout(() => (jogo.cinema = false), 1500); }, 3600);
   },
   async gotham() {
@@ -1596,6 +1614,7 @@ function iniciarJogo(eu) {
   const player=jogo.p;const stillPlaying=()=>jogando()&&jogo.p===player;
   const quandoLivre=f=>setTimeout(()=>{if(!stillPlaying())return;const k=setInterval(()=>{if(!stillPlaying()){clearInterval(k);return;}if(sheet.classList.contains('hidden')){clearInterval(k);setTimeout(()=>{if(stillPlaying())f();},500);}},400);},1600);
   if (premio) (primeira ? quandoLivre : f => setTimeout(f, 900))(() => { if(!stillPlaying())return;jogo.som('missao'); jogoUI.banner('🎁 Boas-vindas à cidade!', `+${premio.moedas} 🪙 · boas aventuras pela cidade!`); jogoUI.hud(); });
+  if (!primeira && !params.has('pizzaria') && !meetingTarget(params)) setTimeout(() => quandoLivre(() => telas.anunciar()), 2500);
   jogoUI.hud(); prog.enviar(true);
 }
 function sairJogo() {
@@ -2115,7 +2134,7 @@ function openAchievements(){
 }
 function openNatal(){
  const s=natalStatus(),v=world.social?.vila,n=jogo.natalItens().length;
- openSheet(`<h2>🎄 Natal em Guarapari</h2><p class="big">${s==='obras'?'10 de dezembro':s==='aberta'?n+'/6 presentes':'Temporada encerrada'}<small>${s==='obras'?'Inauguração da Vila Natalina':s==='aberta'?'Coleção de Natal 2026':'Obrigado por participar!'}</small></p><p>${s==='obras'?'A partir de 10/12, explore a vila decorada e encontre seis presentes colecionáveis.':s==='aberta'?'Procure os presentes na vila, perto das barracas e da árvore. Toque no botão de interação para colecionar.':'O evento terminou em 06/01. Sua coleção continua registrada.'}</p><p class="hint">Coleção cosmética, sem vantagem competitiva.</p><button class="btn primary wide" id="natalGo">🧭 Ir à Vila Natalina</button>`,'events');
+ openSheet(`<h2>🎄 Natal em Guarapari</h2><p class="big">${s==='obras'?'10 de dezembro':s==='aberta'?n+'/6 presentes':'Temporada encerrada'}<small>${s==='obras'?'Inauguração da Vila Natalina':s==='aberta'?'Coleção de Natal 2026':'Obrigado por participar!'}</small></p><p>${s==='obras'?'A partir de 10/12, explore a vila decorada e encontre seis presentes colecionáveis.':s==='aberta'?'Procure os presentes na vila, perto das barracas e da árvore. Toque no botão de interação para colecionar.':'O evento terminou em 06/01. Sua coleção continua registrada.'}</p>${s==='aberta'?`<p>🎁 Pela cidade: <b>${jogo.natalCidade().length}/10</b> presentes escondidos. Procure perto do Radium, da igreja, da Câmara, do posto, do pet shop, da árvore gigante da Praia do Morro e nas praias.</p>`:''}<p class="hint">A coleção da vila é cosmética. Os presentes da cidade rendem XP e moedas.</p><button class="btn primary wide" id="natalGo">🧭 Ir à Vila Natalina</button>`,'events');
  $('#natalGo').onclick=()=>navigateTo(v?.entrada,'Vila Natalina');
 }
 function openColecoes(){
@@ -2196,7 +2215,7 @@ function goToActivity(activity) {
 function openGameMenu(){
  const groups=[
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()],['🚒','Bombeiros e quartel',()=>openBrigada()]]],
- ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
+ ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🏛️','Obras do prefeito',()=>telas.obras()],['🐶','Pet Shop Caramelo',()=>openPoint('petshop')],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['🚓','Central policial',()=>{closeSheet();jogo.policia.central();}],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
  ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro?.dono?.u&&!jogo.dentro.posto&&!jogo.dentro.qg&&!jogo.dentro.mozer?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
@@ -2503,7 +2522,7 @@ function openColecao() {
     <h3>🐟 Balde de peixes (${tot})</h3>
     <div class="fund">${PEIXES.map(p => `<span class="tag" style="${jogo.peixes[p.id] ? '' : 'opacity:.4'}">${jogo.peixes[p.id] ? '🐟' : '❔'} ${esc(p.nome)} ${jogo.peixes[p.id] ? '× ' + jogo.peixes[p.id] : ''}</span>`).join('')}</div>
     <h3>🏓 Recorde no frescobol</h3><p class="big">${jogo.frescoBest}<small> rebatidas</small></p>
-    <h3>🐶 Pet</h3><p>${jogo.pet ? `${esc(jogo.pet.nome)}, seu vira-lata caramelo, vai com você pra todo lado.` : 'Ainda sem pet. Tem caramelo solto pela orla procurando dono!'}</p>
+    <h3>🐶 Pet</h3><p>${jogo.pet ? `${esc(jogo.pet.nome)}, seu vira-lata caramelo, vai com você pra todo lado.` : 'Ainda sem pet. Os caramelos esperam você no Pet Shop, perto da Câmara!'}</p>
     <h3>🐚 Conchas</h3><p class="big">${jogo.conchasPegas.size}<small>/${N_CONCHAS}</small></p>
     <h3>📖 Guia de Praias</h3><div class="fund">${[...LANDMARKS, ...AREAS_INFO].filter(l => l.praia).map(l => `<span class="tag" style="${jogo.praias.has(l.id) ? '' : 'opacity:.4'}">${jogo.praias.has(l.id) ? '✅' : '❔'} ${esc(l.nome.replace('Praia d', 'D').replace(/^D[aeo]s? /, ''))}</span>`).join('')}</div>
     <h3>🔬 Bichos da maré (ilhas)</h3><div class="fund">${BICHOS.map(b => `<span class="tag" style="${jogo.bichos[b.id] ? '' : 'opacity:.4'}">${jogo.bichos[b.id] ? b.e + ' ' + esc(b.n) + ' ×' + jogo.bichos[b.id] : '❔ ???'}</span>`).join('')}</div>

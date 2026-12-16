@@ -386,7 +386,7 @@ function quadroHD(o,step,bob,hideArms=false){
   const key=chave(o)+'|'+step+'|'+bob+'|'+Number(hideArms);
   let c=CACHE.get(key);if(c){CACHE.delete(key);CACHE.set(key,c);return c;}
   c = document.createElement('canvas'); c.width = LW * SC; c.height = LH * SC;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; // leitura de pixels sem ida e volta à placa de vídeo
   const Pc = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect((x + PADX) * SC, (y + PADY) * SC, w * SC, h * SC); };
   desenharBoneco(Pc,4,BH,o,0,{step,bob,hideArms});
   const W = c.width, H = c.height, img = g.getImageData(0, 0, W, H), d = img.data, out = new Uint8ClampedArray(d);
