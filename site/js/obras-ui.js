@@ -2,7 +2,7 @@
 import { ACESSORIOS } from './petshop.js';
 import { sortearHospedes } from './radium.js';
 import { natalAberto } from './natal.js';
-import { desenharDog } from './veiculos.js';
+import { retratoDog } from './cachorro.js';
 
 const hoje = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 const ler = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -25,28 +25,31 @@ export function telasObras({ $, body, openSheet, closeSheet, toast, esc, prog, g
   }
 
   // ---------- pet shop ----------
-  function foto(cv, cor, pet) {
-    const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.scale(6, 6);
-    const P = (x, y, w, h, k) => { c.fillStyle = k; c.fillRect(x, y, w, h); }; P.ctx = c;
-    desenharDog(P, 7, 9, cor, 0, false, 1); if (pet) J().enfeite(P, 7, 9, pet, 1);
+  // retratos vivos: piscam, respiram e abanam o rabo enquanto a tela está aberta
+  let vivo = null;
+  function retratos(pet) {
+    clearInterval(vivo); const lista = [...body.querySelectorAll('canvas[data-cor]')];
+    const pinta = () => { if (!lista[0]?.isConnected) return clearInterval(vivo); const t = performance.now() / 1000, meu = pet && J().jeitoPet(t, true);
+      for (const c of lista) retratoDog(c, c.dataset.cor, t, c.id === 'petFoto' ? { ...meu, pose: 'senta', feliz: Date.now() < festa } : { id: Number(c.dataset.id), pose: Number(c.dataset.id) % 2 ? 'senta' : 'pe', rua: true }); };
+    pinta(); vivo = setInterval(pinta, 130);
   }
+  let festa = 0;
   function petshop() {
     const jogo = J(), pet = jogo.pet, dogs = jogo.pt.dogs, cuidou = ler('gp_petcuidado', '') === hoje();
     openSheet(`<h2>🐶 Pet Shop Caramelo</h2>
-      ${pet ? `<div class="petMeu"><canvas id="petFoto" width="90" height="84"></canvas><div><b>${esc(pet.nome)}</b><small>Seu caramelo vai com você pra todo lado.</small>
+      ${pet ? `<div class="petMeu"><canvas id="petFoto" width="126" height="102" data-cor="${esc(pet.cor)}"></canvas><div><b>${esc(pet.nome)}</b><small>Seu caramelo vai com você pra todo lado.</small>
         <label>Nome <input id="petNome" maxlength="14" autocomplete="off" value="${esc(pet.nome)}" aria-label="Nome do pet"></label></div></div>
         <button class="btn primary wide" id="petBanho" ${cuidou ? 'disabled' : ''}>${cuidou ? '🛁 Banho tomado. Volte amanhã!' : '🛁 Dar banho e ração · grátis'}</button>
         <h3>Acessórios</h3><div class="petItens">${Object.entries(ACESSORIOS).filter(([, a]) => !a.natal || natalAberto()).map(([id, a]) => { const tem = !a.preco || (pet.tem || []).includes(id), uso = (pet.acessorio || 'nada') === id;
           return `<button class="btn ${uso ? 'primary' : ''}" data-ac="${id}">${a.e} ${esc(a.n)}<small>${uso ? 'Usando' : tem ? 'Usar' : a.preco + ' 🪙'}</small></button>`; }).join('')}</div>`
       : '<p>Eles viviam soltos na orla, pegando chuva. Agora têm quintal, ração e casinha. Só falta você!</p>'}
-      <h3>${pet ? 'Esperando um dono' : 'Escolha o seu caramelo'}</h3><div class="petLista">${dogs.filter(d => d.id !== pet?.id).map(d => `<button class="btn" data-dog="${d.id}"><canvas width="90" height="84" data-cor="${esc(d.cor)}"></canvas><b>${esc(d.nome)}</b><small>${pet ? 'Trocar' : 'Adotar'}</small></button>`).join('')}</div>`, 'petshop');
-    body.querySelectorAll('canvas[data-cor]').forEach(c => foto(c, c.dataset.cor));
+      <h3>${pet ? 'Esperando um dono' : 'Escolha o seu caramelo'}</h3><div class="petLista">${dogs.filter(d => d.id !== pet?.id).map(d => `<button class="btn" data-dog="${d.id}"><canvas width="126" height="102" data-id="${d.id}" data-cor="${esc(d.cor)}"></canvas><b>${esc(d.nome)}</b><small>${pet ? 'Trocar' : 'Adotar'}</small></button>`).join('')}</div>`, 'petshop');
+    retratos(pet);
     if (pet) {
-      foto($('#petFoto'), pet.cor, pet);
       $('#petNome').onchange = e => { const n = e.target.value.replace(/[<>&"]/g, '').trim().slice(0, 14); if (!n) { e.target.value = pet.nome; return; } pet.nome = n; jogo.salvarPet(); toast(`🐶 Agora ele se chama ${n}!`); };
-      $('#petBanho').onclick = () => { if (ler('gp_petcuidado', '') === hoje()) return; gravar('gp_petcuidado', hoje()); prog.ganhar(20, 10, '🛁 Cuidou do pet'); jogo.som('missao'); toast(`🛁 ${pet.nome} está cheiroso e de barriga cheia!`); petshop(); };
+      $('#petBanho').onclick = () => { if (ler('gp_petcuidado', '') === hoje()) return; gravar('gp_petcuidado', hoje()); prog.ganhar(20, 10, '🛁 Cuidou do pet'); jogo.som('missao'); festa = Date.now() + 4000; toast(`🛁 ${pet.nome} está cheiroso e de barriga cheia!`); petshop(); };
       ligar('[data-ac]', b => { const id = b.dataset.ac, a = ACESSORIOS[id]; if (a.preco && !(pet.tem || []).includes(id)) { if (prog.moedas < a.preco) return toast('Faltam moedas 🪙'); prog.moedas -= a.preco; prog.salvar(); pet.tem = [...(pet.tem || []), id]; jogo.som('concha'); }
-        pet.acessorio = id; jogo.salvarPet(); jogo.ui.hud(); petshop(); });
+        pet.acessorio = id; festa = Date.now() + 2500; jogo.salvarPet(); jogo.ui.hud(); petshop(); });
     }
     let confirma = null;
     ligar('[data-dog]', b => { const d = dogs.find(x => x.id === Number(b.dataset.dog)); if (!d) return;
