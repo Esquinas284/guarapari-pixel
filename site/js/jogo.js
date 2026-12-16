@@ -1,6 +1,6 @@
 import { criarLinhas, tremNoTransito, desenharVLT, desenharTrem } from './trilhos.js';
 import { FALAS } from './trilhos-falas.js';
-import { cachorroNoQuintal, enfeitePet, PORTA_PET } from './petshop.js';
+import { cachorroNoQuintal, PORTA_PET } from './petshop.js';
 import { PORTA_RADIUM } from './radium.js';
 import { desenharNatalCidade, presenteCidadePerto, gorro } from './natal-cidade.js';
 import { mozerRoom, drawMozerRoom, MOZER_DOOR, MOZER_STATIONS, drawMozerMoto } from './mozer-room.js';
@@ -465,11 +465,13 @@ export class Jogo {
 
   // ---------- o que dá pra fazer aqui ----------
   dogPos(d, t) { return cachorroNoQuintal(d, t); } // os caramelos moram no Pet Shop
-  enfeite(P, x, y, pet, dir) { enfeitePet(P, x, y, pet, dir, natalAberto()); }
+  // jeito do seu pet: senta quando você para e cochila se você demora
+  jeitoPet(t, andando) { const p = this.pet; if (andando || this._petDesde == null || t < this._petDesde) this._petDesde = t; const s = t - this._petDesde, feliz = t < (this._petFeliz || 0), a = p.acessorio;
+    return { id: p.id, pose: feliz || s > 2.5 && s < 16 ? 'senta' : s >= 16 ? 'dorme' : 'pe', feliz, acessorio: a === 'nada' || (a === 'gorro' && !natalAberto()) ? '' : a }; }
   salvarPet() { ls.set('gp_pet', this.pet); scheduleSave(); }
   adotar(d) {
     const antes = this.pet, nova = !ls.get('gp_adotou', 0) && !antes;
-    this.pet = { id: d.id, nome: d.nome, cor: d.cor, ...(antes?.tem ? { tem: antes.tem, acessorio: antes.acessorio } : {}) }; this.petPos = null; this.salvarPet(); ls.set('gp_adotou', 1);
+    this.pet = { id: d.id, nome: d.nome, cor: d.cor, ...(antes?.tem ? { tem: antes.tem, acessorio: antes.acessorio } : {}) }; this.petPos = null; this._petFeliz = (this.t || 0) + 5; this.salvarPet(); ls.set('gp_adotou', 1);
     if (nova) this.prog?.ganhar(50, 0, '🐶 Adoção'); this.som('missao'); this.ui.banner('🐶 Você adotou o ' + d.nome + '!', 'Agora ele vai junto com você pra todo lado.'); this.evento('adotar');
   }
 
@@ -828,6 +830,7 @@ return;}
     if (a.tipo === 'descer') return this.descer();
     if (a.tipo === 'sairCasa') return this.sairDeCasa();
     if (a.tipo === 'dog') {
+      a.d.feliz = (this.t || 0) + 3;
       if (!this.pet) this.adotar(a.d);
       else { this.som('oi'); this.ui.toast(`🐶 ${a.d.nome} abanou o rabo de felicidade!`); }
       this.evento('carinho'); if (this.bicos.evento('dog', a.d.id)) this.ui.toast(`📜 Achou o ${a.d.nome}! Agora avise o dono.`); return;
@@ -1122,7 +1125,7 @@ return;}
       if(!D.rest&&gestoAtual(D.p))desenharGesto(ctx,(x,y,pose)=>desenharBoneco(P,x,y,playerLook,t,{pose}),D.p.x,D.p.y+1,playerLook,t,gestoAtual(D.p),D.p.gestoInicio,P.escala);
       else desenharBoneco(P,D.p.x,D.p.y+1+(D.rest?2:0),playerLook,t,{walk:D.p.moving,corte:D.rest?D.p.y-1:null});
     } });
-    if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1) });
+    if (this.pet) ents.push({ y: D.p.y + 6, f: () => desenharDog(P, Math.round(D.p.x - 8), Math.round(D.p.y + 2), this.pet.cor, t, D.p.moving, 1, this.jeitoPet(t, D.p.moving)) });
     ents.sort((a, b) => a.y - b.y).forEach(e => e.f());
     // nomes (tela)
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -1414,7 +1417,7 @@ return;}
     ctx.drawImage(il.canvas, 0, 0, Wp, Hp);
     const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); }; P.ctx = ctx; P.escala = 0;
     desenharIlhaViva(P, il, t, { pocas: this.ilhaDia.pocas.filter(x => x.startsWith(il.id)).map(x => x), tesouro: this.tesouro,pista:this.pistaTesouro&&this.quests.d.ativas['tesouro-2']?.passo===2 });
-    if (this.pet) { const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: q.x - 8, y: q.y + 2 }; desenharDog(P, Math.round(tr.x), Math.round(tr.y + 2), this.pet.cor, t, q.moving, q.vx >= 0 ? 1 : -1); }
+    if (this.pet) { const tr = this.trilha[Math.max(0, this.trilha.length - 14)] || { x: q.x - 8, y: q.y + 2 }; desenharDog(P, Math.round(tr.x), Math.round(tr.y + 2), this.pet.cor, t, q.moving, q.vx >= 0 ? 1 : -1, this.jeitoPet(t, q.moving)); }
     if (q.nadando) desenharBoneco(P, q.x, q.y + 2, this.p.look, t, { corte: q.y - 2 }); else desenharBoneco(P, q.x, q.y + 1, this.p.look, t, { walk: q.moving });
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = `600 ${Math.round(13 * dpr)}px "Pixelify Sans", sans-serif`; ctx.lineWidth = 3.5 * dpr; ctx.strokeStyle = 'rgba(11,23,48,.95)';
@@ -1475,7 +1478,7 @@ return;}
     if (this.on && !this.ilha) this.policia.draw(P, t, view);
     for (const c of this.pt.cavalos) if (vis(c.x, c.y)) desenharCavalo(P, c.x, c.y, Math.sin(t * 0.2 + c.ph) > 0 ? 0 : Math.PI, c.cor, t, false);
     desenharVLT(ctx, this.trilhos().vlt, view); desenharTrem(ctx, this.trilhos().trem, t, view, natalAberto());
-    for (const d of this.pt.dogs) { if (this.pet && this.pet.id === d.id && this.on) continue; const q = this.dogPos(d, t); if (vis(q.x, q.y)) desenharDog(P, q.x, q.y, d.cor, t, true, q.dir); }
+    for (const d of this.pt.dogs) { if (this.pet && this.pet.id === d.id && this.on) continue; const q = this.dogPos(d, t); if (vis(q.x, q.y)) desenharDog(P, q.x, q.y, d.cor, t, q.moving, q.dir, { id: d.id, rua: true, pose: t < (d.feliz || 0) ? 'senta' : q.pose, feliz: !q.moving && t < (d.feliz || 0) }); }
     for (const c of this.conchas) {
       if (this.conchasPegas.has(c.id) || !vis(c.x, c.y)) continue;
       conchaPraia(P,c.x,c.y,c.c);
@@ -1514,7 +1517,7 @@ return;}
     if(p.modo==='moto'){drawMozerMoto(ctx,x,y,p.ang,p.moving,p.look);return;}
     if (this.pet && p.modo !== 'carro' && p.modo!=='jet') {
       const q = this.petPos || { x: p.x - 8, y: p.y + 2, dir: 1, moving: false };
-      desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir); this.enfeite(P, q.x, q.y, this.pet, q.dir);
+      desenharDog(P, q.x, q.y, this.pet.cor, t, q.moving, q.dir, this.jeitoPet(t, q.moving));
     }
     if (p.modo === 'carro') { desenharCarro(P, x, y, p.ang, p.veic.cor, t, p.look.skin, p.moving, p.veic?.proprio); if (p.veic?.proprio === 'viatura') this.policia.giroflex(P, x, y, p.ang, t, true); return; }
     if (p.modo === 'bike') { desenharBoneco(P, x, y - 1, p.look, t, { walk: p.moving }); desenharBike(P, x, y + 1, p.ang, t, p.moving); return; }

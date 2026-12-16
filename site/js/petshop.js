@@ -1,12 +1,14 @@
 // Pet Shop Caramelo: pedido do prefeito Paulo. Os caramelos saíram da rua e esperam um dono no quintal da loja.
-import { desenharDog } from './veiculos.js';
+import { desenharDog } from './cachorro.js';
 const TS = 8;
 export const QUINTAL = { x: 47 * TS, y: 89 * TS, w: 7 * TS - 4, h: 4 * TS + 2 };
 export const PORTA_PET = { x: 50 * TS, y: 89 * TS + 4 };
 export const ACESSORIOS = { nada: { n: 'Sem acessório', e: '🐕', preco: 0 }, lenco: { n: 'Lenço vermelho', e: '🧣', preco: 60 }, gorro: { n: 'Gorro de Natal', e: '🎅', preco: 0, natal: true }, coroa: { n: 'Coroa do prefeito', e: '👑', preco: 400 } };
-export function cachorroNoQuintal(d, t) { // cada um passeia no seu canto, sem sair da cerca
-  const c = d.id % 5, l = Math.floor(d.id / 5) % 2, q = QUINTAL, f = t * .35 + d.ph;
-  return { x: q.x + 7 + c * 9.6 + Math.sin(f) * 3, y: q.y + 14 + l * 11 + Math.sin(f * .7) * 2, dir: Math.cos(f) > 0 ? 1 : -1, moving: Math.abs(Math.cos(f)) > .3 };
+const LUGAR = [[10, 11], [27, 12], [43, 13], [8, 20], [20, 21], [32, 20], [44.5, 21], [12, 29], [28, 30], [43, 29]]; // fileiras desencontradas
+export function cachorroNoQuintal(d, t) { // anda um pouco, senta, volta e cochila, sempre dentro da cerca
+  const [lx, ly] = LUGAR[d.id % 10], q = QUINTAL, c = (t + d.id * 5.3) % 26, v = k => k * k * (3 - 2 * k);
+  const anda = c < 2.6 || (c >= 11 && c < 13.6), k = c < 2.6 ? v(c / 2.6) : c < 11 ? 1 : c < 13.6 ? 1 - v((c - 11) / 2.6) : 0;
+  return { x: q.x + lx - 3 + k * 6, y: q.y + ly + k, dir: c < 11 ? 1 : -1, moving: anda, pose: anda ? null : c < 5 || c > 24.5 ? 'pe' : c < 11 ? 'senta' : d.id % 3 === 0 || c < 16 ? 'senta' : 'dorme' };
 }
 export function pintarPetshop(ctx, l, P, texto) {
   const x = l.x * TS, y = l.y * TS, R = (a, b, w, h, c) => P(ctx, x + a, y + b, w, h, c), q = QUINTAL;
@@ -21,13 +23,7 @@ export function pintarPetshop(ctx, l, P, texto) {
   R(18.5, 8.5, 4, 3, '#8E3B46'); for (const a of [17.5, 19, 20.6, 22.2]) R(a, 6.9, 1.1, 1.3, '#8E3B46'); // patinha
   for (let i = 0; i < 10; i++) R(i * 4, 13, 4, 4, i % 2 ? '#FFFFFF' : '#2EC4B6'); R(0, 17, 40, .5, '#1B8C82');
   for (const a of [3, 26]) { R(a, 19, 11, 10, '#28506A'); R(a + .5, 19.5, 10, 9, '#8FD3E8'); R(a + 1, 20, 3, 8, '#B9E8F4'); }
-  desenharDog(Object.assign((a, b, w, h, c) => P(ctx, a, b, w, h, c), { ctx }), x + 9, y + 26, '#D9A05B', 0, false, 1);
+  desenharDog(Object.assign((a, b, w, h, c) => P(ctx, a, b, w, h, c), { ctx }), x + 9, y + 26, '#D9A05B', 1, false, 1, { pose: 'senta', rua: true });
   R(28, 26, 7, 2, '#C73B3B'); R(29, 24, 2, 2, '#FFD166'); R(32, 23, 2, 3, '#E63946');
   R(17, 19, 7, 13, '#8A5A35'); R(18, 20, 5, 12, '#B77B4C'); R(18.5, 21, 4, 5, '#9CDCF2'); R(22, 27, .8, 1, '#FFD166');
-}
-export function enfeitePet(P, x, y, pet, dir = 1, natal = false) {
-  const a = pet?.acessorio; if (!a || a === 'nada' || (a === 'gorro' && !natal)) return; const hx = x + (dir > 0 ? 1.5 : -4);
-  if (a === 'lenco') { P(hx - (dir > 0 ? 1 : -1), y - .5, 2.5, 1, '#E63946'); P(hx, y + .5, 1, 1, '#B02A35'); }
-  if (a === 'gorro') { P(hx, y - 4.4, 2.5, 1, '#FFFFFF'); P(hx + .3, y - 5.6, 1.9, 1.3, '#D8343C'); P(hx + (dir > 0 ? 0 : 1.8), y - 6.4, .9, .9, '#FFFFFF'); }
-  if (a === 'coroa') { P(hx, y - 4.6, 2.5, 1, '#FFD166'); for (const k of [0, 1, 2]) P(hx + k * .95, y - 5.4, .6, .9, '#FFD166'); }
 }
