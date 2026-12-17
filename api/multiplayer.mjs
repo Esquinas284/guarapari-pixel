@@ -37,7 +37,7 @@ async function carregaMoradores() {
   if (Date.now() - moradoresEm < 120000 && moradores.size) return moradores;
   let j = null; try { j = JSON.parse(readFileSync(CIDADE_ARQ, 'utf8')); } catch {}
   if (!j) try { j = await (await fetch(CIDADE_URL + '?v=' + Date.now(), { signal: AbortSignal.timeout(8000) })).json(); } catch {}
-  if (j?.moradores?.length) { moradores = new Map(j.moradores.map(m => [String(m.u).toLowerCase(), m])); moradores.prefeito = j.prefeito; moradoresEm = Date.now(); }
+  if (j?.moradores?.length) { moradores = new Map(j.moradores.map(m => [String(m.u).toLowerCase(), m])); moradores.prefeito = j.prefeito || process.env.CIDADE_PREFEITO || 'paulottauil'; /* a lista gerada na VPS não traz o eleito */ moradoresEm = Date.now(); }
   return moradores;
 }
 const normU = u => String(u || '').trim().replace(/^@+/, '').toLowerCase();
