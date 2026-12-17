@@ -403,7 +403,15 @@ function quadroHD(o,step,bob,hideArms=false){
   return c;
 }
 // (x, y) = pés no mundo (px do mapa)
-export function desenharBonecoHD(ctx,x,y,o,t=0,op={}){drawSupportFX(ctx,x,y,o,t,op);if(o?.skinPresente==='naruto'||o?.fundador==='naruto')desenharNaruto(ctx,x,y,t,op);else if(o?.supportSkin&&drawSupportSkin(ctx,x,y,o.supportSkin,t,op)){}else if(o?.skinPresente==='kiss')desenharKiss(ctx,x,y,t,op);else desenharBaseHD(ctx,x,y,o,t,op);drawSupportAccessory(ctx,x,y,o,t,op);}
+export function desenharBonecoHD(ctx,x,y,o,t=0,op={}){drawSupportFX(ctx,x,y,o,t,op);if(o?.skinPresente==='naruto'||o?.fundador==='naruto')desenharNaruto(ctx,x,y,t,op);else if(o?.supportSkin&&drawSupportSkin(ctx,x,y,o.supportSkin,t,op)){}else if(o?.skinPresente==='kiss')desenharKiss(ctx,x,y,t,op);else desenharBaseHD(ctx,x,y,o,t,op);if(o?.festa&&op.corte==null)chapeuFesta(ctx,x,y,o.festa);drawSupportAccessory(ctx,x,y,o,t,op);}
+// Chapéu da Festa da Praça: cada sexta tem a sua cor. Quem confirma que a pessoa esteve lá é o servidor.
+const CORES_FESTA=[['#E6195F','#FFD166'],['#2E86DE','#FFFFFF'],['#3DA35D','#FFE066'],['#8E6CCF','#57ECA0'],['#FF8C42','#2B2838']];
+function chapeuFesta(ctx,x,y,id){
+  const [a,b]=CORES_FESTA[Math.floor((Date.parse(id)||0)/6048e5)%5],X=Math.round(x*2)/2,Y=Math.round(y*2)/2-7.2;
+  for(let i=0;i<9;i++){const w=4.2*(1-i/10);ctx.fillStyle='#1D2430';ctx.fillRect(X-w/2-.35,Y-i*.5-.5,w+.7,.6);}
+  for(let i=0;i<9;i++){const w=4.2*(1-i/10);ctx.fillStyle=i%4<2?a:b;ctx.fillRect(X-w/2,Y-i*.5-.5,w,.5);ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(X-w/2,Y-i*.5-.5,.5,.5);}
+  ctx.fillStyle='#FFFFFF';ctx.fillRect(X-.9,Y-5.8,1.8,1.3);ctx.fillStyle=b;ctx.fillRect(X-.4,Y-6.2,.8,.6);
+}
 function desenharBaseHD(ctx,x,y,o,t=0,{walk=false,corte=null,pose=null,stride=null}={}){
   const phase = stride ?? t * 12 + (o.ph || 0);
   const step = pose?.step ?? (walk ? (Math.sin(phase) > 0 ? 1 : -1) : 0);
@@ -428,5 +436,6 @@ export function retrato(ctx, x, y, s, o, fundo = true) {
   const c = quadroHD(o, 0, 0), sm = ctx.imageSmoothingEnabled, k = (14.6 * s) / (BH + 3.5); // escala do pixel fino
   ctx.imageSmoothingEnabled = false; ctx.save(); ctx.beginPath(); ctx.rect(x, y, 11 * s, 16 * s); ctx.clip();
   ctx.drawImage(c, x + 5.5 * s - (4.5 + PADX) * k, y + 14.5 * s - (BH + PADY) * k, LW * k, LH * k);
+  if(o?.festa){ctx.translate(x+5.5*s,y+14.5*s);ctx.scale(k*2,k*2);chapeuFesta(ctx,0,0,o.festa);}
   ctx.restore(); ctx.imageSmoothingEnabled = sm;
 }

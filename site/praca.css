@@ -1,0 +1,45 @@
+/* Praça do Encontro: sala leve */
+#praca{position:fixed;inset:0;z-index:70;background:#101a44;overflow:hidden;font-family:var(--body);color:#fff;user-select:none;-webkit-user-select:none}
+#praca [hidden]{display:none!important}
+#pcTela{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#praca.mirando #pcTela{cursor:crosshair}
+#praca button{min-height:44px;border:3px solid #000;background:var(--panel);color:#fff;font:600 16px/1.15 var(--body);box-shadow:inset -3px -3px 0 rgba(0,0,0,.3),inset 3px 3px 0 rgba(255,255,255,.12)}
+#praca button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.pcTopo{position:absolute;top:var(--top);left:8px;right:8px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+.pcTopo>*{pointer-events:auto}
+.pcPlaca{background:var(--panel);border:3px solid #000;padding:7px 10px;min-height:44px}
+.pcPlaca b{display:block;font:10px/1.3 var(--px);color:var(--sun)}.pcPlaca span{font-size:15px;line-height:1.2;white-space:nowrap}
+.pcDir{display:flex;gap:6px}#pcSom{width:46px}#praca #pcSair{padding:0 12px;white-space:nowrap}
+#praca #pcFesta{position:absolute;top:calc(var(--top) + 62px);left:8px;min-height:40px;padding:4px 12px;font-size:15px}
+#praca #pcFesta.on{background:#E6195F}
+#pcTrio{position:absolute;top:calc(var(--top) + 112px);left:50%;translate:-50% 0;width:min(310px,calc(100vw - 32px));background:var(--panel);border:3px solid #000;padding:7px 10px 10px;text-align:center;font-size:16px;pointer-events:none}
+#pcTrio.perigo{background:#A3124A}
+.pcBarra{position:relative;height:12px;margin-top:6px;background:linear-gradient(90deg,#E63946 0 14%,#FFD166 14% 34%,#3DA35D 34% 66%,#FFD166 66% 86%,#E63946 86%);border:2px solid #000}
+.pcBarra i{position:absolute;top:-5px;width:6px;height:18px;margin-left:-3px;background:#fff;border:2px solid #000;transition:left .25s linear}
+.pcBarra b{position:absolute;left:0;bottom:-7px;height:5px;background:#fff;transition:width .3s linear}
+#pcAviso{position:absolute;left:50%;top:38%;translate:-50% 0;max-width:calc(100vw - 32px);width:max-content;background:#fff;color:#0B1730;border:3px solid #000;padding:9px 14px;font-size:17px;line-height:1.25;text-align:center;pointer-events:none}
+#pcAviso.forte{background:var(--sun);font-size:20px;animation:pcPula .4s ease-out}
+@keyframes pcPula{0%{scale:.6}70%{scale:1.08}}
+#pcTrio:not([hidden])~#pcPlacar{display:none}
+#pcPlacar{position:absolute;right:8px;top:calc(var(--top) + 112px);margin:0;padding:6px 9px;list-style:none;background:rgba(11,37,69,.82);border:2px solid #000;font-size:14px;line-height:1.35;max-width:150px;pointer-events:none}
+#pcPlacar li{display:flex;justify-content:space-between;gap:10px}#pcPlacar .t{color:var(--sun)}#pcPlacar .eu{color:#FFD166}#pcPlacar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcAcoes{position:absolute;left:8px;right:8px;bottom:calc(10px + var(--bot));display:flex;justify-content:center;gap:8px;pointer-events:none}
+#praca .pcAcoes button{pointer-events:auto;flex:1;max-width:150px;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;overflow:hidden}
+.pcAcoes span{font-size:22px;line-height:1}
+#praca #pcBexiga{background:#1F66AE}#praca #pcBexiga[aria-pressed=true]{background:var(--sun);color:#111}
+#pcBexiga.carga::after{content:"";position:absolute;left:0;bottom:0;height:5px;background:#57ECA0;animation:pcCarga .7s linear}
+@keyframes pcCarga{from{width:0}to{width:100%}}
+#pcPainel{position:absolute;left:50%;translate:-50% 0;bottom:calc(84px + var(--bot));width:min(480px,calc(100vw - 16px));max-height:min(44vh,330px);overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px;background:var(--navy);border:3px solid #000;overscroll-behavior:contain}
+#praca #pcPainel button{padding:6px 8px;font-size:15px;text-align:left}
+body.na-praca :is(#chatFeed,#onlineStatus){display:none!important}
+#loading.pcEntrada{z-index:60;background:radial-gradient(circle at 50% 28%,#24508c,#0B2545 72%);padding:24px;font:600 17px/1.45 var(--body)}
+.pcChegada{width:min(340px,86vw);display:grid;gap:12px;justify-items:center;text-align:center}.pcChegada .crab.big{margin:20px auto 26px}
+.pcChegada h2{margin:0;font:18px/1.4 var(--px);color:var(--sun)}.pcChegada p{margin:0 0 6px;min-height:50px}
+.pcChegada .btn{width:100%;min-height:54px;font:600 19px var(--body)}.pcLink{background:none;border:0;min-height:44px;color:#B8E0D2;text-decoration:underline;font:600 16px var(--body)}
+#pracaChip{background:#E6195F;border:3px solid #000;padding:6px 9px;min-height:36px;font:600 14px/1.2 var(--body);pointer-events:auto}
+@media (max-height:540px){#pcTrio{top:calc(var(--top) + 4px)}#praca .pcAcoes button{min-height:48px;flex-direction:row;gap:6px}#pcPainel{bottom:calc(66px + var(--bot))}#pcAviso{top:30%}}
+@media (prefers-reduced-motion:reduce){#pcAviso.forte{animation:none}}
+body.jogando #pracaChip{position:fixed;left:8px;bottom:calc(218px + var(--bot));z-index:6}body:is(.dentro,.chat-open) #pracaChip{display:none}
+#chatForm[hidden]{display:none!important}
+.chatModo{width:100%;margin:6px 0 0;min-height:44px;background:none;border:2px solid currentColor;font:600 15px var(--body)}
+@media (max-width:360px){#praca #pcSair{padding:0 8px;font-size:14px}#pcSom{width:42px}.pcPlaca{min-width:0;padding:7px 8px}.pcPlaca span{display:block;overflow:hidden;text-overflow:ellipsis;font-size:14px}}

@@ -7,6 +7,7 @@ export function roomMove(b,id){
  if(!Number.isFinite(b?.x)||!Number.isFinite(b?.y))return null;
  const room=String(b.room||'city');
  if(room==='city')return b.x>=0&&b.x<=768&&b.y>=0&&b.y<=1920?{room,x:b.x,y:b.y,roomV:0}:null;
+ if(room==='place:praca')return b.roomV===1&&b.x>=0&&b.x<=176&&b.y>=0&&b.y<=180?{room,x:b.x,y:b.y,roomV:1}:null;
  if((isHomeRoom(room)||room==='place:mozer')&&b.roomV===1&&validHomePosition(b))return {room,x:b.x,y:b.y,roomV:1};
  if(room.startsWith('home:')||room.startsWith('island:')||room.startsWith('private:'))return {room:'private:'+id,x:0,y:0,roomV:0};
  return null;
