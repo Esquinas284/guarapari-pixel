@@ -9,7 +9,7 @@ import * as A from './mozer-cena.js';
 import { sonsMozer } from './mozer-sons.js';
 
 const sabores=RECIPES;
-const marca = new Image(); marca.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
+const marca = new Image(); marca.src = new URL('../img/pizzaria/logo.svg', import.meta.url).href;
 let openingMozer=false;
 const pendingKey=()=> 'mozer_pending_v3_'+String(accountLocal()||'guest');
 function readPending(){try{return JSON.parse(localStorage.getItem(pendingKey())||'null');}catch{return null;}}
@@ -252,7 +252,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       if (!ui.el.isConnected) return resolve(false);
       removeEventListener('keydown', tecla); sons.chiar(false); olho.disconnect(); ui.close(); let delivery;
       try { delivery = await entregaCidade({ path, cliente, pedido }); } catch { delivery = { ok: false }; }
-      if (!delivery?.ok) { notify('Entrega cancelada. Volte à Mozer para tentar de novo.'); return resolve(false); }
+      if (!delivery?.ok) { notify('Entrega cancelada. Volte à pizzaria para tentar de novo.'); return resolve(false); }
       state.delivery = true; state.deliveryHits = Math.max(0, Math.round(delivery.hits || 0));
       montar('🍕 Entrega concluída'); ui.el.querySelector('.mgx').onclick = () => fechar(true); finish();
     }
@@ -282,7 +282,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       const retry = botao('mgGate', 'Tentar salvar novamente', () => submit()); retry.hidden = true;
       const replay = botao('mgGate mzDeNovo', '🍕 Fazer outra pizza', () => { sair(); if (replayTurn) replayTurn(); else turnoMozer({ moradores, world, look, som, audio, recompensa, entregaCidade, replayTurn, livreMoto, notify, treino }); });
       const share = botao('mgGate', '📲 Compartilhar', async () => {
-        const text = `Fiz ${result.pontos} pontos na Mozer Pizza 🍕 Faz a sua no Guarapari Pixel:`, url = new URL('./?pizzaria', location.href).href;
+        const text = `Fiz ${result.pontos} pontos na Pizzaria Pixel 🍕 Faz a sua no Guarapari Pixel:`, url = new URL('./?pizzaria', location.href).href;
         if (navigator.share) { try { await navigator.share({ text, url }); } catch {} } else try { await navigator.clipboard.writeText(`${text} ${url}`); say('Resultado copiado. É só colar!'); } catch {}
       }); share.setAttribute('aria-label', 'Compartilhar resultado');
       const rankList = mk('ol', 'mozerRanking'); rankList.hidden = true;
@@ -392,7 +392,7 @@ export async function turnoMozer({ moradores = [], world = null, look = {}, som 
       }
       pinta(now); ui.frame(loop);
     };
-    montar('🍕 Mozer Pizza', { ready: true, pause: true }); ligarToque();
+    montar('🍕 Pizzaria Pixel', { ready: true, pause: true }); ligarToque();
     ui.el.querySelector('.mgx').onclick = () => fechar(state.fim);
     btn.onclick = () => { if (state.fim || state.hold) return; if (state.etapa === 3 && state.postos.length) comemora('PRO FORNO!', 500); else if (state.etapa === 4) tirarDoForno(); else if (state.etapa === 6) fecharCaixa(); };
     const gate = ui.el.querySelector('.mgbox > .mgGate'); gate.textContent = 'Aceitar pedido'; gate.addEventListener('click', () => { comecar(); interface_(); });

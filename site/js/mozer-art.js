@@ -1,4 +1,4 @@
-// Fachada Mozer na orla, com a marca vetorial redesenhada da referência autorizada.
+// Fachada da pizzaria da cidade (marca inventada do jogo). Os nomes internos "mozer" ficam para não perder saves nem rankings.
 export function desenharMozer(ctx, l, P, pixelText) {
   const x = l.x * 8, y = l.y * 8;
   P(ctx, x - 5, y + 27, 54, 8, '#D4C3A8');
@@ -10,20 +10,19 @@ export function desenharMozer(ctx, l, P, pixelText) {
   P(ctx, x + 1, y + 7, 38, 1, '#A8783D');
   P(ctx, x - 1, y + 4, 42, 7, '#252025');
   P(ctx, x, y + 4, 40, 1, '#E2AA59');
-  // Letreiro: placa preta com borda dourada, emblema (bandeira + fatia) e MOZER legível no mapa.
+  // Letreiro: placa laranja, pizza redonda e PIXEL legível no mapa.
   P(ctx, x + 31, y - 9, 4, 6, '#4A3631'); P(ctx, x + 32, y - 12, 2, 3, 'rgba(239,227,210,.6)'); // chaminé do forno
-  P(ctx, x + 1, y - 4, 38, 11, '#C9963E');
-  P(ctx, x + 2, y - 3, 36, 9, '#0B0B0D');
-  P(ctx, x + 4, y - 1, 2, 5, '#139A4E'); P(ctx, x + 6, y - 1, 2, 5, '#FFF8E6'); P(ctx, x + 8, y - 1, 2, 5, '#D7171F');
-  P(ctx, x + 5, y - 2, 6, 2, '#E6B04A'); P(ctx, x + 6, y - 2, 4, 1, '#D7171F'); P(ctx, x + 7, y - 2, 1, 1, '#FFD44C'); // fatia
-  P(ctx, x + 6, y - 6, 1, 2, '#D7171F'); P(ctx, x + 8, y - 7, 1, 3, '#D7171F'); // fumaça da logo
+  P(ctx, x + 1, y - 4, 38, 11, '#4A1D0E');
+  P(ctx, x + 2, y - 3, 36, 9, '#E8622C');
+  P(ctx, x + 5, y - 2, 5, 7, '#8A4517'); P(ctx, x + 4, y - 1, 7, 5, '#8A4517'); P(ctx, x + 5, y - 1, 5, 5, '#FFC94D'); // pizza
+  P(ctx, x + 6, y, 1, 1, '#D8432F'); P(ctx, x + 8, y - 1, 1, 1, '#D8432F'); P(ctx, x + 8, y + 2, 1, 1, '#D8432F'); P(ctx, x + 6, y + 2, 1, 1, '#2F9E62');
   ctx.save(); ctx.shadowColor = '#FFB14B'; ctx.shadowBlur = 3;
-  pixelText(ctx, 'MOZER', x + 13, y - 1, '#F6CF67');
+  pixelText(ctx, 'PIXEL', x + 13, y - 1, '#FFF6E0');
   ctx.restore();
   P(ctx, x + 13, y + 5, 22, 1, '#9B6A24');
-  // Toldo listrado nas cores da marca, sobre a vitrine e a porta.
-  for (let i = 0; i < 9; i++) P(ctx, x + 2 + i * 4, y + 11, 4, 3, ['#139A4E', '#FFF8E6', '#D7171F'][i % 3]);
-  for (let i = 0; i < 9; i++) P(ctx, x + 3 + i * 4, y + 14, 2, 1, ['#0E7A3D', '#E8DFC8', '#A81118'][i % 3]);
+  // Toldo listrado laranja e creme, sobre a vitrine e a porta.
+  for (let i = 0; i < 9; i++) P(ctx, x + 2 + i * 4, y + 11, 4, 3, ['#E8622C', '#FFF6E0'][i % 2]);
+  for (let i = 0; i < 9; i++) P(ctx, x + 3 + i * 4, y + 14, 2, 1, ['#B9441A', '#E8DFC8'][i % 2]);
   P(ctx, x + 4, y + 15, 31, 12, '#A66B42');
   P(ctx, x + 5, y + 16, 29, 10, '#31404A');
   P(ctx, x + 6, y + 17, 9, 8, '#E5A85A');

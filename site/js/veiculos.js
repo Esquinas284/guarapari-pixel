@@ -10,7 +10,7 @@ import { hash2, rng, pick } from './util.js';
 export const MODOS = {
   pe: { nome: 'a pé', max: 20, run: 32, k: 14 },
   bike: { nome: 'bike', max: 78, k: 4.2 },
-  moto: { nome:'moto Mozer', max:96, k:5.0 },
+  moto: { nome:'moto de entrega', max:96, k:5.0 },
   carro: { nome: 'carro', max: 135, k: 2.6 },
   cavalo: { nome: 'cavalo', max: 90, k: 3.4 },
   jet: {nome:'jet ski',max:112,k:3.6},
