@@ -9,7 +9,7 @@ export const FALAS = {
     p('rio', 31, 74, 'Estamos cruzando o rio Perocão, que desce até o píer dos barcos.'),
     p('pet', 33, 89, 'Os latidos? São do Pet Shop Caramelo. Tem um vira-lata esperando por você.'),
     p('camara', 31, 101, 'A Câmara Municipal: foi dali que o prefeito Paulo mandou construir este trenzinho.'),
-    p('mozer', 31, 112, 'Sentiu o cheiro? É a Mozer Pizza, na Praia do Morro. Dá vontade de descer, né?'),
+    p('mozer', 31, 112, 'Sentiu o cheiro? É a Pizzaria Pixel, na Praia do Morro. Dá vontade de descer, né?'),
     p('posto', 31, 139, 'O Posto de Saúde foi construído porque os moradores votaram nele nos Stories.'),
     p('igreja', 43, 151, 'A Igreja de Nossa Senhora da Conceição é de 1677, quando a vila se chamava Guaraparim.'),
     p('radium', 54, 162, 'O Radium Hotel abriu em 1953 como hotel-cassino, de frente para a Areia Preta.')],

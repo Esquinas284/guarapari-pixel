@@ -29,7 +29,7 @@ export const HOSPEDES = [
   ['Qual é a igreja mais antiga da cidade?', 'Igreja de 1677', ['Câmara Municipal', 'Vila Natalina']],
   ['Onde eu como uma moqueca capixaba de verdade?', 'Panela de barro em Meaípe', ['Casa da Lavoura', 'Concessionária']],
   ['Quero uma foto com o peixão azul!', 'Marlim da Praia do Morro', ['Píer de Perocão', 'Lagoa de Caraís']],
-  ['Bateu fome de pizza!', 'Mozer Pizza', ['Casa da Lavoura', 'Posto de Saúde']],
+  ['Bateu fome de pizza!', 'Pizzaria Pixel', ['Casa da Lavoura', 'Posto de Saúde']],
   ['Meu filho quer adotar um caramelo.', 'Pet Shop Caramelo', ['Haras', 'QG da Polícia']],
   ['Como vou para Meaípe vendo o mar?', 'VLT das Praias', ['Avião', 'Barco das ilhas']],
   ['Quero um passeio com calma, ouvindo as histórias da cidade.', 'Trenzinho Turístico', ['Corrida de bike', 'Jet ski']],

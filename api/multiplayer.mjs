@@ -193,7 +193,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(p==='/api/mozer/delivery/start'&&req.method==='POST'){
       const b=await body(req),turn=typeof b.id==='string'&&one('SELECT id FROM mozer_turns WHERE id=? AND account=? AND result IS NULL AND created>?',b.id,a.id,now()-7200000),pos=peers.get(a.id)?.state;
-      if(!turn||pos?.room!=='place:mozer'||now()-pos.at>8000)return reply(req,res,409,{erro:'Entre na Mozer conectado para registrar a entrega'});
+      if(!turn||pos?.room!=='place:mozer'||now()-pos.at>8000)return reply(req,res,409,{erro:'Entre na pizzaria conectado para registrar a entrega'});
       if(!Array.isArray(b.path)||!b.path.length||b.path.length>1600||b.path.some((p,i)=>!Number.isInteger(p?.x)||!Number.isInteger(p?.y)||p.x<0||p.x>=96||p.y<0||p.y>=240||(i>0&&Math.abs(p.x-b.path[i-1].x)+Math.abs(p.y-b.path[i-1].y)!==1))||Math.abs(b.path[0].x-48)>7||Math.abs(b.path[0].y-114)>7)return reply(req,res,400,{erro:'Rota de entrega inválida'});
       const path=b.path.map(p=>({x:p.x*8+4,y:p.y*8+4}));if(new Set(b.path.map(p=>p.x+','+p.y)).size!==path.length)return reply(req,res,400,{erro:'Rota contém retorno inválido'});
       mozerTrips.set(a.id,{id:b.id,path,created:now(),index:0,started:0,last:null,travel:0,done:false});

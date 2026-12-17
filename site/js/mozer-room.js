@@ -1,4 +1,4 @@
-// Interior compartilhado da Mozer, 96 x 72 unidades, compatível com o motor de salas.
+// Interior compartilhado da pizzaria, 96 x 72 unidades, compatível com o motor de salas.
 export const MOZER_DOOR={x:48.5*8,y:114*8+4};
 export const MOZER_ROOM_ID='place:mozer';
 export const MOZER_STATIONS={balcao:{x:48,y:35,label:'🍕 Preparar um pedido'},forno:{x:80,y:26,label:'🍕 Trabalhar na cozinha'},mesa:{x:20,y:54,label:'🍕 Ver cardápio'}};
@@ -7,7 +7,7 @@ export function mozerRoom(){
  return {W:96,H:72,moveis:furniture,pontos:MOZER_STATIONS,livre:(x,y)=>x>=3&&x<=93&&y>=8&&y<=70&&!furniture.some(f=>x>f.x-1&&x<f.x+f.w+1&&y>f.y-1&&y<f.y+f.h+2),naPorta:(x,y)=>x>=42&&x<=54&&y>=68};
 }
 // Desenho do salão. A área andável continua 96 x 72; a parede alta (acima) e a calçada (abaixo) só preenchem a tela do celular.
-const marcaSalao = typeof Image === 'undefined' ? null : new Image(); if (marcaSalao) marcaSalao.src = new URL('../img/mozer/logo.svg', import.meta.url).href;
+const marcaSalao = typeof Image === 'undefined' ? null : new Image(); if (marcaSalao) marcaSalao.src = new URL('../img/pizzaria/logo.svg', import.meta.url).href;
 const ALTO = 96, BAIXO = 110, Q = 8; let fundoSalao = null, fundoLogo = false;
 const ruidoS = i => ((Math.sin(i * 91.7 + 17.3) * 43758.5453) % 1 + 1) % 1;
 function pintarSalao() {

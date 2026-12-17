@@ -1301,13 +1301,13 @@ function receberMozer(r) {
   if(!jogando())return;
   const c=jogo.carreira, res={...r,estrelas:r.pontos>=90?3:r.pontos>=65?2:r.pontos>=35?1:0};
   const pay=c.pagar(res,brtNow().getHours(),'pizzaiolo','mozer');
-  if(pay){if(r.profile){c.d.xp.pizzaiolo=r.profile.xp;c.salvar();}prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na Mozer');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
+  if(pay){if(r.profile){c.d.xp.pizzaiolo=r.profile.xp;c.salvar();}prog.ganhar(pay.xp,pay.moedas,'🍕 Turno na pizzaria');c.registrarTurno('pizzaiolo','mozer',res,pay);jogo.evento('turno:pizzaiolo:'+res.estrelas);markStarter('turno');}
   jogoUI.hud();
 }
 function openMozer(treino=false) {
   if (!jogando() || $('#mg') || jogo.mozerDelivery) return;
   closeSheet();
-  if(!jogo.dentro?.mozer){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');if(jogo.acaoPonto('mozer'))return jogo.entrarMozer();return navigateTo(MOZER_DOOR,'Mozer Pizza','mozer');}
+  if(!jogo.dentro?.mozer){if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');if(jogo.acaoPonto('mozer'))return jogo.entrarMozer();return navigateTo(MOZER_DOOR,'Pizzaria Pixel','mozer');}
   return turnoMozer({
     moradores: city.moradores,
     world,
@@ -1339,7 +1339,7 @@ function continuarMozer({ destino, ganhos = [] }) { // a cozinha já rodou antes
 
 async function openMozerMenu(){
  if(!jogando()||!jogo.dentro?.mozer)return;
- openSheet('<h2>🍕 Mozer Pizza</h2><p>Bem-vindo à pizzaria! Escolha como participar.</p><div id="mozerStats" class="mozerStats">Carregando carreira…</div><button class="btn primary wide" id="mozerWork">🍕 Preparar pedido</button><button class="btn wide" id="mozerPractice">🎓 Treinar (com corrida de moto)</button><button class="btn wide" id="mozerLeader">🏆 Ranking semanal</button><h3>Cardápio virtual</h3>'+RECIPES.map((r,i)=>'<div class="row"><span class="em">🍕</span><span class="nm"><b>'+esc(r.nome)+'</b><br><small>'+esc(r.itens.join(', '))+'</small></span><button class="tag" data-mozer-buy="'+i+'">'+(12+i*2)+' 🪙</button></div>').join('')+'<p class="hint">Preços e receitas fictícios, válidos apenas no jogo.</p><div id="mozerLeaderboard"></div>','mozer');
+ openSheet('<h2>🍕 Pizzaria Pixel</h2><p>Bem-vindo à pizzaria! Escolha como participar.</p><div id="mozerStats" class="mozerStats">Carregando carreira…</div><button class="btn primary wide" id="mozerWork">🍕 Preparar pedido</button><button class="btn wide" id="mozerPractice">🎓 Treinar (com corrida de moto)</button><button class="btn wide" id="mozerLeader">🏆 Ranking semanal</button><h3>Cardápio virtual</h3>'+RECIPES.map((r,i)=>'<div class="row"><span class="em">🍕</span><span class="nm"><b>'+esc(r.nome)+'</b><br><small>'+esc(r.itens.join(', '))+'</small></span><button class="tag" data-mozer-buy="'+i+'">'+(12+i*2)+' 🪙</button></div>').join('')+'<p class="hint">Preços e receitas fictícios, válidos apenas no jogo.</p><div id="mozerLeaderboard"></div>','mozer');
  const stats=$('#mozerStats');$('#mozerWork').onclick=()=>openMozer(false);$('#mozerPractice').onclick=()=>openMozer(true);
  for(const b of body.querySelectorAll('[data-mozer-buy]'))b.onclick=()=>{if(!jogo.dentro?.mozer)return;const i=Number(b.dataset.mozerBuy),cost=12+i*2,r=RECIPES[i];if(!r)return;if(prog.moedas<cost)return toast('Você precisa de '+cost+' moedas.');if(!confirm('Pedir '+r.nome+' por '+cost+' moedas virtuais?'))return;prog.moedas-=cost;prog.salvar();jogoUI.hud();jogo.som('concha');toast('🍕 '+r.nome+' servida! Bom apetite.');};
  $('#mozerLeader').onclick=()=>{const area=$('#mozerLeaderboard');area.innerHTML='<label>Classificação <select id="mozerRankType"><option value="quality">Qualidade média (3 turnos)</option><option value="best">Recorde individual</option><option value="total">Produtividade</option><option value="delivery">Delivery (3 entregas)</option></select></label><div id="mozerRankRows"></div>';const sel=$('#mozerRankType');async function load(){const v=sel.value,rows=$('#mozerRankRows');rows.textContent='Carregando…';try{const rank=await multiplayer.request('/api/mozer/ranking?kind='+v);if(!rows.isConnected||sel.value!==v)return;rows.textContent='';for(const r of rank.top){const el=document.createElement('div');el.className='row';el.textContent='#'+r.pos+' '+r.nome+' · '+(v==='quality'?r.media:v==='best'?r.recorde:v==='delivery'?r.delivery:r.pontos)+' pts';rows.append(el);}if(!rank.top.length)rows.textContent='Ainda sem classificados.';}catch{if(rows.isConnected)rows.textContent='Ranking indisponível.';}}sel.onchange=load;load();};
@@ -1542,7 +1542,7 @@ const jogoUI = {
     toast(fora ? `🏠 Casa de @${D.dono.u}. Ninguém em casa: ${fora.emoji} ${fora.nome.toLowerCase()}.` : D.dormindo ? `🤫 Shhh… @${D.dono.u} tá dormindo.` : `🏠 Você entrou na casa de @${D.dono.u}!`);
   },
   saiu() { document.body.classList.remove('dentro','dentroAeroporto','dentroQuartel'); fecharDlg(); this.prompt(); },
-  entrouMozer() {closeSheet();document.body.classList.add('dentro');toast('🍕 Bem-vindo à Mozer!');},
+  entrouMozer() {closeSheet();document.body.classList.add('dentro');toast('🍕 Bem-vindo à Pizzaria Pixel!');},
   entrouQuartel() {
     closeSheet();document.body.classList.add('dentro','dentroQuartel');
     toast('🚒 Abra Quartel ou caminhe até a Central, o Pátio e o Vestiário.');
@@ -1915,7 +1915,7 @@ function updateExploreHud(t) {
   }
   const intro=starterState().ativo?starterStep():'livre';
   const hint=({movimento:'Aprenda a andar',casa:'Conheça sua casa',profissao:'Escolha sua profissão',turno:'Faça seu primeiro turno',meta:'Escolha sua primeira conquista'})[intro];
-  const delivery=jogo.mozerDelivery;const label=delivery?'🛵 Mozer · @'+String(delivery.cliente?.u||'cliente'):target?.label || (target?.pol ? 'Ocorrência policial' : target?.quest ? step?.txt || 'Entregue a história' : target?.b ? 'Bico em andamento' : daily?.txt || hint || 'Atividades próximas');
+  const delivery=jogo.mozerDelivery;const label=delivery?'🛵 Pizza · @'+String(delivery.cliente?.u||'cliente'):target?.label || (target?.pol ? 'Ocorrência policial' : target?.quest ? step?.txt || 'Entregue a história' : target?.b ? 'Bico em andamento' : daily?.txt || hint || 'Atividades próximas');
   $('#gTargetText').textContent=label;
   const path = target === jogo.alvoFixo && jogo.alvo ? routeDistance(jogo.p, [jogo.alvo, ...jogo.rota]) : null;
   $('#gTargetDistance').textContent = delivery?Math.ceil(Math.hypot(delivery.target.x-jogo.p.x,delivery.target.y-jogo.p.y)/TS)+' blocos · '+Math.round(Math.hypot(jogo.p.vx,jogo.p.vy))+' vel. · '+delivery.hits+' colisões':target ? Math.ceil((path ?? Math.hypot(target.x-jogo.p.x,target.y-jogo.p.y))/TS) + ' blocos · '+(path == null ? 'distância direta' : 'pela rota') : hint ? 'Continuar guia' : 'Escolha o que jogar';
@@ -2040,7 +2040,7 @@ function starterStep(){return etapaInicial(starterState(),{temCasa:!!jogo.morado
 function trackStarter(){if(!jogo?.p||jogo.dentro||jogo.ilha||!starterState().ativo||starterState().moveu||starterState().skip){starterPos=null;return;}const pos={x:jogo.p.x,y:jogo.p.y};if(starterPos){const d=Math.hypot(pos.x-starterPos.x,pos.y-starterPos.y);if(d<8)starterDistance+=d;}starterPos=pos;if(starterDistance>=16){markStarter('moveu');toast('✅ Movimento aprendido! Toque em Próximo passo.');}}
 function openFirstPlay() {
   if (localStorage.getItem('gp_primeira_orla')) return openStarter();
-  openSheet('<h2>Primeira tarde na Praia do Morro</h2><p>Use o joystick ou toque no chão para chegar à areia. Escolha o que quer experimentar.</p><button class="btn primary wide" id="firstPizza">🍕 Fazer uma pizza na Mozer</button><button class="btn wide" id="firstFish">🎣 A primeira fisgada</button><button class="btn wide" id="firstRally">🏓 O rally de três bolas</button><button class="btn wide" id="starterLater">Explorar livremente</button>', 'firstPlay');
+  openSheet('<h2>Primeira tarde na Praia do Morro</h2><p>Use o joystick ou toque no chão para chegar à areia. Escolha o que quer experimentar.</p><button class="btn primary wide" id="firstPizza">🍕 Fazer uma pizza</button><button class="btn wide" id="firstFish">🎣 A primeira fisgada</button><button class="btn wide" id="firstRally">🏓 O rally de três bolas</button><button class="btn wide" id="starterLater">Explorar livremente</button>', 'firstPlay');
   $('#firstPizza').onclick = irParaMozer;
   $('#firstFish').onclick = () => beginFirstPlay('pescar');
   $('#firstRally').onclick = () => beginFirstPlay('fresco');

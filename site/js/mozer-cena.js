@@ -1,4 +1,4 @@
-// Arte da cozinha da Mozer. Tudo é desenhado em "unidades de mundo": a pizza fica sempre em (150,103) com raio 64,
+// Arte da cozinha da pizzaria. Tudo é desenhado em "unidades de mundo": a pizza fica sempre em (150,103) com raio 64,
 // e a câmera (view) amplia essa região até ocupar a tela do celular. As regras de nota usam as mesmas unidades.
 const TAU = Math.PI * 2;
 export const CX = 150, CY = 103, R = 64;
@@ -92,7 +92,7 @@ function salao(c, v, logo) {
   // prateleira com garrafas e luzes
   const py = v.y0 + v.h * .47; for (const s of [-1, 1]) { const x = s < 0 ? v.x0 : v.x1 - 36; rr(c, x, py, 36, 3, 1, '#5a3320'); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x, py + 3, 36, 2); for (let i = 0; i < 4; i++) { const xx = x + 4 + i * 8, col = ['#2f7a45', '#b23a30', '#e0b55a', '#3c5e78'][(i + (s > 0 ? 1 : 0)) % 4], h = 12 + rnd(i + s) * 5; rr(c, xx, py - h, 5.4, h, 1.6, col); rr(c, xx + 1.5, py - h - 4, 2.4, 5, .8, col); rr(c, xx + .9, py - h + 3, 1.1, h - 5, .5, 'rgba(255,255,255,.4)'); rr(c, xx + .6, py - h * .55, 4.2, 3.6, .5, '#f6ead0'); } }
   for (const s of [-1, 1]) { const x = CX + s * Math.min(v.w * .34, 62), y = v.y0 + 22; ln(c, x, v.y0, x, y, '#1d1210', .9); c.beginPath(); c.moveTo(x - 10, y + 8); c.quadraticCurveTo(x - 8, y - 2, x, y - 2); c.quadraticCurveTo(x + 8, y - 2, x + 10, y + 8); c.closePath(); c.fillStyle = lg(c, x - 10, 0, x + 10, 0, ['#12603a', '#2a9160', '#0f4d2f']); c.fill(); el(c, x, y + 8.4, 4, 3, '#fff2bf'); c.fillStyle = rg(c, x, y + 10, 2, 62, ['rgba(255,214,130,.5)', 'rgba(255,200,110,.14)', 'rgba(255,190,90,0)']); c.fillRect(x - 64, y - 20, 128, 110); }
-  if (v.h > 150) { const w = Math.min(70, v.w * .42), y = v.y0 + 5; rr(c, CX - w / 2, y, w, w * .46, 5, '#0f0d0f'); path(c, CX - w / 2 + 1, y + 1, w - 2, w * .46 - 2, 4); c.strokeStyle = '#d7a64a'; c.lineWidth = 1; c.stroke(); if (logo?.complete && logo.naturalWidth) { const h = w * .4, k = h * logo.naturalWidth / logo.naturalHeight; c.drawImage(logo, CX - k / 2, y + w * .03, k, h); } else texto(c, 'MOZER', CX, y + w * .23, w * .2, '#ffd98a'); }
+  if (v.h > 150) { const w = Math.min(70, v.w * .42), y = v.y0 + 5; rr(c, CX - w / 2, y, w, w * .46, 5, '#0f0d0f'); path(c, CX - w / 2 + 1, y + 1, w - 2, w * .46 - 2, 4); c.strokeStyle = '#d7a64a'; c.lineWidth = 1; c.stroke(); if (logo?.complete && logo.naturalWidth) { const h = w * .4, k = h * logo.naturalWidth / logo.naturalHeight; c.drawImage(logo, CX - k / 2, y + w * .03, k, h); } else texto(c, 'PIXEL', CX, y + w * .23, w * .2, '#ffd98a'); }
 }
 // balcão da frente (por cima do cliente)
 export function balcao(c, v) {
@@ -194,8 +194,8 @@ export function caixa(c, postos, h, fatias, p, logo) {
   const a = Math.cos((1 - p) * Math.PI), alt = L * 2 * Math.abs(a);
   if (a < 0) { rr(c, CX - L, y - alt * .42, L * 2, alt * .42 + 2, 3, lg(c, 0, y - alt * .42, 0, y, ['#e9c592', '#c08b52'])); return; }
   rr(c, CX - L, y, L * 2, Math.max(3, alt), 4, lg(c, 0, y, 0, y + alt, ['#f3dcb6', '#e2bd88'])); c.save(); path(c, CX - L, y, L * 2, Math.max(3, alt), 4); c.clip(); c.translate(0, y); c.scale(1, Math.max(.02, a)); c.translate(0, -y);
-  rr(c, CX - L + 7, y + 7, L * 2 - 14, L * 2 - 14, 4, '#fff6e4'); c.strokeStyle = '#c8352b'; c.lineWidth = 2; path(c, CX - L + 10, y + 10, L * 2 - 20, L * 2 - 20, 3); c.stroke(); for (const [k, cor] of [[0, '#149a50'], [1, '#fff'], [2, '#d4231f']]) { c.fillStyle = cor; c.fillRect(CX - 24 + k * 16, y + 110, 16, 4); }
-  if (logo?.complete && logo.naturalWidth) { const w = 92, hh = w * logo.naturalHeight / logo.naturalWidth; c.drawImage(logo, CX - w / 2, y + 62 - hh / 2, w, hh); } else texto(c, 'MOZER', CX, y + 62, 26, '#c8352b'); texto(c, 'PIZZA QUENTINHA', CX, y + 124, 7.5, '#7a3f22'); c.restore();
+  rr(c, CX - L + 7, y + 7, L * 2 - 14, L * 2 - 14, 4, '#fff6e4'); c.strokeStyle = '#c8352b'; c.lineWidth = 2; path(c, CX - L + 10, y + 10, L * 2 - 20, L * 2 - 20, 3); c.stroke(); for (const [k, cor] of [[0, '#e8622c'], [1, '#ffc94d'], [2, '#e8622c']]) { c.fillStyle = cor; c.fillRect(CX - 24 + k * 16, y + 110, 16, 4); }
+  if (logo?.complete && logo.naturalWidth) { const w = 92, hh = w * logo.naturalHeight / logo.naturalWidth; c.drawImage(logo, CX - w / 2, y + 62 - hh / 2, w, hh); } else texto(c, 'PIXEL', CX, y + 62, 26, '#c8352b'); texto(c, 'PIZZA QUENTINHA', CX, y + 124, 7.5, '#7a3f22'); c.restore();
 }
 
 // ---------- partículas e balões ----------

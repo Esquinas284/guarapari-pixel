@@ -10,11 +10,11 @@ export function chegadaMozer() {
   const mudo = () => { try { return JSON.parse(localStorage.getItem('gp_mudo') || 'false') === true; } catch { return false; } };
   const audio = () => { if (mudo()) return null; try { return som ||= new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } };
   tela.classList.add('mzEntrada');
-  tela.innerHTML = '<div class="mzChegada"><img src="img/mozer/logo.svg" alt="Mozer Pizza Delivery" width="190" height="174"><h2>Faça sua pizza na Mozer</h2><p>Abra a massa, capriche no recheio e acerte o ponto do forno. Leva um minuto e é grátis.</p><button class="btn primary wide" id="mzJa">🍕 Fazer minha pizza</button><button class="btn wide" id="mzCidade">Conhecer a cidade primeiro</button></div>';
+  tela.innerHTML = '<div class="mzChegada"><img src="img/pizzaria/logo.svg" alt="Pizzaria Pixel" width="190" height="174"><h2>Faça sua pizza</h2><p>Abra a massa, capriche no recheio e acerte o ponto do forno. Leva um minuto e é grátis.</p><button class="btn primary wide" id="mzJa">🍕 Fazer minha pizza</button><button class="btn wide" id="mzCidade">Conhecer a cidade primeiro</button></div>';
   return new Promise(resolve => {
     const seguir = destino => {
       tela.classList.remove('mzEntrada'); tela.innerHTML = original;
-      if (destino === 'salao') tela.querySelector('p').textContent = 'Abrindo o salão da Mozer…';
+      if (destino === 'salao') tela.querySelector('p').textContent = 'Abrindo o salão da pizzaria…';
       som?.close?.().catch(() => {});
       // dois quadros: a tela de espera aparece antes do trabalho pesado
       requestAnimationFrame(() => requestAnimationFrame(() => resolve({ destino, ganhos })));
