@@ -177,6 +177,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(!a)return reply(req,res,401,{erro:'Sessão necessária'});
     if(!limit('account:'+a.id,180,60000))return reply(req,res,429,{erro:'Aguarde'});
+    if(p==='/api/passo'&&req.method==='POST'){const b=await body(req);return praca.passo(a.id,b.p)?reply(req,res,200,{ok:true}):reply(req,res,400,{erro:'Passo desconhecido'});}
     if(p==='/api/mozer/profile'&&req.method==='GET')return reply(req,res,200,publicMozer(a.id));
     if(p==='/api/mozer/start'&&req.method==='POST'){
       const bodyStart=await body(req);
@@ -257,6 +258,8 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){reply(req,res,e.status||400,{erro:e.status?e.message:'Requisição inválida: '+e.message});}
 });
 // ---- chat da cidade: só texto curto, sem link/telefone/contato, filtro de palavrão, limite por pessoa, denúncia
+// nome de visitante aparece pra todo mundo: passa pelo mesmo filtro do chat
+const nomesVistos=new Map();function nomeVisitante(n){const k=String(n||'').slice(0,40);if(nomesVistos.has(k))return nomesVistos.get(k);const limpo=k.replace(/[^\p{L}\p{N} ._'\-]/gu,'').trim().slice(0,24),r=limpo?limparTexto(limpo):null,v=r&&!r.bloqueado&&r.texto===limpo?limpo:'Visitante';if(nomesVistos.size>2000)nomesVistos.clear();nomesVistos.set(k,v);return v;}
 const historico=db.prepare('SELECT id,de,nome,texto,at FROM chat WHERE apagada=0 ORDER BY seq DESC LIMIT 40').all().reverse().map(m=>({type:'chat',...m,...(m.de==='admin'?{admin:true}:{})})), denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
 const limparChat=limparTexto;
 function falar(id,peer,b){
@@ -304,7 +307,7 @@ wss.on('connection',ws=>{
     if(!peer.identity||t-peer.identity.at>5000){const h=handleOf(id),xp=one('SELECT xp FROM scores WHERE account=?',id)?.xp||0;peer.identity={h,xp,at:t};}
     let look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&(/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v)||(k==='supportTitle'&&v.length<=40)))look[k]=v;
     const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);if(look.festa&&!praca.temItem(id,look.festa))delete look.festa;const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
-    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro','moto'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro','moto'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
+    peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro','moto'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro','moto'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:nomeVisitante(b.nome),nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
 });

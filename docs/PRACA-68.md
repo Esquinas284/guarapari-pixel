@@ -6,7 +6,10 @@ Sala leve (`place:praca`), separada do mapa, que abre antes de a cidade montar. 
 | --- | --- |
 | Regras iguais no jogo e no servidor (medidas, caminhos, trio, bexiga, frases, calendário da festa) | `site/js/praca-regras.js` = `api/praca-regras.mjs` (o teste confere se são idênticos) |
 | Servidor: inclinação, tombo, acertos, figurantes, presença e chapéu | `api/praca.mjs` |
-| Tela, controles e chegada | `site/js/praca.js`, `site/praca.css` |
+| Tela e controles | `site/js/praca.js`, `site/praca.css` |
+| Chegada: criar boneco e nome, voltar, entrar com @ | `site/js/praca-entrada.js` |
+| Cinco botões (Mapa, Amigos, Roupas, Casa, Novidades) | `site/js/praca-menu.js` |
+| Lista de novidades (trocar o `id` do primeiro item acende a bolinha) | `site/js/novidades.js` |
 | Arte e som (tudo por código) | `site/js/praca-arte.js`, `site/js/praca-som.js` |
 | Filtro do chat livre | `api/filtro.mjs` |
 
@@ -16,3 +19,6 @@ Sala leve (`place:praca`), separada do mapa, que abre antes de a cidade montar. 
 - **Figurantes:** 10 moradores reais sorteados a cada 30 minutos, com nome em cinza, sem contar como jogadores. Jogador de verdade tem nome verde e círculo no chão.
 - **Números:** `DATA_DIR=/srv/guaraparipixel-online/data node api/relatorio-praca.mjs` mostra pessoas por dia, pico simultâneo e quantos voltaram em 7 dias.
 - **Publicar:** primeiro o servidor (`tools/atualizar-online.sh`), depois o site. Com o servidor antigo, a praça avisa que ainda está sendo montada.
+- **Mapa:** a pizzaria abre por cima da praça; praia, pet shop, casa e passeio montam a cidade e já começam jogando no lugar (`chegarEm` em `site/js/app.js`).
+- **Onde as pessoas param:** `POST /api/passo` grava só conta anônima, dia e nome do passo (lista fechada em `api/praca.mjs`); o relatório mostra uma coluna por passo.
+- **Nome de visitante:** passa pelo filtro do chat; nome impróprio vira "Visitante".

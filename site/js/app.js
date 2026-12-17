@@ -1183,8 +1183,21 @@ async function abrirPracaDaCidade() {
   closeSheet(); if (!$('#chatBox').hidden) $('#chatX').click();
   if (jogando()) { document.dispatchEvent(new Event('gp:reset-controls')); jogo.keys.clear(); jogo.stopRoute(false); }
   const { abrirPraca } = await import('./praca.js');
-  const r = await abrirPraca({ look: jogando() ? jogo.p.look : null, premiar: (xp, m, txt) => prog.ganhar(xp, m, txt), voltar: 'Voltar' });
+  const r = await abrirPraca({ look: jogando() ? jogo.p.look : null, prog, voltar: 'Voltar' });
   lastT = null; if (r?.look && jogando()) { jogo.setLook(r.look); jogoUI.hud(); }
+  if (r?.destino && r.destino !== 'voltar' && (r.destino !== 'cidade' || !jogando())) chegarEm(r.destino);
+}
+// quem sai da praça por um lugar do Mapa já começa jogando lá
+function chegarEm(destino) {
+  if (!jogando()) {
+    let salvo; try { salvo = JSON.parse(localStorage.getItem('gp_eu')); } catch {}
+    const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u); jogoUI._destino = destino !== 'cidade';
+    iniciarJogo(m ? { u: m.u } : salvo && !salvo.u ? salvo : { nome: 'Visitante', v: Math.floor(Math.random() * 1e6) });
+  }
+  if (destino === 'cidade') return; if (jogo.dentro) jogo.sairDeCasa();
+  const q = destino === 'praia' ? jogo.beira(false) : destino === 'petshop' ? jogo.pontosGuia().find(x => x.id === 'petshop') : null;
+  if (q) { Object.assign(jogo.p, { x: q.x, y: q.y, vx: 0, vy: 0, modo: 'pe', veic: null }); jogo.stopRoute(false); flyTo(q.x, q.y, cam.z, 500); toast(destino === 'praia' ? '🏖️ Praia do Morro: frescobol, surfe e pesca' : '🐶 Pet Shop Caramelo'); }
+  if (destino === 'casa') setTimeout(() => { if (jogando()) openMyHome(); }, 700);
 }
 async function atualizarPracaChip() {
   const b = $('#pracaChip'); if (document.hidden || naPraca()) return;
@@ -1630,7 +1643,7 @@ function iniciarJogo(eu) {
   if (primeira) {
     try { localStorage.setItem('gp_jogou', '1'); } catch {}
     markStarter('ativo');
-    setTimeout(() => { if (jogando() && !jogo.dentro && !sheetOpen() && !$('#mg')) openFirstPlay(); }, 700);
+    if (!jogoUI._destino) setTimeout(() => { if (jogando() && !jogo.dentro && !sheetOpen() && !$('#mg')) openFirstPlay(); }, 700);
   }
   else toast(`🎮 Bem-vindo(a) de volta, ${jogo.p.nome}!`);
   // na 1ª vez o prêmio do dia espera a tela de boas-vindas fechar (uma coisa de cada vez)
@@ -2662,7 +2675,7 @@ async function boot() {
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('pizzaria')) ready.then(() => continuarMozer(window.mozerChegada || { destino: 'salao' }));
-    else if (window.pracaChegada?.destino === 'entrar') setTimeout(() => { openQuem(); const d = $('.qloginDetails'); if (d) d.open = true; $('#qU')?.focus(); }, 600);
+    else if (window.pracaChegada?.destino) setTimeout(() => chegarEm(window.pracaChegada.destino), 300);
     else if (params.has('jogar')||meetingTarget(params)) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
       const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u);
       if (m && (sessionStorage.getItem('gp_auto')||meetingTarget(params))) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);

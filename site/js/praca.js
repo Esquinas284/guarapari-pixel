@@ -8,10 +8,14 @@ import { GESTOS, gestoAtual, desenharGesto } from './social.js';
 import { cleanSupport, restoreCatGift } from './apoiadores.js';
 import { restaurarPresente } from './kiss.js';
 import { somPraca } from './praca-som.js';
+import { Progresso } from './progresso.js';
+import { menuPraca } from './praca-menu.js';
 import { esc } from './util.js';
 
-const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); rede.scheduleSave(); } catch {} } };
+export const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); rede.scheduleSave(); } catch {} } };
 const VEL = 36;
+// passos do caminho da pessoa (uma vez por visita), pra saber onde o jogo perde gente; vai só o nome do passo
+const passos = new Set(); export function marcar(p) { if (passos.has(p)) return; passos.add(p); rede.initialize().then(() => rede.request('/api/passo', { method: 'POST', body: JSON.stringify({ p }) })).catch(() => {}); }
 export const ehNoite = (d = new Date(Date.now() - 3 * 36e5)) => d.getUTCHours() >= 18 || d.getUTCHours() < 5;
 export function quando(f, agora = Date.now()) {
   if (f.ativa) return 'Festa agora!';
@@ -19,7 +23,7 @@ export function quando(f, agora = Date.now()) {
   const dia = x => Math.floor((x - 3 * 36e5) / 864e5), d = dia(f.ini) - dia(agora);
   return d === 0 ? 'Festa hoje, 20h' : d === 1 ? 'Festa amanhã, 20h' : 'Festa sexta, 20h';
 }
-function quemSou() {
+export function quemSou() {
   const a = ls.get('gp_arroba', null), eu = ls.get('gp_eu', null), salvos = ls.get('gp_looks', {});
   const nome = a?.u ? '@' + a.u : eu?.nome || 'Visitante', salvo = salvos?.[a?.u ? '@' + a.u : 'visitante'];
   let look = normalizarLook(salvo);
@@ -32,25 +36,27 @@ function quemSou() {
 }
 
 // abre a praça; devolve uma promessa com o destino quando a pessoa sai. `premiar(xp, moedas, motivo)` paga na hora.
-export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra cidade' } = {}) {
+export async function abrirPraca({ look = null, prog = null, voltar = null } = {}) {
   if (document.querySelector('#praca')) return null;
   const eu = quemSou(); if (look) eu.look = look;
   const el = document.createElement('section'); el.id = 'praca'; el.setAttribute('aria-label', 'Praça do Encontro');
   el.innerHTML = `<canvas id="pcTela"></canvas>
-    <div class="pcTopo"><div class="pcPlaca"><b>PRAÇA</b><span id="pcGente">Entrando…</span></div><div class="pcDir"><button id="pcSom" aria-label="Ligar ou desligar o som">🔊</button><button id="pcSair">${voltar}</button></div></div>
+    <div class="pcTopo"><div class="pcPlaca"><b>PRAÇA</b><span id="pcGente">Entrando…</span></div><div class="pcDir"><button id="pcSom" aria-label="Ligar ou desligar o som">🔊</button>${voltar ? `<button id="pcSair">${voltar}</button>` : ''}</div></div>
     <button id="pcFesta" hidden></button>
     <div id="pcTrio" hidden><span id="pcTrioT"></span><div class="pcBarra"><i></i><b></b></div></div>
     <div id="pcAviso" role="status" aria-live="polite" hidden></div>
     <ol id="pcPlacar" hidden aria-label="Mira do dia"></ol>
     <div id="pcPainel" hidden></div>
-    <div class="pcAcoes"><button id="pcFala"><span>💬</span>Falar</button><button id="pcGesto"><span>👋</span>Gestos</button><button id="pcBexiga" aria-pressed="false"><span>🎈</span>Bexiga</button></div>`;
+    <div class="pcAcoes"><button id="pcGesto"><span>👋</span>Gestos</button><button id="pcFala"><span>💬</span>Falar</button><button id="pcBexiga" aria-pressed="false"><span>🎈</span>Bexiga</button></div>
+    <nav class="pcDock" aria-label="Menu">${[['mapa', '🗺️', 'Mapa'], ['amigos', '👥', 'Amigos'], ['roupas', '👕', 'Roupas'], ['casa', '🏠', 'Casa'], ['novidades', '📰', 'Novidades']].map(([id, e, n]) => `<button data-aba="${id}"><span>${e}</span>${n}</button>`).join('')}</nav>`;
   document.body.append(el); document.body.classList.add('na-praca');
   const $ = s => el.querySelector(s), cv = $('#pcTela'), c = cv.getContext('2d'), som = somPraca();
   const p = { x: 70 + Math.random() * 36, y: 112 + Math.random() * 12, rota: [], moving: false, gesto: null, gestoAte: 0, gestoSeq: 0, gestoInicio: 0, molhado: 0, voo: null };
   let W = 1, H = 1, S = 4, cam = { x: 0, y: 0 }, fim = false, t0 = performance.now(), ultimo = t0, armado = false, proximo = 0, festa = festaEm(Date.now()), noite = ehNoite(), fundo = pintarFundo(noite), trioImg = pintarTrio();
   let est = { ang: 0, fase: 'ok', seguro: 0 }, angTela = 0, npcs = [], bexigas = [], gotas = [], falas = new Map(), molhados = new Map(), voos = new Map(), confete = [], falta = null, conectado = false, tremor = 0, toque = null, mostraTrio = 0;
   const teclas = new Set(), leve = (navigator.hardwareConcurrency || 8) <= 4; let teto = leve ? 1.5 : 2, soma = 0, quadros = 0;
-  const ganhar = premiar || ((xp, m) => { ls.set('gp_xp', (Number(ls.get('gp_xp', 0)) || 0) + xp); ls.set('gp_moedas', (Number(ls.get('gp_moedas', 0)) || 0) + m); });
+  prog ||= new Progresso({ hud() {}, ganho() {}, subiu: (n, t, b) => setTimeout(() => fim || aviso(`⭐ Nível ${n}: ${t}! +${b} 🪙`, 4200, true), 2600) });
+  const ganhar = (xp, m, txt) => prog.ganhar(xp, m, txt);
   // moedas da praça com teto por dia, pra ninguém viver de jogar bexiga
   const hoje = () => new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10);
   function pagar(tipo, max, xp, m, txt) { let d = ls.get('gp_praca', {}); if (d.d !== hoje()) d = { d: hoje() }; if ((d[tipo] || 0) >= max) return ''; d[tipo] = (d[tipo] || 0) + 1; ls.set('gp_praca', d); ganhar(xp, m, txt); return ` +${m} 🪙`; }
@@ -73,9 +79,10 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
     } else if (m.type === 'praca_npcs') npcs = m.npcs.map(n => ({ ...n, look: visualDoMorador(n.m) }));
     else if (m.type === 'praca_oi') {
       festa = m.festa; ls.set('gp_festas', m.itens);
-      if (m.eu && !eu.salvo && !look) { eu.look = visualDoMorador(m.eu); }
+      eu.m = m.eu; if (m.eu && !eu.salvo && !look) { eu.look = visualDoMorador(m.eu); }
       if (eu.look.festa && !m.itens.includes(eu.look.festa)) delete eu.look.festa;
       eu.tombos = m.tombos; chip();
+      if (m.eu && !voltar && ls.get('gp_boasvindas', null) !== m.eu.u) { ls.set('gp_boasvindas', m.eu.u); menu.abrir('bemvindo'); }
     } else if (m.type === 'praca_fala') { falas.set(rede.souEu(m.de) ? 'eu' : m.de, { txt: FRASES[m.i], em: agora }); if (!rede.souEu(m.de)) som.tique(); }
     else if (m.type === 'praca_bexiga') { bexigas.push({ ...m, t: agora, cor: bexigaCor(Math.round(m.x1 * 3 + m.y1)) }); som.joga(); }
     else if (m.type === 'praca_splash') {
@@ -94,7 +101,10 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
     else if (m.type === 'praca_item') { falta = 0; const l = new Set(ls.get('gp_festas', [])); l.add(m.festa); ls.set('gp_festas', [...l]); vestir(m.festa); som.premio(); aviso('🎉 O chapéu da festa é seu! Só quem veio tem.', 6000, true); chip(); }
   }
   function vestir(f) {
-    if (f) eu.look = { ...eu.look, festa: f }; else { eu.look = { ...eu.look }; delete eu.look.festa; }
+    const l = { ...eu.look }; if (f) l.festa = f; else delete l.festa; usar(l);
+  }
+  function usar(l) {
+    eu.look = l;
     const s = ls.get('gp_looks', {}); s[eu.u ? '@' + eu.u : 'visitante'] = eu.look; ls.set('gp_looks', s); eu.salvo = true;
   }
   function chip() {
@@ -108,10 +118,10 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
   };
 
   // ---------- controles ----------
-  function andar(x, y) { if (p.voo) return; p.gesto = null; const r = rota(p, livrePerto(x, y, aberto()), aberto()); p.rota = r; const f = r.at(-1); toque = f && { ...f, t: performance.now() }; }
+  function andar(x, y) { if (p.voo) return; p.gesto = null; const r = rota(p, livrePerto(x, y, aberto()), aberto()); p.rota = r; marcar('andou'); const f = r.at(-1); toque = f && { ...f, t: performance.now() }; }
   function armar(v = !armado) { armado = v; $('#pcBexiga').setAttribute('aria-pressed', String(v)); el.classList.toggle('mirando', v); painel(null); if (v && !ls.get('gp_praca_dica2', 0)) { ls.set('gp_praca_dica2', 1); aviso('🎈 Agora toque em quem você quer molhar!'); } }
   function jogar(x, y) {
-    const agora = performance.now(); if (agora < proximo) return; if (!rede.enviarPraca({ type: 'praca_bexiga', ...mira(p, x, y) })) return aviso('Sem conexão. Tentando de novo…');
+    const agora = performance.now(); if (agora < proximo) return; if (!rede.enviarPraca({ type: 'praca_bexiga', ...mira(p, x, y) })) return aviso('Sem conexão. Tentando de novo…'); marcar('brincou');
     proximo = agora + BEXIGA.espera; const b = $('#pcBexiga'); b.classList.remove('carga'); void b.offsetWidth; b.classList.add('carga');
   }
   const ponto = e => { const r = cv.getBoundingClientRect(); const q = mundo(e.clientX - r.left, e.clientY - r.top); if (aberto() && q.x > 50 && q.x < 126 && q.y > 50 && q.y < 82) { const g = giro(angTela); q.y -= Math.sin(g) * (q.x - 88); } return q; };
@@ -124,13 +134,13 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
   cv.addEventListener('pointermove', e => { if (!arrasta || performance.now() - tArr < 140) return; tArr = performance.now(); const q = noPalco(ponto(e)); andar(q.x, q.y); });
   for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, () => (arrasta = false));
   const MAPA = { arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r', arrowup: 'u', w: 'u', arrowdown: 'b', s: 'b' };
-  const tecla = e => { const k = e.key.toLowerCase(); if (e.type === 'keydown' && k === 'escape') { e.stopPropagation(); if (!$('#pcPainel').hidden) painel(null); else if (armado) armar(false); return; } if (e.target.closest?.('button') && (k === ' ' || k === 'enter')) return; if (k === ' ' && e.type === 'keydown' && !e.repeat) { e.preventDefault(); e.stopPropagation(); return armar(); } const m = MAPA[k]; if (!m) return; e.preventDefault(); e.stopPropagation(); if (e.type === 'keydown') { teclas.add(m); p.rota = []; p.gesto = null; } else teclas.delete(m); };
+  const tecla = e => { if (document.querySelector('#mg')) return; const k = e.key.toLowerCase(); if (menu.aberta()) { if (k === 'escape' && e.type === 'keydown') { e.stopPropagation(); menu.fechar(); } return; } if (e.type === 'keydown' && k === 'escape') { e.stopPropagation(); if (!$('#pcPainel').hidden) painel(null); else if (armado) armar(false); return; } if (e.target.closest?.('button') && (k === ' ' || k === 'enter')) return; if (k === ' ' && e.type === 'keydown' && !e.repeat) { e.preventDefault(); e.stopPropagation(); return armar(); } const m = MAPA[k]; if (!m) return; e.preventDefault(); e.stopPropagation(); if (e.type === 'keydown') { teclas.add(m); p.rota = []; p.gesto = null; } else teclas.delete(m); };
   addEventListener('keydown', tecla, true); addEventListener('keyup', tecla, true); const solta = () => teclas.clear(); addEventListener('blur', solta);
   function painel(tipo) {
     const b = $('#pcPainel'); if (!tipo || b.dataset.t === tipo && !b.hidden) { b.hidden = true; return; } b.dataset.t = tipo; b.hidden = false;
     b.innerHTML = tipo === 'fala' ? FRASES.map((f, i) => `<button data-i="${i}">${esc(f)}</button>`).join('') : Object.entries(GESTOS).filter(([id]) => !['sit', 'starburst', 'victoryspin'].includes(id)).map(([id, g]) => `<button data-g="${id}">${g.emoji} ${g.nome}</button>`).join('');
     b.scrollTop = 0;
-    b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { if (!rede.enviarPraca({ type: 'praca_frase', i: +x.dataset.i })) aviso('Sem conexão. Tentando de novo…'); painel(null); });
+    b.querySelectorAll('[data-i]').forEach(x => x.onclick = () => { if (!rede.enviarPraca({ type: 'praca_frase', i: +x.dataset.i })) aviso('Sem conexão. Tentando de novo…'); else marcar('brincou'); painel(null); });
     b.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { const id = x.dataset.g; p.rota = []; p.moving = false; p.gesto = id; p.gestoInicio = Date.now(); p.gestoAte = Date.now() + GESTOS[id].ms; p.gestoSeq++; painel(null); });
   }
   $('#pcFala').onclick = () => { armar(false); painel('fala'); }; $('#pcGesto').onclick = () => { armar(false); painel('gesto'); }; $('#pcBexiga').onclick = () => { som.ligar(); armar(); };
@@ -155,7 +165,7 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
     c.restore(); a.sx = x; a.sy = y;
   }
   function quadro(agora) {
-    if (fim) return; requestAnimationFrame(quadro); if (document.hidden) { ultimo = agora; return; } if (leve && agora - ultimo < 30) return;
+    if (fim) return; requestAnimationFrame(quadro); if (document.hidden || cozinhando) { ultimo = agora; return; } if (leve && agora - ultimo < 30) return;
     // celular que não acompanha: baixa a nitidez um degrau por vez em vez de travar
     if (agora - t0 > 1500 && agora - ultimo < 400) { soma += agora - ultimo; if (++quadros >= 40) { if (soma / quadros > 42 && teto > 1) { teto = teto > 1.5 ? 1.5 : 1; medir(); } soma = quadros = 0; } }
     const dt = Math.min(.1, (agora - ultimo) / 1000), t = (agora - t0) / 1000; ultimo = agora; passo(dt, agora);
@@ -189,34 +199,39 @@ export async function abrirPraca({ look = null, premiar = null, voltar = 'Ir pra
     if (on !== conectado) { conectado = on; if (on) { som.ligar(); } } $('#pcGente').textContent = on ? (peers.length ? `🟢 ${peers.length + 1} jogando` : '🟢 Só você agora') : '⚪ Reconectando…';
     if (falta > 0 && festa.ativa) falta = Math.max(0, falta - .5); chip(); som.musica(festa.ativa);
     if (ehNoite() !== noite) { noite = ehNoite(); fundo = pintarFundo(noite); }
-    const no = noDeck(p) && aberto(), q = $('#pcTrio'); q.hidden = !no; if (no) { ls.get('gp_praca_dica', 0) || ls.set('gp_praca_dica', 1); const a = est.ang || 0, perto = Math.abs(a) > .6; q.classList.toggle('perigo', perto); $('#pcTrioT').textContent = est.seguro > 0 ? `VAI TOMBAR PRA ${a < 0 ? 'ESQUERDA' : 'DIREITA'}!` : perto ? `Mais gente pra ${a < 0 ? 'esquerda' : 'direita'}!` : 'Vá pra uma ponta e espere o povo'; q.querySelector('i').style.left = `${50 + Math.max(-1, Math.min(1, a)) * 46}%`; q.querySelector('b').style.width = `${Math.min(1, est.seguro || 0) * 100}%`; }
+    const seg = (performance.now() - t0) / 1000; if (seg > 60) marcar('min1'); if (seg > 300) marcar('min5');
+    if (!eu.u && !voltar && seg > 75 && !menu.aberta() && !cozinhando && !ls.get('gp_praca_casa', 0)) { ls.set('gp_praca_casa', 1); aviso('🏠 Quer uma casa com seu nome? Toque em Casa.', 6000); }
+    const no = noDeck(p) && aberto(), q = $('#pcTrio'); q.hidden = !no; if (no) { marcar('trio'); ls.get('gp_praca_dica', 0) || ls.set('gp_praca_dica', 1); const a = est.ang || 0, perto = Math.abs(a) > .6; q.classList.toggle('perigo', perto); $('#pcTrioT').textContent = est.seguro > 0 ? `VAI TOMBAR PRA ${a < 0 ? 'ESQUERDA' : 'DIREITA'}!` : perto ? `Mais gente pra ${a < 0 ? 'esquerda' : 'direita'}!` : 'Vá pra uma ponta e espere o povo'; q.querySelector('i').style.left = `${50 + Math.max(-1, Math.min(1, a)) * 46}%`; q.querySelector('b').style.width = `${Math.min(1, est.seguro || 0) * 100}%`; }
   }, 500);
+
+  // ---------- cinco botões ----------
+  let cozinhando = false, sair = () => {};
+  const bolinha = v => $('[data-aba=novidades]').classList.toggle('nova', v);
+  const menu = menuPraca({ eu, ls, prog, marcar, som, festa: () => festa, quando: () => quando(festa), tombos: () => eu.tombos || 0, ponto: bolinha, vestir: l => { usar(l); chip(); }, ir: (d, txt) => sair(d, txt), pizza });
+  bolinha(menu.temNova()); el.querySelectorAll('[data-aba]').forEach(b => b.onclick = () => { som.ligar(); armar(false); painel(null); menu.abrir(b.dataset.aba); });
+  // a cozinha abre por cima da praça; a pessoa continua na sala
+  async function pizza() {
+    if (cozinhando) return; cozinhando = true; marcar('pizza'); aviso('🍕 Acendendo o forno…'); let ganho = '', outra = true, audio = null;
+    try {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      const [{ turnoMozer }, { loadCity }] = await Promise.all([import('./mozer.js'), import('./data.js')]), { moradores } = await loadCity().catch(() => ({ moradores: [] })); som.musica(false);
+      while (outra && !fim) {
+        outra = false;
+        await turnoMozer({ moradores, world: null, look: eu.look, audio: () => (som.mudo() ? null : audio), replayTurn: () => { outra = true; }, recompensa: r => { ganho = pagar('pizza', 8, 20, Math.max(5, Math.round((Number(r.pontos) || 0) / 5)), '🍕 Pizza'); } });
+        await new Promise(r => setTimeout(r, 30));
+      }
+      if (ganho) aviso(`🍕 Pizza pronta!${ganho}`, 3600, true);
+    } catch (e) { console.warn('cozinha', e); aviso('A cozinha não abriu. Tente de novo.'); } finally { cozinhando = false; audio?.close?.().catch(() => {}); }
+  }
 
   medir(); const ro = new ResizeObserver(medir); ro.observe(el); requestAnimationFrame(quadro); chip();
   rede.entrarPraca({ pacote, ouvir });
   if (!ls.get('gp_praca_dica', 0)) aviso('Toque no chão pra andar. Pra molhar alguém, use a bexiga!', 5200);
   void rede.initialize(); rede.esperarConta().then(ok => { if (!fim && !ok) aviso('A praça está sem conexão. Vou continuar tentando…', 6000); else if (!fim && !rede.pracaSuporta()) aviso('A praça ainda está sendo montada. Volte daqui a pouco!', 6000); });
   return new Promise(resolve => {
-    $('#pcSair').onclick = () => {
-      if (fim) return; fim = true; clearInterval(relogio); ro.disconnect(); som.parar(); rede.sairPraca(); void rede.save(); removeEventListener('keydown', tecla, true); removeEventListener('keyup', tecla, true); removeEventListener('blur', solta);
-      document.body.classList.remove('na-praca'); el.remove(); resolve({ destino: 'cidade', look: eu.look });
-    };
-  });
-}
-
-// tela de chegada: aparece na hora, antes de qualquer coisa pesada
-export function chegadaPraca() {
-  const tela = document.querySelector('#loading'), original = tela.innerHTML; let f = festaEm(Date.now());
-  tela.classList.add('pcEntrada');
-  tela.innerHTML = `<div class="pcChegada"><div class="crab big"></div><h2>Guarapari Pixel</h2><p id="pcFrase"></p>
-    <button class="btn primary wide" id="pcJa">${f.ativa ? '🎉 Entrar na festa' : '🎮 Jogar na praça'}</button>
-    <button class="btn wide" id="pcCidade">🏠 Ver a cidade e minha casa</button><button class="pcLink" id="pcArroba">Já moro aqui: entrar com meu @</button></div>`;
-  const frase = n => { const el = tela.querySelector('#pcFrase'); if (el) el.textContent = (f.ativa ? 'A Festa da Praça está rolando agora! Quem vem ganha um chapéu.' : `Tombe o trio e molhe todo mundo. ${quando(f)}.`) + (n > 0 ? ` ${n} ${n === 1 ? 'pessoa' : 'pessoas'} lá agora.` : ''); };
-  frase(0); rede.request('/api/praca').then(r => { if (r?.festa) f = r.festa; frase(r?.pessoas || 0); }).catch(() => {});
-  if (rede.meuArroba()?.u) tela.querySelector('#pcArroba').hidden = true;
-  return new Promise(resolve => {
-    const seguir = destino => { tela.classList.remove('pcEntrada'); tela.innerHTML = original; requestAnimationFrame(() => requestAnimationFrame(() => resolve({ destino }))); };
-    tela.querySelector('#pcJa').onclick = async () => { await abrirPraca(); seguir('cidade'); };
-    tela.querySelector('#pcCidade').onclick = () => seguir('cidade'); tela.querySelector('#pcArroba').onclick = () => seguir('entrar');
+    sair = (destino = 'cidade', txt) => {
+      if (fim) return; if (destino !== 'voltar') marcar('cidade'); menu.remover(); fim = true; clearInterval(relogio); ro.disconnect(); som.parar(); rede.sairPraca(); void rede.save(); removeEventListener('keydown', tecla, true); removeEventListener('keyup', tecla, true); removeEventListener('blur', solta);
+      document.body.classList.remove('na-praca'); el.remove(); resolve({ destino, txt, look: eu.look });
+    }; $('#pcSair')?.addEventListener('click', () => sair('voltar'));
   });
 }
