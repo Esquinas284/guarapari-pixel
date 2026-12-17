@@ -22,3 +22,4 @@ Sala leve (`place:praca`), separada do mapa, que abre antes de a cidade montar. 
 - **Mapa:** a pizzaria abre por cima da praça; praia, pet shop, casa e passeio montam a cidade e já começam jogando no lugar (`chegarEm` em `site/js/app.js`).
 - **Onde as pessoas param:** `POST /api/passo` grava só conta anônima, dia e nome do passo (lista fechada em `api/praca.mjs`); o relatório mostra uma coluna por passo.
 - **Nome de visitante:** passa pelo filtro do chat; nome impróprio vira "Visitante".
+- **Se o Vercel não publicar:** confira se o commit da `main` recebeu o status "Vercel" no GitHub. Sem status, o aviso se perdeu (aconteceu em 17/12/2026); um novo commit na `main` dispara a publicação.
