@@ -46,7 +46,7 @@ test('praça ao vivo', { timeout: 90000 }, async () => {
     for (let i = 0; i < 60; i++) { try { await req('/health'); break; } catch { await espera(80); } }
     const a = await entra('ana'), b = await entra(), c = await entra();
     a.pos = { x: 70, y: 106 }; a.look = { festa: '2026-01-02' }; b.pos = { x: 84, y: 106 }; c.manda({ type: 'move', room: 'city', x: 70, y: 106, modo: 'pe', nome: 'Fora' });
-    await ate(() => b.vistos.has(a.id) && b.de('praca_oi').length && b.de('praca_npcs').length);
+    await ate(() => b.vistos.has(a.id) && [a, b].every(j => j.de('praca_oi').length && j.de('praca_npcs').length));
     assert.equal(b.vistos.get(a.id).nome, '@ana'); assert.equal(b.vistos.get(a.id).look.festa, undefined, 'chapéu sem presença não vale'); assert.equal(c.vistos.size, 0);
     assert.equal(a.de('praca_oi')[0].eu.u, 'ana'); assert.ok(a.de('praca_npcs')[0].npcs.every(n => n.m.u !== 'ana')); assert.deepEqual(a.de('praca_npcs')[0].npcs.filter(n => n.m.prefeito).map(n => n.m.u), ['prefs']); assert.equal((await req('/api/praca')).pessoas, 2);
     // frases: só número válido, nunca texto
