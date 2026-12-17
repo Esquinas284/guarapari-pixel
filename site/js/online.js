@@ -118,6 +118,7 @@ function connect(){
       game?.policia?.ouvirRadio(m);
       return;
     }
+    if(m.type.startsWith('praca')){praca?.ouvir(m);return;}
     if(m.type==='chat'||m.type==='chat_aviso'||m.type==='chat_apagar'){recebeChat(m);return;}
     if(m.type==='world'){if(!authenticated){authenticated=true;retry=1000;chatCb?.();}online=m.online||0;for(const id of m.removed||[])peers.delete(id);for(const p of m.players||[]){const old=peers.get(p.id);const sameRoom=old?.room===p.room;const especial=p.nome==='@o.yagoporto'&&p.fundador===true;const look=restoreCatGift(p.nome?.startsWith('@')?p.nome:null,visualPresente(p.nome?.startsWith('@')?p.nome:null,p.look));peers.set(p.id,{...old,...p,look,especial,...gestureClock({...p,gesto:gestoValido(p.gesto)&&canGesture(p.nome,p.gesto)?p.gesto:null},old),dx:sameRoom?(old?.dx??p.x):p.x,dy:sameRoom?(old?.dy??p.y):p.y});}status();}
   }catch{}};
@@ -138,7 +139,22 @@ export function nearbyPlayers(pos,r=15){return [...peers.values()].filter(p=>isP
 export function homeSupported(){return !!features.homeRooms;}
 export function homeSocialSupported(){return !!features.homeSocial;}
 export function homeOccupants(D,t){if(!homeSupported()||!D||D.qg||D.posto||D.aero||D.brigada||!authenticated)return [];const list=homePeers(peers.values(),D.mozer?'place:mozer':homeRoom(D.dono?.u),accountId);for(const p of list){if(t!=null){const dt=Math.min(.1,Math.max(0,t-(p.homeT??t)));p.homeT=t;const f=1-Math.exp(-dt*18);p.dx+=(p.x-p.dx)*f;p.dy+=(p.y-p.dy)*f;}}return list;}
+// ---- praça (sala leve): funciona antes de a cidade existir. Enquanto está aberta, ela manda a posição no lugar do jogo.
+let praca=null;
+export function entrarPraca(h){praca=h;left=false;sentMove='';}
+export function sairPraca(){praca=null;sentMove='';peers.clear();try{if(ws?.readyState===1)ws.send(JSON.stringify({type:'leave'}));left=true;}catch{}}
+export function pracaPeers(){return praca?[...peers.values()].filter(p=>p.room==='place:praca'&&p.id!==accountId):[];}
+export function pracaSuporta(){return !!features.praca;}
+export function meuId_(){return accountId;}
+export function enviarPraca(m){if(!praca||!authenticated||ws?.readyState!==1)return false;try{ws.send(JSON.stringify(m));return true;}catch{return false;}}
+export async function esperarConta(ms=9000){const ate=Date.now()+ms;while(!authenticated&&!stopped&&Date.now()<ate)await new Promise(r=>setTimeout(r,120));return authenticated;}
+function moverPraca(){
+ if(document.hidden||!authenticated||ws?.readyState!==1||ws.bufferedAmount>32768)return;
+ const raw=JSON.stringify({type:'move',room:'place:praca',roomV:1,modo:'pe',...praca.pacote()}),t=Date.now();if(raw===sentMove&&t-sentAt<1000)return;
+ try{ws.send(raw);left=false;sentMove=raw;sentAt=t;}catch{}
+}
 setInterval(()=>{
+ if(praca)return moverPraca();
  if(document.hidden||!game||!authenticated||ws?.readyState!==1)return;
  if(!game.on){if(!left&&!stopped){try{ws.send(JSON.stringify({type:'leave'}));left=true;peers.clear();sentMove='';}catch{}}return;}
  const p=game.p;if(!p||ws.bufferedAmount>32768)return;
@@ -208,11 +224,12 @@ function recebeChat(m){
   if(m.type==='chat_apagar'){for(let i=chatLog.length-1;i>=0;i--)if(chatLog[i].de===m.de)chatLog.splice(i,1);chatCb?.();return;}
   if(m.type==='chat_aviso'){chatCb?.(m);return;}
   if(!m.id||typeof m.texto!=='string'||(m.de!==accountId&&mudos().has(m.de)))return;if(chatLog.some(x=>x.id===m.id)){if(m.de===accountId&&m.cid)chatCb?.(m);return;}
-  chatLog.push(m);if(chatLog.length>40)chatLog.shift();{const idade=Math.max(0,Date.now()-(Number(m.at)||Date.now()));if(idade<15000)falas.set(m.de,{texto:m.texto,em:performance.now()-idade});}
+  chatLog.push(m);if(chatLog.length>40)chatLog.shift();{const idade=Math.max(0,Date.now()-(Number(m.at)||Date.now()));if(idade<15000&&balaoOk(m))falas.set(m.de,{texto:m.texto,em:performance.now()-idade});}
   if(m.de===accountId){meuBalao={texto:m.texto,em:performance.now()};}
   chatCb?.(m);
 }
-let meuBalao=null;
+let meuBalao=null,balaoOk=()=>true;
+export function filtrarBaloes(f){balaoOk=f;}
 export function chat(){return chatLog.filter(m=>m.de===accountId||!mudos().has(m.de));}
 export function aoChat(cb){chatCb=cb;}
 export function chatHttp(){return !!(features.chatHttp&&ready&&!stopped);}

@@ -78,6 +78,7 @@ const cam = { x: 0, y: 0, z: 2 };   // z = px de tela (CSS) por px do mundo
 let fly = null, highlight = null;
 let city, world, staticCv, live, stats, byU = new Map(), info, gente = null, follow = null, jogo = null;
 const jogando = () => !!jogo?.on;
+const naPraca = () => document.body.classList.contains('na-praca');
 
 // ---------- câmera (zoom em degraus inteiros = pixels sempre nítidos) ----------
 const lvlMin = () => Math.max(1, Math.ceil((W * DPR) / WORLD_W));
@@ -375,7 +376,7 @@ function vinheta() { // bordas levemente escuras: dá profundidade e foco no cen
 }
 function seguirJogador(dt){if(fly)return;const target=cameraTarget(jogo.p,W,H,cam.z);cam.x=smoothCamera(cam.x,target.x,dt);cam.y=smoothCamera(cam.y,target.y,dt);clampCam();}
 let ultimoQuadro = 0;
-function loop(now){requestAnimationFrame(loop);if(document.hidden||(!VIDEO&&$('#mg'))){lastT=null;return;}if(!VIDEO&&now-ultimoQuadro<1000/settings.fps-2)return;ultimoQuadro=now;stepFly(now);render(now);}
+function loop(now){requestAnimationFrame(loop);if(document.hidden||naPraca()||(!VIDEO&&$('#mg'))){lastT=null;return;}if(!VIDEO&&now-ultimoQuadro<1000/settings.fps-2)return;ultimoQuadro=now;stepFly(now);render(now);}
 
 // ---------- UI ----------
 const sheet = $('#sheet'), body = $('#sheetBody');
@@ -398,7 +399,7 @@ $('#gQuartel').onclick=()=>openBrigada();
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (e.key === 'Escape') { if ($('#mg')) { $('#mg .mgx')?.click(); return; } if(cancelarCargaBrigada)return cancelarCargaBrigada(); if ($('#accountDialog')?.open) return; if (!$('#chatBox').hidden) return $('#chatX').click(); if (sheetOpen()) return closeSheet(); if (!$('#dlg').hidden) return fecharDlg(); if (jogando()) return sairJogo(); }
-  if (!jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
+  if (naPraca() || !jogando() || typing || sheetOpen() || !$('#chatBox').hidden || $('#mg') || $('#tut') || $('#accountDialog')?.open) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'w', 'a', 's', 'd', 'Shift'].includes(k)) { jogo.keys.add(k); e.preventDefault(); }
   if(k===' '&&jogo.p.modo==='carro'){e.preventDefault();if(!e.repeat){jogo.brakeCar();document.dispatchEvent(new Event('gp:reset-controls'));}jogo.keys.add(' ');return;}
@@ -1175,13 +1176,34 @@ function finalizarTurno(id, modo, res, como = null) {
   if(modo==='casos')c.registrarAtendimento(id,res.estrelas);c.registrarTurno(id,modo,res,pg);jogoUI.hud();if(id==='aviador'||modo==='brigada')return pg;showShiftResult(tr,pg,res);
 }
 
+// ---------- PRAÇA (sala leve: trio, bexiga e festa) ----------
+async function abrirPracaDaCidade() {
+  if (naPraca()) return;
+  if (jogando() && (jogo.ilha || jogo.corrida || jogo.policia?.ativa || jogo.mozerDelivery)) return toast('Termine o que você está fazendo pra ir à praça.');
+  closeSheet(); if (!$('#chatBox').hidden) $('#chatX').click();
+  if (jogando()) { document.dispatchEvent(new Event('gp:reset-controls')); jogo.keys.clear(); jogo.stopRoute(false); }
+  const { abrirPraca } = await import('./praca.js');
+  const r = await abrirPraca({ look: jogando() ? jogo.p.look : null, premiar: (xp, m, txt) => prog.ganhar(xp, m, txt), voltar: 'Voltar' });
+  lastT = null; if (r?.look && jogando()) { jogo.setLook(r.look); jogoUI.hud(); }
+}
+async function atualizarPracaChip() {
+  const b = $('#pracaChip'); if (document.hidden || naPraca()) return;
+  try { const r = await multiplayer.request('/api/praca'); const { quando } = await import('./praca.js'); b.hidden = false; b.textContent = r.festa.ativa ? `🎉 Festa na praça agora!` : r.pessoas ? `🎉 Praça · ${r.pessoas} lá` : `🎉 Praça · ${quando(r.festa).replace('Festa', 'festa')}`; } catch { b.hidden = true; }
+}
+
 // ---------- CHAT DA CIDADE ----------
 function ligarChat() {
   const box=$('#chatBox'),log=$('#chatLog'),inp=$('#chatIn'),notice=$('#chatNotice'),state=$('#chatState'),send=$('#chatForm button');let naoLidas=0,pending=null,timer=null,feedback='';
   const hora=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
   function controls(){const ok=multiplayer.conectadoChat();state.textContent=ok?'● Conectado':'○ Reconectando';state.dataset.connected=String(ok);send.disabled=!!pending||!ok;box.querySelectorAll('[data-say]').forEach(b=>b.disabled=!!pending||!ok);notice.textContent=pending?'Enviando… aguardando confirmação da cidade':feedback||(!ok?'Sem conexão. Seu texto será mantido.':'');}
+  // Modo seguro (padrão): só envia e só mostra frases prontas. Quem quiser escrever e ler texto livre liga por conta própria.
+  const prontas=new Set([...box.querySelectorAll('[data-say]')].map(b=>b.dataset.say)),modo=$('#chatModo');
+  const seguro=()=>localStorage.getItem('gp_chat_livre')!=='1',visivel=m=>m.admin||multiplayer.souEu(m.de)||!seguro()||prontas.has(m.texto);
+  function aplicarModo(){$('#chatForm').hidden=seguro();modo.textContent=seguro()?'🔒 Só frases prontas · mudar':'✏️ Texto livre ligado · voltar pras frases prontas';}
+  modo.onclick=()=>{if(seguro()){if(!confirm('Ligar o texto livre? Você vai ler e escrever mensagens de outros jogadores. Recomendado só pra maiores de 16 anos.'))return;localStorage.setItem('gp_chat_livre','1');}else localStorage.removeItem('gp_chat_livre');multiplayer.scheduleSave();aplicarModo();desenha();};
+  aplicarModo();
   function desenha(){
-    log.innerHTML=multiplayer.chat().slice(-30).map(m=>{const own=multiplayer.souEu(m.de);return `<div class="chm ${own?'eu':''}${m.admin?' adm':''}"><div class="chmeta"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${own?'Você':esc(m.nome)}</button><small>${hora(m.at)}${own?' · ✓':''}</small></div><span>${esc(m.texto)}</span></div>`;}).join('')||'<p class="empty">Ainda não há mensagens por aqui. 👋</p>';
+    log.innerHTML=multiplayer.chat().filter(visivel).slice(-30).map(m=>{const own=multiplayer.souEu(m.de);return `<div class="chm ${own?'eu':''}${m.admin?' adm':''}"><div class="chmeta"><button class="chn" data-de="${esc(m.de)}" data-nome="${esc(m.nome)}">${own?'Você':esc(m.nome)}</button><small>${hora(m.at)}${own?' · ✓':''}</small></div><span>${esc(m.texto)}</span></div>`;}).join('')||'<p class="empty">Ainda não há mensagens por aqui. 👋</p>';
     log.scrollTop=log.scrollHeight;
     log.querySelectorAll('.chn').forEach(b=>b.onclick=()=>{if(multiplayer.souEu(b.dataset.de))return;const op=prompt(b.dataset.nome+'\\n1 — Silenciar\\n2 — Denunciar (ofensa, assédio ou pedido de contato)');if(op==='1'){multiplayer.silenciar(b.dataset.de);feedback='Jogador silenciado.';}else if(op==='2'){multiplayer.denunciar(b.dataset.de);feedback='Denúncia enviada.';}controls();});
     controls();
@@ -1196,7 +1218,8 @@ function ligarChat() {
     el.innerHTML=`<b>${multiplayer.souEu(m.de)?'Você':esc(m.nome)}</b> ${esc(m.texto)}`;feed.appendChild(el);while(feed.children.length>4)feed.firstChild.remove();
     const dur=multiplayer.tempoBalao(m.texto)+3000;setTimeout(()=>el.classList.add('sai'),dur);setTimeout(()=>el.remove(),dur+700);}
   if(feed)feed.onclick=()=>toggle(true);
-  multiplayer.aoChat(m=>{if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
+  multiplayer.filtrarBaloes?.(visivel);
+  multiplayer.aoChat(m=>{if(m?.type==='chat'&&!visivel(m))return;if(m?.type==='chat'&&Date.now()-Number(m.at||Date.now())<60000)noFeed(m);if(m?.type==='chat_aviso'){if(pending&&(!m.cid||m.cid===pending.cid))finish(false,m.texto);else{feedback=m.texto;controls();}return;}
     if(m?.type==='chat'&&multiplayer.souEu(m.de)&&pending&&(m.cid?m.cid===pending.cid:Number(m.at)>=pending.at-5000&&m.texto===pending.text))finish(true,'✓ Mensagem entregue à cidade.');
     if(pending&&!multiplayer.conectadoChat())finish(false,'Conexão caiu antes da confirmação. Seu texto foi mantido.');
     if(box.hidden&&m?.type==='chat'&&!multiplayer.souEu(m.de)&&Date.now()-Number(m.at)<30000){naoLidas++;badge();}if(!box.hidden)desenha();else controls();
@@ -1743,9 +1766,9 @@ function openGuardaRoupa(){
 }
 async function openVisual() {
   await tutorial('visual');
-  const m = jogo.morador;
+  const m = jogo.morador;let festas=[];try{festas=JSON.parse(localStorage.getItem('gp_festas')||'[]');}catch{}
   openSheet(`<h2>🎨 Meu visual <small class="moedas">🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></h2>${temPresenteKiss(m?.u)?`<p class="hint">🎸 Presente especial: visual KISS grátis. Não precisa de código ou PIN.</p><button class="btn wide" id="kissToggle">${jogo.p.look.skinPresente==='kiss'?'Usar roupas normais':'Equipar visual KISS'}</button>`:''}<button class="btn primary wide" id="specialCloset">✨ Guarda-roupa especial</button><div id="avEd"></div>
-    <div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
+    ${festas.length?`<button class="btn wide" id="chapeuFesta">${jogo.p.look.festa?'Guardar o chapéu da festa':'🎉 Usar o chapéu da festa'}</button>`:''}<div class="publico">${m ? `<h3>🌎 Mostrar pra todo mundo</h3>
       <p>Para o seu boneco aparecer assim no mapa pra <b>todo mundo</b> (e nas fichas, cards e vídeos), comente este código em qualquer post da <b>@${SITE.instagram}</b>:</p>
       <div class="cod"><code id="avCod"></code><button class="tag" id="avCopiar">📋 Copiar</button></div>
       <a class="btn primary wide" href="https://www.instagram.com/${SITE.instagram}/" target="_blank" rel="noopener">Abrir o Instagram</a>
@@ -1753,6 +1776,7 @@ async function openVisual() {
       : `<p class="hint">Este visual fica salvo neste aparelho. Para ele aparecer pra todo mundo, primeiro vire morador: comente NOME + PROFISSÃO no Instagram da @${SITE.instagram} e depois jogue com o seu @.</p>`}</div>
     <button class="btn wide" id="avOk">Pronto!</button>`, 'visual');
   $('#specialCloset').onclick=openGuardaRoupa;
+  $('#chapeuFesta')?.addEventListener('click',()=>{const l={...jogo.p.look};if(l.festa)delete l.festa;else l.festa=festas.at(-1);jogo.setLook(l);openVisual();});
   $('#kissToggle')?.addEventListener('click',()=>{jogo.setLook({...jogo.p.look,skinPresente:jogo.p.look.skinPresente==='kiss'?'normal':'kiss'});openVisual();});
   const uniforme = m ? visualDoMorador({ ...m, v: null }).fantasia : null;
   const loja = { saldo: () => prog.moedas, nivel: () => prog.nivel, nivelMin: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.nivelMin(k, v)), preco: (k, v) => (k === 'fantasia' && v === uniforme ? 0 : prog.preco(k, v)),
@@ -2217,7 +2241,7 @@ function openGameMenu(){
  ['Jogar agora',[['🌟','Diário da cidade',openCityDiary],['👆','Ações próximas',openAcoesPerto],['🎯','Missões diárias',()=>openMissoes()],['📜','Histórias e quests',openQuests],['⭐','Minha evolução',()=>openProgressGuide()],['🎮','Primeiros passos',openFirstPlay],['🎪','Festival da Orla',openFestival],['✈️','Aeroporto e aviação',()=>openAirport()],['🚒','Bombeiros e quartel',()=>openBrigada()]]],
  ['Explorar a cidade',[['📍','GPS e locais favoritos',openNavigationHub],['🧭','Passaporte da cidade',openTours],['🗺️','Mapa',openWorldMap],['📍','Locais da cidade',openPointList],['🧭','Explorar',openAdventure],['🚌','Ônibus',()=>{if(jogo.dentro||jogo.ilha)return toast('Saia para a cidade primeiro.');openViajar();}],['🏛️','Obras do prefeito',()=>telas.obras()],['🐶','Pet Shop Caramelo',()=>openPoint('petshop')],['🎄','Vila Natalina',openNatal],['📅','Eventos e desafios',openCityEvents],['📰','Jornal da cidade',openJornal]]],
  ['Trabalho e patrimônio',[['📋','Central de trabalho',openWorkDesk],['🚓','Central policial',()=>{closeSheet();jogo.policia.central();}],['💼','Minha profissão',openAgencia],['🏅','Metas da profissão',()=>openCareerGoals()],['🧭','Roteiros profissionais',openFieldRoutes],['🚗','Garagem e concessionária',openPatrimonio],['🛞','Configurar direção',openDrivingSettings],['🏠','Minha casa',openMyHome],['🪙','Economia e metas',openEconomyGuide]]],
- ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro?.dono?.u&&!jogo.dentro.posto&&!jogo.dentro.qg&&!jogo.dentro.mozer?openHomeVisitors():openMyHome()],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
+ ['Comunidade',[['🏠','Encontros em casas',()=>jogo.dentro?.dono?.u&&!jogo.dentro.posto&&!jogo.dentro.qg&&!jogo.dentro.mozer?openHomeVisitors():openMyHome()],['🎉','Praça: trio, bexiga e festa',abrirPracaDaCidade],['⛲','Praça do Encontro',openMeetingPlace],['🔎','Buscar moradores',()=>openBusca()],['👥','Cidade online',openOnline],['⭐','Moradores favoritos',openFavoritos],['🏆','Ranking',()=>openRanking()],['📒','Álbum de moradores',openAlbum],['💛','Mural dos apoiadores',openMuralApoiadores],['📸','Foto da cidade',()=>{closeSheet();tirarFoto();}]]],
  ['Meu personagem',[['🎒','Mochila',openMochila],['🎨','Personalizar personagem',openVisual],['✨','Guarda-roupa especial',openGuardaRoupa],['💎','Coleções',openColecoes],['🏅','Conquistas',openAchievements],['🎡','Roleta da sorte',girarRoleta],['🎨','Gráficos e desempenho',openGraphics],['⚙️','Perfil e configurações',openEu],['✕','Sair do jogo',sairJogo]]]];
  const actions=groups.flatMap(g=>g[1]);
  openSheet(`<h2>GUARAPARI PIXEL</h2><div class="gp37-menuhero"><b>Seu mundo, sua história.</b><small>⭐ Nível ${prog.nivel} · 🪙 ${prog.moedas.toLocaleString('pt-BR')}</small></div><input id="gpMenuSearch" type="search" placeholder="Buscar atividade…" aria-label="Buscar atividade" class="gp37-search"><section id="gpActivityResults" aria-label="Atividades"></section><div id="gpMenuGroups">${groups.map(([n,list])=>`<section class="gp37-menu-group"><h3>${n}</h3><div class="gameMenu">${list.map(([ic,n,fn])=>`<button data-menu="${actions.findIndex(a=>a[1]===n)}" data-search="${esc(semAcento(n).toLowerCase())}"><span>${ic}</span><b>${n}</b></button>`).join('')}</div></section>`).join('')}</div>`,'gamemenu');
@@ -2629,6 +2653,7 @@ async function boot() {
     $('#agoraChip').onclick = openAgora;
     $('#eleChip').onclick = openEleicao; updEleChip(); setInterval(updEleChip, 5000);
     $('#bJogar').onclick = openQuem;
+    $('#pracaChip').onclick = abrirPracaDaCidade; atualizarPracaChip(); setInterval(atualizarPracaChip, 60000);
     ligarChat();
     $('#gSair').onclick = sairJogo; if ($('#gRank')) $('#gRank').onclick = () => openRanking(); if ($('#gMini')) $('#gMini').onclick = openWorldMap; if ($('#gEvento')) $('#gEvento').onclick = irEvento; $('#gTarget').onclick = goToCurrentTarget; if ($('#gMenu')) $('#gMenu').onclick = openGameMenu; $('#gQuest').onclick = openQuests; $('#gMiss').onclick = () => openMissoes(); $('#gAlbum').onclick = openAlbum; $('#gEu').onclick = openEu;
     $('#gBico').onclick = openBicos; $('#gRoleta').onclick = girarRoleta;
@@ -2637,6 +2662,7 @@ async function boot() {
     $('#dlgNext').onclick = proximaFala; $('#dlg').onclick = e => { if (e.target.id !== 'dlgNext') proximaFala(); };
     ligarJoystick();
     if (params.has('pizzaria')) ready.then(() => continuarMozer(window.mozerChegada || { destino: 'salao' }));
+    else if (window.pracaChegada?.destino === 'entrar') setTimeout(() => { openQuem(); const d = $('.qloginDetails'); if (d) d.open = true; $('#qU')?.focus(); }, 600);
     else if (params.has('jogar')||meetingTarget(params)) setTimeout(() => { // depois de entrar com o @ o jogo já começa sozinho
       const meu = multiplayer.meuArroba(), m = meu && byU.get(meu.u);
       if (m && (sessionStorage.getItem('gp_auto')||meetingTarget(params))) { sessionStorage.removeItem('gp_auto'); iniciarJogo({ u: m.u }); } else openQuem(); }, 600);

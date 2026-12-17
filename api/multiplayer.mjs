@@ -2,7 +2,9 @@ import http from 'node:http';
 import { RECIPES, INGREDIENTS, levelMozer, xpMozer, coverage, scoreMozer } from './mozer-rules.mjs';
 import {cleanSupport,canGesture} from './apoiadores.mjs';
 import {roomMove,roomVisible,homeSocial} from './salas.mjs';
-const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true,mozerRules:3});
+import {criarPraca} from './praca.mjs';
+import {limparTexto} from './filtro.mjs';
+const FEATURES=Object.freeze({chatHttp:true,cityMap:true,conquistas:true,jet:true,gestos:true,fundador:true,carros:true,homeRooms:true,homeSocial:true,gestureSeq:true,policeAssist:true,mozerRules:3,praca:1});
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -35,7 +37,7 @@ async function carregaMoradores() {
   if (Date.now() - moradoresEm < 120000 && moradores.size) return moradores;
   let j = null; try { j = JSON.parse(readFileSync(CIDADE_ARQ, 'utf8')); } catch {}
   if (!j) try { j = await (await fetch(CIDADE_URL + '?v=' + Date.now(), { signal: AbortSignal.timeout(8000) })).json(); } catch {}
-  if (j?.moradores?.length) { moradores = new Map(j.moradores.map(m => [String(m.u).toLowerCase(), m])); moradoresEm = Date.now(); }
+  if (j?.moradores?.length) { moradores = new Map(j.moradores.map(m => [String(m.u).toLowerCase(), m])); moradores.prefeito = j.prefeito; moradoresEm = Date.now(); }
   return moradores;
 }
 const normU = u => String(u || '').trim().replace(/^@+/, '').toLowerCase();
@@ -119,6 +121,7 @@ const server=http.createServer(async(req,res)=>{
     if(o&&!origins.has(o))return reply(req,res,403,{erro:'Origem não autorizada'});
     if(req.method==='OPTIONS')return reply(req,res,204,{});
     if(req.method==='GET'&&(p==='/health'||p==='/api/saude')){one('SELECT 1');return reply(req,res,200,{ok:true,version:'multiplayer-3-homes',features:FEATURES,online:[...peers.values()].filter(p=>p.state).length,jogadores:one('SELECT COUNT(*) n FROM scores').n,...(process.env.TEST_MODE==='1'?{metrics:{memory:process.memoryUsage(),cpu:process.cpuUsage()}}:{})});}
+    if(req.method==='GET'&&p==='/api/praca')return reply(req,res,200,praca.resumo());
     const ip=req.socket.remoteAddress;
     // aviso oficial no chat (📢 Guarapari Pixel): só de dentro da própria VPS, sem passar pelo proxy, e com a chave de data/admin-chat.token
     if(p==='/api/admin/aviso'&&req.method==='POST'){
@@ -255,9 +258,7 @@ const server=http.createServer(async(req,res)=>{
 });
 // ---- chat da cidade: só texto curto, sem link/telefone/contato, filtro de palavrão, limite por pessoa, denúncia
 const historico=db.prepare('SELECT id,de,nome,texto,at FROM chat WHERE apagada=0 ORDER BY seq DESC LIMIT 40').all().reverse().map(m=>({type:'chat',...m,...(m.de==='admin'?{admin:true}:{})})), denuncias=new Map(), caladoAte=new Map(), ultimaFala=new Map();
-const PALAVROES=/\b(porra|caralh\w*|merda|puta\w*|fdp|buceta|viad\w*|corno|arrombad\w*|cu|pau no|vsf|vtnc|pqp|desgraç\w*|otari\w*|idiota|retardad\w*|macaco)\b/gi;
-const CONTATO=/(https?:|www\.|\.com|\.br|wa\.me|whats|zap|zapzap|telegram|discord|insta(gram)?|tiktok|face(book)?|me chama|meu numero|meu número|\d[\d\s().-]{7,}\d)/i;
-function limparChat(t){t=String(t||'').normalize('NFC').replace(/[\u0000-\u001f<>]/g,'').replace(/\s+/g,' ').trim().slice(0,120);if(!t)return null;if(CONTATO.test(t))return {bloqueado:'Por segurança, não dá pra mandar link, telefone ou rede social no chat.'};return {texto:t.replace(PALAVROES,m=>'*'.repeat(m.length))};}
+const limparChat=limparTexto;
 function falar(id,peer,b){
   const cid=typeof b.cid==='string'&&/^[a-zA-Z0-9_-]{8,60}$/.test(b.cid)?b.cid:null;
   const aviso=texto=>{const m={type:'chat_aviso',texto,cid,erro:texto};if(peer)send(peer.ws,m);return m;};
@@ -270,7 +271,7 @@ function falar(id,peer,b){
   historico.push(m);if(historico.length>40)historico.shift();try{run('INSERT OR IGNORE INTO chat(id,de,nome,texto,at) VALUES(?,?,?,?,?)',m.id,m.de,m.nome,m.texto,m.at);}catch{}for(const q of peers.values())send(q.ws,m);return m;
 }
 function avisoAdmin(texto){
-  const t=String(texto||'').normalize('NFC').replace(/[ -<>]/g,'').replace(/s+/g,' ').trim().slice(0,200);if(!t)return null;
+  const t=String(texto||'').normalize('NFC').replace(/[ -<>]/g,'').replace(/\s+/g,' ').trim().slice(0,200);if(!t)return null;
   const m={type:'chat',id:randomBytes(6).toString('hex'),de:'admin',nome:'📢 Guarapari Pixel',admin:true,texto:t,at:now()};
   historico.push(m);if(historico.length>40)historico.shift();try{run('INSERT OR IGNORE INTO chat(id,de,nome,texto,at) VALUES(?,?,?,?,?)',m.id,m.de,m.nome,m.texto,m.at);}catch{}for(const q of peers.values())send(q.ws,m);return m;
 }
@@ -279,6 +280,9 @@ function denunciar(id,b){
   const set=denuncias.get(alvo)||new Set();set.add(id);denuncias.set(alvo,set);
   if(set.size>=3){try{run('UPDATE chat SET apagada=1 WHERE de=?',alvo);}catch{}caladoAte.set(alvo,now()+24*3600e3);denuncias.delete(alvo);for(let i=historico.length-1;i>=0;i--)if(historico[i].de===alvo)historico.splice(i,1);for(const q of peers.values())send(q.ws,{type:'chat_apagar',de:alvo});}
 }
+// PRACA_FESTA (só teste): começo da festa em milissegundos
+const festaTeste=process.env.TEST_MODE==='1'&&Number(process.env.PRACA_FESTA);
+const praca=criarPraca({db,peers,now,limit,carregaMoradores,handleOf,send:(ws,m)=>send(ws,m),...(festaTeste?{presenca:Number(process.env.PRACA_PRESENCA)||undefined,festa:t=>({id:'2026-01-02',ini:festaTeste,fim:festaTeste+7200000,ativa:t>=festaTeste&&t<festaTeste+7200000})}:{})});
 const wss=new WebSocketServer({noServer:true,maxPayload:4096,perMessageDeflate:false});
 server.on('upgrade',(req,socket,head)=>{if(new URL(req.url,'http://x').pathname!=='/api/live'||!origins.has(req.headers.origin)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));});
 const send=(ws,m)=>{if(ws.readyState!==WebSocket.OPEN||ws.bufferedAmount>=65536)return false;try{ws.send(JSON.stringify(m));return true;}catch{return false;}};
@@ -291,6 +295,7 @@ wss.on('connection',ws=>{
     if (b.type === 'police_call' || b.type === 'police_arrive') return policeAssist(id, ws, b);
     if(b.type==='leave'){const peer=peers.get(id);if(peer?.ws===ws){peer.state=null;peer.seen.clear();peer.lastWorld=0;}return;}
     if(b.type==='chat'){const peer=peers.get(id);if(peer?.ws===ws)falar(id,peer,b);return;}
+    if(b.type==='praca_frase'||b.type==='praca_bexiga'){if(peers.get(id)?.ws===ws)praca.mensagem(id,b);return;}
     if(b.type==='denunciar'){denunciar(id,b);return;}
     if(b.type!=='move'||now()-last<80)return;last=now();
     const peer=peers.get(id);if(peer?.ws!==ws)return;const pos=roomMove(b,id);if(!pos)return;
@@ -298,7 +303,7 @@ wss.on('connection',ws=>{
     observeMozerTrip(id,pos,b.modo,t);
     if(!peer.identity||t-peer.identity.at>5000){const h=handleOf(id),xp=one('SELECT xp FROM scores WHERE account=?',id)?.xp||0;peer.identity={h,xp,at:t};}
     let look=Object.create(null);if(b.look&&typeof b.look==='object')for(const [k,v]of Object.entries(b.look).slice(0,40))if(/^[a-zA-Z0-9_]{1,24}$/.test(k)&&typeof v==='string'&&(/^[#a-zA-Z0-9_ \-]{0,40}$/.test(v)||(k==='supportTitle'&&v.length<=40)))look[k]=v;
-    const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
+    const {h,xp}=peer.identity,fundador=h?.u===handleFundador&&!!h.pin;if(!fundador)delete look.fundador;if(h?.u==='lucianasandrinin'&&(b.look?.catGiftV===1||b.look?.catGiftV==='1'))look.catGiftV=1;else delete look.catGiftV;look=cleanSupport(h?.u,look);if(look.festa&&!praca.temItem(id,look.festa))delete look.festa;const legacy=h?.u==='o.yagoporto'?'naruto':h?.u==='tapiokz'?'kiss':null;if(legacy){look.skinPresente=look.skinPresente==='normal'?'normal':legacy;}else delete look.skinPresente;
     peer.state={id,...pos,...homeSocial({...b,roomV:pos.roomV},pos.room,h?.u),fundador,modo:pos.room==='city'&&['jet','carro','moto'].includes(b.modo)?b.modo:'pe',veic:pos.room==='city'&&b.modo==='carro'?{modelo:['popular','esportivo','viatura','suv','classico','supercarro'].includes(b.veic?.modelo)?b.veic.modelo:'emprestado',cor:/^#[0-9a-f]{6}$/i.test(b.veic?.cor||'')?b.veic.cor:'#C8553D'}:null,ang:Number.isFinite(b.ang)?b.ang:0,moving:!!b.moving,gesto:(pos.room==='city'||pos.roomV===1)&&!['jet','carro','moto'].includes(b.modo)&&!b.moving&&['wave','dance','clap','cheer','heart','sit','starburst','victoryspin','laugh','bow','thumb'].includes(b.gesto)&&(pos.roomV!==1||b.gesto!=='sit')&&canGesture(h?.u,b.gesto)?b.gesto:null,gestoSeq:Number.isSafeInteger(b.gestoSeq)&&b.gestoSeq>=0&&b.gestoSeq<2147483647?b.gestoSeq:0,look,nome:h?'@'+h.u:String(b.nome||'Visitante').replace(/[^\p{L}\p{N} ._'\-]/gu,'').slice(0,24)||'Visitante',nivel:Math.floor((1+Math.sqrt(1+xp/7.5))/2),at:t};
   }catch{ws.close(1008,'message');}});
   ws.on('close',()=>{clearTimeout(authTimeout);if(peers.get(id)?.ws===ws)peers.delete(id);});ws.on('error',()=>{});
