@@ -9,6 +9,7 @@ export function criarPraca({ db, peers, send, now, limit, carregaMoradores, hand
   db.exec(`CREATE TABLE IF NOT EXISTS praca_total(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS praca_visitas(account TEXT NOT NULL, dia TEXT NOT NULL, segundos REAL NOT NULL DEFAULT 0, acertos INTEGER NOT NULL DEFAULT 0, tombos INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(dia,account));
   CREATE TABLE IF NOT EXISTS praca_pico(dia TEXT PRIMARY KEY, pico INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS praca_passos(dia TEXT NOT NULL, account TEXT NOT NULL, passo TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(dia,account,passo));
   CREATE TABLE IF NOT EXISTS festa_presenca(account TEXT NOT NULL, festa TEXT NOT NULL, segundos REAL NOT NULL DEFAULT 0, ganhou INTEGER, PRIMARY KEY(account,festa));`);
   const q = {}; const st = sql => q[sql] ||= db.prepare(sql);
   const total = () => st("SELECT v FROM praca_total WHERE k='tombos'").get()?.v || 0;
@@ -82,7 +83,7 @@ export function criarPraca({ db, peers, send, now, limit, carregaMoradores, hand
 
   function entrou(id, p, t) {
     const u = handleOf(id)?.u;
-    const manda = m => send(p.ws, { type: 'praca_oi', festa: festa(t), tombos: total(), itens: itens(id), eu: m ? { u: m.u, n: m.n, p: m.p, pt: m.pt, v: m.v, s: m.s } : null });
+    const manda = m => send(p.ws, { type: 'praca_oi', festa: festa(t), tombos: total(), itens: itens(id), eu: m ? { u: m.u, n: m.n, p: m.p, pt: m.pt, v: m.v, s: m.s, bt: m.bt, o: m.o } : null });
     if (u) carregaMoradores().then(l => manda(l.get(u))).catch(() => manda(null)); else manda(null);
     if (npcs.length) send(p.ws, elenco()); send(p.ws, placar(t));
   }
@@ -116,7 +117,7 @@ export function criarPraca({ db, peers, send, now, limit, carregaMoradores, hand
     for (const id of dentro) if (!ids.has(id)) dentro.delete(id);
     if (!sala.length) { ultimo = 0; return; }
     const dt = ultimo ? Math.min(.3, (t - ultimo) / 1000) : .1; ultimo = t;
-    for (const [id, p] of sala) if (!dentro.has(id)) { dentro.add(id); entrou(id, p, t); }
+    for (const [id, p] of sala) if (!dentro.has(id)) { dentro.add(id); anotar(id, 'praca'); entrou(id, p, t); }
     const reais = sala.map(([, p]) => p.state), fest = festa(t).ativa;
     void escalar(t, fest);
     for (const n of npcs) {
@@ -142,5 +143,8 @@ export function criarPraca({ db, peers, send, now, limit, carregaMoradores, hand
     if (b.type === 'praca_bexiga' && Number.isFinite(b.x) && Number.isFinite(b.y) && limit('bexiga:' + id, 1, BEXIGA.espera - 60)) lancar(p.state, b.x, b.y, now());
   }
   const timer = setInterval(() => { try { tick(); } catch (e) { console.error('praça', e); } }, 120); timer.unref();
-  return { mensagem, temItem, itens, resumo: () => ({ pessoas: naSala().length, tombos: total(), festa: festa(now()) }), parar: () => clearInterval(timer) };
+  const PASSOS = new Set(['abriu', 'jogar', 'andou', 'trio', 'brincou', 'min1', 'min5', 'roupas', 'casa', 'pizza', 'convite', 'cidade']);
+  const anotar = (id, p) => st('INSERT OR IGNORE INTO praca_passos(dia,account,passo,at) VALUES(?,?,?,?)').run(dia(now()), id, p, now());
+  const passo = (id, p) => { if (!PASSOS.has(p)) return false; anotar(id, p); return true; };
+  return { mensagem, passo, temItem, itens, resumo: () => ({ pessoas: naSala().length, tombos: total(), festa: festa(now()) }), parar: () => clearInterval(timer) };
 }

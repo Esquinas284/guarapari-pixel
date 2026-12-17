@@ -1,4 +1,5 @@
 // Praça: trio que tomba, bexiga, frases prontas, chapéu da festa e isolamento da cidade.
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -35,10 +36,10 @@ test('praça ao vivo', { timeout: 90000 }, async () => {
   const req = async (p, b, token) => (await fetch(base + p, { method: b ? 'POST' : 'GET', headers: { Origin: origin, 'content-type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, ...(b ? { body: JSON.stringify(b) } : {}) })).json();
   async function entra(u) {
     const conta = await req(u ? '/api/login' : '/api/session', u ? { u } : {}), ws = new WebSocket(base.replace('http', 'ws') + '/api/live', { origin }); socks.push(ws);
-    const j = { id: conta.id, ws, msgs: [], vistos: new Map(), pos: null, manda: m => ws.send(JSON.stringify(m)), de: t => j.msgs.filter(m => m.type === t) };
+    const j = { id: conta.id, token: conta.token, ws, msgs: [], vistos: new Map(), pos: null, manda: m => ws.send(JSON.stringify(m)), de: t => j.msgs.filter(m => m.type === t) };
     ws.on('message', d => { const m = JSON.parse(d); if (m.type === 'world') { for (const i of m.removed) j.vistos.delete(i); for (const p of m.players) j.vistos.set(p.id, p); } else if (m.type === 'praca') j.estado = m; else j.msgs.push(m); });
     await new Promise((ok, no) => { ws.on('open', () => { j.manda({ type: 'auth', token: conta.token }); setTimeout(ok, 200); }); ws.on('error', no); });
-    const t = setInterval(() => { if (j.pos && ws.readyState === 1) j.manda({ type: 'move', room: 'place:praca', roomV: 1, modo: 'pe', nome: 'Teste', look: j.look || {}, ...j.pos }); }, 150); ws.on('close', () => clearInterval(t));
+    const t = setInterval(() => { if (j.pos && ws.readyState === 1) j.manda({ type: 'move', room: 'place:praca', roomV: 1, modo: 'pe', nome: j.nome || 'Teste', look: j.look || {}, ...j.pos }); }, 150); ws.on('close', () => clearInterval(t));
     return j;
   }
   const ate = async (f, ms = 5000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return; await espera(60); } assert.ok(f(), 'não aconteceu a tempo: ' + f); };
@@ -49,6 +50,12 @@ test('praça ao vivo', { timeout: 90000 }, async () => {
     await ate(() => b.vistos.has(a.id) && [a, b].every(j => j.de('praca_oi').length && j.de('praca_npcs').length));
     assert.equal(b.vistos.get(a.id).nome, '@ana'); assert.equal(b.vistos.get(a.id).look.festa, undefined, 'chapéu sem presença não vale'); assert.equal(c.vistos.size, 0);
     assert.equal(a.de('praca_oi')[0].eu.u, 'ana'); assert.ok(a.de('praca_npcs')[0].npcs.every(n => n.m.u !== 'ana')); assert.deepEqual(a.de('praca_npcs')[0].npcs.filter(n => n.m.prefeito).map(n => n.m.u), ['prefs']); assert.equal((await req('/api/praca')).pessoas, 2);
+    // nome impróprio de visitante não aparece pra ninguém; nome comum passa
+    b.nome = 'p o r r a'; await ate(() => a.vistos.get(b.id)?.nome === 'Visitante'); b.nome = 'Caju Turbo'; await ate(() => a.vistos.get(b.id)?.nome === 'Caju Turbo');
+    // passos: só os da lista, uma vez por dia
+    assert.equal((await req('/api/passo', { p: 'abriu' }, b.token)).ok, true); assert.equal((await req('/api/passo', { p: 'abriu' }, b.token)).ok, true);
+    for (const p of ['inventado', null, { x: 1 }]) assert.ok((await req('/api/passo', { p }, b.token)).erro); assert.ok((await req('/api/passo', { p: 'abriu' })).erro);
+    const db = new DatabaseSync(path.join(dir, 'city.sqlite'), { readOnly: true }); assert.equal(db.prepare("SELECT COUNT(*) n FROM praca_passos WHERE passo='abriu'").get().n, 1); assert.equal(db.prepare("SELECT COUNT(*) n FROM praca_passos WHERE passo='praca'").get().n, 2); db.close();
     // frases: só número válido, nunca texto
     b.manda({ type: 'praca_frase', i: 'oi', texto: 'texto livre' }); b.manda({ type: 'praca_frase', i: 999 }); b.manda({ type: 'praca_frase', i: 3 });
     await ate(() => a.de('praca_fala').some(m => m.de === b.id)); assert.deepEqual(a.de('praca_fala').filter(m => m.de === b.id).map(m => m.i), [3]); assert.equal(c.de('praca_fala').length, 0);
